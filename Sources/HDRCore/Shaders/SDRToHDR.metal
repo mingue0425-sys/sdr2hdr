@@ -70,6 +70,9 @@ struct SDRToHDRParameters {
     // 0 skips it.
     float skinHighlightProtection;
     float skinHighlightCeiling;
+    // Area-aware highlights (HDRConfiguration.highlightAreaAwareness); 0
+    // skips the mask sample and leaves every kernel's arithmetic unchanged.
+    float highlightAreaAwareness;
 };
 
 struct HDRDebugStats {
@@ -980,8 +983,43 @@ inline float2 skinRegion(texture2d<float, access::read> texture, uint2 gid, floa
     return float2(counter.bright, counter.skin) / 16.0f;
 }
 
+// Area-aware highlights. A low-resolution bright-area mask of the frame
+// (highlightAreaCoverage* -> Mean -> Max -> Tent, at the end of this file)
+// tells a small light from a broad bright surface; the broad surface keeps
+// only part of the expansion above the bright knee. Mirrors
+// HDRReference.highlightArea*; the constants are twins of
+// HDRConfiguration.highlightArea*.
+constant float kHighlightAreaBrightLow = 0.25f;
+constant float kHighlightAreaBrightHigh = 0.60f;
+constant float kHighlightAreaBroadLow = 0.30f;
+constant float kHighlightAreaBroadHigh = 0.70f;
+constant float kHighlightAreaMaximumReduction = 0.75f;
+constexpr sampler kHighlightAreaSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+inline float highlightAreaShoulderStart(constant SDRToHDRParameters& p) {
+    return 0.68f - 0.20f * clamp(p.contrastStrength, 0.0f, 1.0f);
+}
+
+inline float highlightAreaKnee(constant SDRToHDRParameters& p) {
+    float start = highlightAreaShoulderStart(p);
+    return start + kHighlightAreaBrightLow * (1.0f - start);
+}
+
+inline float highlightAreaBrightness(float luminance, constant SDRToHDRParameters& p) {
+    float start = highlightAreaShoulderStart(p);
+    float span = 1.0f - start;
+    return smoothStepSafe(start + kHighlightAreaBrightLow * span, start + kHighlightAreaBrightHigh * span, luminance);
+}
+
+// The mask value at the centre of frame pixel gid; 0 when the feature is off.
+inline float highlightAreaAt(texture2d<float, access::sample> areaMask, uint2 gid, uint2 frameSize,
+                             constant SDRToHDRParameters& p) {
+    if (!(p.highlightAreaAwareness > 0.0f)) return 0.0f;
+    return areaMask.sample(kHighlightAreaSampler, (float2(gid) + 0.5f) / float2(frameSize), level(0.0f)).r;
+}
+
 inline float3 transformSignalRGB(float3 signal, constant SDRToHDRParameters& p, float guidanceRatio = 1.0f,
-                                 float2 region = float2(1.0f, 0.0f)) {
+                                 float2 region = float2(1.0f, 0.0f), float area = 0.0f) {
     float3 linear = linearizeSignal(signal, p);
     float luminance = max(dot(linear, kBT709Luma), 0.0f);
     float gain;
@@ -999,6 +1037,22 @@ inline float3 transformSignalRGB(float3 signal, constant SDRToHDRParameters& p, 
         float guidedLuminance = luminance * guidanceRatio;
         gain = guidedLuminance > 0.0f ? toneExpand(guidedLuminance, p) / guidedLuminance : 0.0f;
         expandedLuminance = luminance * gain;
+    }
+    if (p.highlightAreaAwareness > 0.0f && area > 0.0f) {
+        // The luminance the curve was evaluated at (the guided one on guided kernels).
+        float curveLuminance = guidanceRatio == 1.0f ? luminance : luminance * guidanceRatio;
+        float knee = highlightAreaKnee(p);
+        if (curveLuminance > knee) {
+            // Reduce only the expansion above the knee: continuous at the
+            // knee, order-preserving, never below the unexpanded luminance.
+            float curveExpanded = curveLuminance * gain;
+            float kneeExpanded = toneExpand(knee, p);
+            float reduction = p.highlightAreaAwareness * kHighlightAreaMaximumReduction *
+                smoothStepSafe(kHighlightAreaBroadLow, kHighlightAreaBroadHigh, area);
+            float reduced = kneeExpanded + (curveExpanded - kneeExpanded) * (1.0f - reduction);
+            gain = min(curveExpanded, max(reduced, curveLuminance)) / curveLuminance;
+            expandedLuminance = luminance * gain;
+        }
     }
     if (p.skinHighlightProtection > 0.0f && expandedLuminance > p.skinHighlightCeiling) {
         float weight = max(skinHighlightWeight(clamp(signal, 0.0f, 1.0f)) * smoothStepSafe(0.05f, 0.20f, region.x),
@@ -1107,6 +1161,7 @@ kernel void sdrNV12ToHDR(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1116,13 +1171,14 @@ kernel void sdrNV12ToHDR(
     float y = (yTexture.read(gid).r - p.yOffset) * p.yScale;
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
-    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 kernel void sdrP010ToHDR(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1132,12 +1188,13 @@ kernel void sdrP010ToHDR(
     float y = p010LumaSignal(yTexture.read(gid).r, p);
     float2 uv = p010ChromaSignal(reconstructedChroma(uvTexture, gid, p), p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
-    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 kernel void sdrBGRA8ToHDR(
     texture2d<float, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
+    texture2d<float, access::sample> areaMask [[texture(2)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1145,7 +1202,7 @@ kernel void sdrBGRA8ToHDR(
         return;
     }
     float4 input = inputTexture.read(gid);
-    outputTexture.write(half4(float4(transformSignalRGB(input.rgb, p, 1.0f, skinRegion(inputTexture, gid, input.rgb, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(input.rgb, p, 1.0f, skinRegion(inputTexture, gid, input.rgb, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 // Gain-guided variants, selected only when HDRGainGuidance is enabled.
@@ -1153,6 +1210,7 @@ kernel void sdrNV12ToHDRGuided(
     texture2d<float, access::sample> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1163,13 +1221,14 @@ kernel void sdrNV12ToHDRGuided(
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);
-    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, guidance, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, guidance, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 kernel void sdrP010ToHDRGuided(
     texture2d<float, access::sample> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1180,12 +1239,13 @@ kernel void sdrP010ToHDRGuided(
     float2 uv = p010ChromaSignal(reconstructedChroma(uvTexture, gid, p), p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 1u, p);
-    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, guidance, skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, guidance, skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 kernel void sdrBGRA8ToHDRGuided(
     texture2d<float, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
+    texture2d<float, access::sample> areaMask [[texture(2)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
@@ -1194,13 +1254,14 @@ kernel void sdrBGRA8ToHDRGuided(
     }
     float4 input = inputTexture.read(gid);
     float guidance = gainGuidanceRatio(inputTexture, gid, 2u, p);
-    outputTexture.write(half4(float4(transformSignalRGB(input.rgb, p, guidance, skinRegion(inputTexture, gid, input.rgb, p)), 1.0f)), gid);
+    outputTexture.write(half4(float4(transformSignalRGB(input.rgb, p, guidance, skinRegion(inputTexture, gid, input.rgb, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
 }
 
 kernel void sdrNV12ToHDRDebug(
     texture2d<float, access::sample> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -1212,7 +1273,7 @@ kernel void sdrNV12ToHDRDebug(
     }
     float y = (yTexture.read(gid).r - p.yOffset) * p.yScale;
     float3 signalRGB = ycbcrToRGB(y, reconstructedChroma(uvTexture, gid, p), p);
-    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 0u, p), skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p));
+    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 0u, p), skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
     accumulateDebug(signalRGB, output, p, stats, histograms, details, gid,
                     outputTexture.get_width(), outputTexture.get_height());
@@ -1222,6 +1283,7 @@ kernel void sdrP010ToHDRDebug(
     texture2d<float, access::sample> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
+    texture2d<float, access::sample> areaMask [[texture(3)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -1233,7 +1295,7 @@ kernel void sdrP010ToHDRDebug(
     }
     float y = p010LumaSignal(yTexture.read(gid).r, p);
     float3 signalRGB = ycbcrToRGB(y, p010ChromaSignal(reconstructedChroma(uvTexture, gid, p), p), p);
-    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 1u, p), skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p));
+    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 1u, p), skinRegion(yTexture, uvTexture, gid, 1u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
     accumulateDebug(signalRGB, output, p, stats, histograms, details, gid,
                     outputTexture.get_width(), outputTexture.get_height());
@@ -1242,6 +1304,7 @@ kernel void sdrP010ToHDRDebug(
 kernel void sdrBGRA8ToHDRDebug(
     texture2d<float, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
+    texture2d<float, access::sample> areaMask [[texture(2)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -1252,7 +1315,7 @@ kernel void sdrBGRA8ToHDRDebug(
         return;
     }
     float3 signalRGB = inputTexture.read(gid).rgb;
-    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(inputTexture, gid, 2u, p), skinRegion(inputTexture, gid, signalRGB, p));
+    float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(inputTexture, gid, 2u, p), skinRegion(inputTexture, gid, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
     accumulateDebug(signalRGB, output, p, stats, histograms, details, gid,
                     outputTexture.get_width(), outputTexture.get_height());
@@ -1343,4 +1406,122 @@ kernel void estimateBGRATemporalLuminance(
         uint bin = sceneHistogramBin(luminance, p.histogramStrategy);
         atomic_fetch_add_explicit(&stats->histogram[bin], 1u, memory_order_relaxed);
     }
+}
+
+// MARK: Bright-area mask (area-aware highlights)
+//
+// Four passes over a mask of at most 256x68 texels: coverage (how much of
+// each cell is bright, from a 4x4 grid of source points), a 5x5 mean (a
+// region must span several cells to score high), a 7x7 maximum (carries a
+// broad surface's interior value out to its border, so there is no rim) and
+// a 3x3 tent. Mirrors HDRReference.highlightAreaMask.
+
+inline uint2 highlightAreaPoint(uint2 cell, uint px, uint py, uint2 source, uint2 mask) {
+    float x = (float(cell.x) + (float(px) + 0.5f) / 4.0f) * float(source.x) / float(mask.x);
+    float y = (float(cell.y) + (float(py) + 0.5f) / 4.0f) * float(source.y) / float(mask.y);
+    return uint2(min(uint(x), source.x - 1u), min(uint(y), source.y - 1u));
+}
+
+kernel void highlightAreaCoverageNV12(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> uvTexture [[texture(1)]],
+    texture2d<float, access::write> mask [[texture(2)]],
+    constant SDRToHDRParameters& p [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    uint2 maskSize = uint2(mask.get_width(), mask.get_height());
+    if (gid.x >= maskSize.x || gid.y >= maskSize.y) return;
+    uint2 source = uint2(yTexture.get_width(), yTexture.get_height());
+    float sum = 0.0f;
+    for (uint py = 0u; py < 4u; ++py) {
+        for (uint px = 0u; px < 4u; ++px) {
+            uint2 position = highlightAreaPoint(gid, px, py, source, maskSize);
+            float y = (yTexture.read(position).r - p.yOffset) * p.yScale;
+            float3 linearRGB = linearizeSignal(ycbcrToRGB(y, reconstructedChroma(uvTexture, position, p), p), p);
+            sum += highlightAreaBrightness(max(dot(linearRGB, kBT709Luma), 0.0f), p);
+        }
+    }
+    mask.write(float4(sum / 16.0f), gid);
+}
+
+kernel void highlightAreaCoverageP010(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> uvTexture [[texture(1)]],
+    texture2d<float, access::write> mask [[texture(2)]],
+    constant SDRToHDRParameters& p [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    uint2 maskSize = uint2(mask.get_width(), mask.get_height());
+    if (gid.x >= maskSize.x || gid.y >= maskSize.y) return;
+    uint2 source = uint2(yTexture.get_width(), yTexture.get_height());
+    float sum = 0.0f;
+    for (uint py = 0u; py < 4u; ++py) {
+        for (uint px = 0u; px < 4u; ++px) {
+            uint2 position = highlightAreaPoint(gid, px, py, source, maskSize);
+            float y = p010LumaSignal(yTexture.read(position).r, p);
+            float3 linearRGB = linearizeSignal(
+                ycbcrToRGB(y, p010ChromaSignal(reconstructedChroma(uvTexture, position, p), p), p), p);
+            sum += highlightAreaBrightness(max(dot(linearRGB, kBT709Luma), 0.0f), p);
+        }
+    }
+    mask.write(float4(sum / 16.0f), gid);
+}
+
+kernel void highlightAreaCoverageBGRA(
+    texture2d<float, access::read> inputTexture [[texture(0)]],
+    texture2d<float, access::write> mask [[texture(1)]],
+    constant SDRToHDRParameters& p [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    uint2 maskSize = uint2(mask.get_width(), mask.get_height());
+    if (gid.x >= maskSize.x || gid.y >= maskSize.y) return;
+    uint2 source = uint2(inputTexture.get_width(), inputTexture.get_height());
+    float sum = 0.0f;
+    for (uint py = 0u; py < 4u; ++py) {
+        for (uint px = 0u; px < 4u; ++px) {
+            float3 linearRGB = linearizeSignal(inputTexture.read(highlightAreaPoint(gid, px, py, source, maskSize)).rgb, p);
+            sum += highlightAreaBrightness(max(dot(linearRGB, kBT709Luma), 0.0f), p);
+        }
+    }
+    mask.write(float4(sum / 16.0f), gid);
+}
+
+inline float highlightAreaRead(texture2d<float, access::read> source, int2 position) {
+    int2 last = int2(int(source.get_width()) - 1, int(source.get_height()) - 1);
+    return source.read(uint2(clamp(position, int2(0), last))).r;
+}
+
+kernel void highlightAreaMean(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> destination [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= destination.get_width() || gid.y >= destination.get_height()) return;
+    float sum = 0.0f;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) sum += highlightAreaRead(source, int2(gid) + int2(dx, dy));
+    }
+    destination.write(float4(sum / 25.0f), gid);
+}
+
+kernel void highlightAreaMax(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> destination [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= destination.get_width() || gid.y >= destination.get_height()) return;
+    float value = 0.0f;
+    for (int dy = -3; dy <= 3; ++dy) {
+        for (int dx = -3; dx <= 3; ++dx) value = max(value, highlightAreaRead(source, int2(gid) + int2(dx, dy)));
+    }
+    destination.write(float4(value), gid);
+}
+
+kernel void highlightAreaTent(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> destination [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= destination.get_width() || gid.y >= destination.get_height()) return;
+    float sum = 0.0f;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            sum += highlightAreaRead(source, int2(gid) + int2(dx, dy)) * float((2 - abs(dx)) * (2 - abs(dy)));
+        }
+    }
+    destination.write(float4(sum / 16.0f), gid);
 }

@@ -99,6 +99,8 @@ private final class OutputTexturePool: @unchecked Sendable {
         let texture: MTLTexture
         var inFlight: Bool
         var temporalBuffer: MTLBuffer? = nil
+        /// Ping-pong pair for the bright-area mask (area-aware highlights).
+        var areaMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
     }
 
     private let device: MTLDevice
@@ -162,6 +164,30 @@ private final class OutputTexturePool: @unchecked Sendable {
             // resolutions still retained by a caller or an in-flight command.
             entries[index].temporalBuffer = buffer
             return buffer
+        }
+    }
+
+    /// The lease's two bright-area mask textures, created on first use. They
+    /// share the output slot's lifetime, so frames in flight never share a
+    /// mask and a resolution change brings new ones with the new slot.
+    func areaMaskTextures(for leaseID: Int, width: Int, height: Int) throws -> (a: MTLTexture, b: MTLTexture) {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let textures = entries[index].areaMaskTextures { return textures }
+            let size = HDRReference.highlightAreaMaskSize(width: width, height: height)
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .r16Float, width: size.width, height: size.height, mipmapped: false
+            )
+            descriptor.usage = [.shaderRead, .shaderWrite]
+            descriptor.storageMode = .private
+            guard let a = device.makeTexture(descriptor: descriptor),
+                  let b = device.makeTexture(descriptor: descriptor) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            entries[index].areaMaskTextures = (a, b)
+            return (a, b)
         }
     }
 
@@ -1254,19 +1280,59 @@ public final class HDRProcessor {
             temporalEstimateBuffer = nil
         }
 
+        // Area-aware highlights: the mask textures are the last fallible
+        // allocation, still ahead of the encoder.
+        let areaMask = configuration.highlightAreaAwareness > 0
+            ? try outputPool.areaMaskTextures(for: lease.id, width: width, height: height)
+            : nil
+
         writeHDRMultiFlightDeepProgress("compute-encoder-start frame=\(progressFrame)")
         guard let encoder = metalCommandBuffer.makeComputeCommandEncoder() else {
             throw HDRProcessorError.commandEncoderCreationFailed
         }
         writeHDRMultiFlightDeepProgress("compute-encoder-created frame=\(progressFrame)")
+        if let areaMask {
+            // Coverage -> a, mean a -> b, max b -> a, tent a -> b. The
+            // conversion below samples b.
+            let coveragePipeline: MTLComputePipelineState
+            switch inputTextures.pixelFormat {
+            case .nv12VideoRange, .nv12FullRange: coveragePipeline = context.nv12AreaCoveragePipeline
+            case .p010VideoRange, .p010FullRange: coveragePipeline = context.p010AreaCoveragePipeline
+            case .bgra8: coveragePipeline = context.bgraAreaCoveragePipeline
+            }
+            let maskGrid = MTLSize(width: areaMask.a.width, height: areaMask.a.height, depth: 1)
+            encoder.setComputePipelineState(coveragePipeline)
+            if isYUV {
+                encoder.setTexture(inputTextures.y, index: 0)
+                encoder.setTexture(inputTextures.uv, index: 1)
+                encoder.setTexture(areaMask.a, index: 2)
+            } else {
+                encoder.setTexture(inputTextures.bgra, index: 0)
+                encoder.setTexture(areaMask.a, index: 1)
+            }
+            encoder.setBytes(&parameters, length: MemoryLayout<HDRShaderParameters>.stride, index: 0)
+            encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: coveragePipeline))
+            for (filter, source, destination) in [
+                (context.areaMeanPipeline, areaMask.a, areaMask.b),
+                (context.areaMaxPipeline, areaMask.b, areaMask.a),
+                (context.areaTentPipeline, areaMask.a, areaMask.b)
+            ] {
+                encoder.setComputePipelineState(filter)
+                encoder.setTexture(source, index: 0)
+                encoder.setTexture(destination, index: 1)
+                encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: filter))
+            }
+        }
         encoder.setComputePipelineState(pipeline)
         if isYUV {
             encoder.setTexture(inputTextures.y, index: 0)
             encoder.setTexture(inputTextures.uv, index: 1)
             encoder.setTexture(lease.texture, index: 2)
+            encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 3)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
             encoder.setTexture(lease.texture, index: 1)
+            encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 2)
         }
         encoder.setBytes(&parameters, length: MemoryLayout<HDRShaderParameters>.stride, index: 0)
         if let debugBuffers {
@@ -1515,7 +1581,8 @@ public final class HDRProcessor {
             gainGuidanceMinimumTolerance: configuration.gainGuidance.minimumTolerance,
             skinHighlightProtection: configuration.skinHighlightProtection,
             skinHighlightCeiling: HDRConfiguration.skinHighlightCeiling(
-                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation))
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)),
+            highlightAreaAwareness: configuration.highlightAreaAwareness
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }

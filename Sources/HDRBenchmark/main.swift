@@ -15,6 +15,7 @@ private struct BenchmarkOptions {
     var chromaReconstructionMode: HDRChromaReconstructionMode = .nearest
     var presentationOnly = false
     var gainGuidance: HDRGainGuidance = .off
+    var highlightAreaAwareness: Float = 0
 
     init(arguments: [String]) {
         var index = 1
@@ -33,6 +34,12 @@ private struct BenchmarkOptions {
                 case "--warmup": warmup = Int(arguments[index + 1]) ?? warmup
                 case "--mode": mode = HDROutputMode(rawValue: arguments[index + 1].uppercased()) ?? mode
                 case "--preset": preset = arguments[index + 1].lowercased()
+                case "--area-highlights":
+                    guard let value = Float(arguments[index + 1]), (0...1).contains(value) else {
+                        FileHandle.standardError.write(Data("HDRBenchmark: unsupported --area-highlights \(arguments[index + 1]) (0...1)\n".utf8))
+                        exit(2)
+                    }
+                    highlightAreaAwareness = value
                 case "--gain-guidance":
                     guard let parsed = HDRGainGuidance(cliName: arguments[index + 1]) else {
                         FileHandle.standardError.write(Data("HDRBenchmark: unsupported --gain-guidance \(arguments[index + 1]) (off|noise-gated)\n".utf8))
@@ -302,6 +309,7 @@ private func run(options: BenchmarkOptions) throws {
     configuration.outputMode = options.mode
     configuration.chromaReconstructionMode = options.chromaReconstructionMode
     configuration.gainGuidance = options.gainGuidance
+    configuration.highlightAreaAwareness = options.highlightAreaAwareness
     let processor = try HDRProcessor(device: device, configuration: configuration)
     try processor.prepare(width: options.width, height: options.height)
     guard let queue = device.makeCommandQueue() else {
@@ -345,7 +353,7 @@ private func run(options: BenchmarkOptions) throws {
     let reconstructionLabel = options.chromaReconstructionMode == .nearest
         ? "nearest"
         : "siting-aware-bilinear"
-    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), warmup: \(options.warmup), measured: \(options.frames)")
+    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), area highlights: \(options.highlightAreaAwareness), warmup: \(options.warmup), measured: \(options.frames)")
     print(String(format: "GPU p50: %.3f ms", gpuP50))
     print(String(format: "GPU p95: %.3f ms", gpuP95))
     print(String(format: "GPU p99: %.3f ms", gpuP99))

@@ -63,6 +63,8 @@ internal struct HDRShaderParameters {
     /// `HDRConfiguration.skinHighlightProtection`; 0 skips it.
     var skinHighlightProtection: Float
     var skinHighlightCeiling: Float
+    /// `HDRConfiguration.highlightAreaAwareness`; 0 skips the mask.
+    var highlightAreaAwareness: Float
 }
 
 internal final class MetalContext {
@@ -71,7 +73,9 @@ internal final class MetalContext {
         "sdrNV12ToHDRDebug", "sdrP010ToHDRDebug", "sdrBGRA8ToHDRDebug",
         "sdrNV12ToHDRGuided", "sdrP010ToHDRGuided", "sdrBGRA8ToHDRGuided",
         "estimateNV12TemporalLuminance", "estimateP010TemporalLuminance",
-        "estimateBGRATemporalLuminance"
+        "estimateBGRATemporalLuminance",
+        "highlightAreaCoverageNV12", "highlightAreaCoverageP010", "highlightAreaCoverageBGRA",
+        "highlightAreaMean", "highlightAreaMax", "highlightAreaTent"
     ]
 
     let device: MTLDevice
@@ -92,6 +96,15 @@ internal final class MetalContext {
     let nv12TemporalPipeline: MTLComputePipelineState
     let p010TemporalPipeline: MTLComputePipelineState
     let bgraTemporalPipeline: MTLComputePipelineState
+    /// Bright-area mask passes for area-aware highlights.
+    let nv12AreaCoveragePipeline: MTLComputePipelineState
+    let p010AreaCoveragePipeline: MTLComputePipelineState
+    let bgraAreaCoveragePipeline: MTLComputePipelineState
+    let areaMeanPipeline: MTLComputePipelineState
+    let areaMaxPipeline: MTLComputePipelineState
+    let areaTentPipeline: MTLComputePipelineState
+    /// 1x1 zero mask bound when the feature is off (the kernels do not sample it).
+    let areaPlaceholderTexture: MTLTexture
 
     init(device: MTLDevice, commandQueue suppliedQueue: MTLCommandQueue? = nil) throws {
         self.device = device
@@ -167,9 +180,32 @@ internal final class MetalContext {
             self.nv12TemporalPipeline = try device.makeComputePipelineState(function: nv12TemporalFunction)
             self.p010TemporalPipeline = try device.makeComputePipelineState(function: p010TemporalFunction)
             self.bgraTemporalPipeline = try device.makeComputePipelineState(function: bgraTemporalFunction)
+            func areaPipeline(_ name: String) throws -> MTLComputePipelineState {
+                guard let function = library.makeFunction(name: name) else {
+                    throw HDRProcessorError.shaderFunctionMissing(name)
+                }
+                return try device.makeComputePipelineState(function: function)
+            }
+            self.nv12AreaCoveragePipeline = try areaPipeline("highlightAreaCoverageNV12")
+            self.p010AreaCoveragePipeline = try areaPipeline("highlightAreaCoverageP010")
+            self.bgraAreaCoveragePipeline = try areaPipeline("highlightAreaCoverageBGRA")
+            self.areaMeanPipeline = try areaPipeline("highlightAreaMean")
+            self.areaMaxPipeline = try areaPipeline("highlightAreaMax")
+            self.areaTentPipeline = try areaPipeline("highlightAreaTent")
         } catch {
             throw HDRProcessorError.pipelineCreationFailed(String(describing: error))
         }
+        let placeholder = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r16Float, width: 1, height: 1, mipmapped: false
+        )
+        placeholder.usage = [.shaderRead]
+        placeholder.storageMode = .shared
+        guard let placeholderTexture = device.makeTexture(descriptor: placeholder) else {
+            throw HDRProcessorError.outputTextureCreationFailed
+        }
+        var zero: Float16 = 0
+        placeholderTexture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 2)
+        self.areaPlaceholderTexture = placeholderTexture
     }
 
     func threadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
