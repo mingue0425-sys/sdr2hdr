@@ -50,7 +50,7 @@ in the same command buffer, before the main kernel.
   The cell value is the mean of the 16 weights.
 - **Pass 2, mean.** 5×5 box mean of pass 1 (edge-clamped). A region must cover
   several cells (about 5% of frame height or more) to reach a high value.
-- **Pass 3, spread.** 5×5 maximum of pass 2, then a 3×3 tent blur. The maximum
+- **Pass 3, spread.** 7×7 maximum of pass 2, then a 3×3 tent blur. The maximum
   carries the interior value of a broad surface out to its edge, so edge pixels
   are treated like interior pixels and no rim appears.
 
@@ -62,15 +62,25 @@ In `transformSignalRGB`, after the tone curve (and gain guidance), before skin
 protection:
 
 ```
-m      = mask sampled bilinearly at the pixel
-w      = smoothstep(0.30, 0.70, m)                  // how broad
-scale  = 1 − awareness × 0.75 × w × b(y)            // b: the pixel's own weight
-if expanded > y:  expanded = y + (expanded − y) × scale
-gain   = expanded / y
+m        = mask sampled bilinearly at the pixel
+w        = smoothstep(0.30, 0.70, m)                 // how broad
+knee     = s + 0.25(1 − s)                           // where "bright" begins
+K        = toneExpand(knee)
+if y > knee:
+    reduced  = K + (expanded − K) × (1 − awareness × 0.75 × w)
+    expanded = min(expanded, max(reduced, y))
+gain     = expanded / y
 ```
 
-- Only the expansion the curve added is scaled; the result never goes below the
-  unexpanded luminance `y`. Shadows and midtones (`b = 0`) are untouched.
+- Only the expansion above the knee is reduced. Pixels at or below the knee
+  are bit-identical; the result is continuous at the knee, keeps the curve's
+  order, and never goes below the unexpanded luminance `y`.
+- *Revised 2026-11-10 during implementation.* The first version multiplied the
+  whole added expansion by `1 − awareness × 0.75 × w × b(y)`. A test showed
+  that this inverts tone order inside a broad surface (code 0.89 came out
+  darker than 0.87), because `b` rises faster than the curve. The knee form
+  above replaces it. The maximum in pass 3 is 7×7 rather than 5×5, so a border
+  that falls inside a mask cell still sees a full interior value.
 - A small specular has low `m`, so `scale = 1`: unchanged from today.
 - A specular lying inside or within about 6% of frame height of a broad bright
   surface is attenuated with it. Accepted.
@@ -124,7 +134,7 @@ get the same output texture as before.
 2. Small spot (about 0.5% of frame height) at code 1.0 on mid grey: output
    luminance equals the awareness-0 output within float tolerance.
 3. Broad surface (half the frame) at code 1.0: output luminance is
-   `y + (expanded − y) × 0.25` within tolerance at awareness 1.
+   `K + (expanded − K) × 0.25` within tolerance at awareness 1.
 4. Edge: along a row crossing the border of the broad surface, luminance inside
    the surface is flat within 2% up to the border (no rim).
 5. Mid grey and dark pixels next to the broad surface are unchanged.

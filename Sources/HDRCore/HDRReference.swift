@@ -70,7 +70,8 @@ public enum HDRReference {
         inputPrimaries: HDRInputPrimaries = .bt709,
         temporalAdaptation: Float = 1,
         sceneStatistics: HDRSceneStatistics? = nil,
-        skinRegion: SIMD2<Float>? = nil
+        skinRegion: SIMD2<Float>? = nil,
+        highlightArea: Float = 0
     ) -> SIMD4<Float> {
         let signal = SIMD3<Float>(
             min(max(signalRGB.x, 0), 1),
@@ -99,6 +100,21 @@ public enum HDRReference {
         // A fixed denominator floor attenuates valid near-black light twice.
         // Positive RGB has positive luminance, so only exact black needs a guard.
         var gain = luminance > 0 ? expandedLuminance / luminance : 0
+        let knee = highlightAreaKnee(configuration: configuration)
+        if configuration.highlightAreaAwareness > 0, highlightArea > 0, luminance > knee {
+            // Only the expansion above the knee is reduced, so the result is
+            // continuous at the knee and keeps the curve's order.
+            let kneeExpanded = toneExpand(
+                knee,
+                configuration: configuration,
+                temporalAdaptation: temporalAdaptation,
+                sceneStatistics: sceneStatistics
+            )
+            let reduction = highlightAreaReduction(mask: highlightArea, configuration: configuration)
+            let reduced = kneeExpanded + (expandedLuminance - kneeExpanded) * (1 - reduction)
+            expandedLuminance = min(expandedLuminance, max(reduced, luminance))
+            gain = expandedLuminance / luminance
+        }
         let ceiling = HDRConfiguration.skinHighlightCeiling(for: decode)
         if configuration.skinHighlightProtection > 0, expandedLuminance > ceiling {
             let region = skinRegion ?? flatFieldSkinRegion(signal)
@@ -138,6 +154,107 @@ public enum HDRReference {
                 1
             )
         }
+    }
+
+    // MARK: - Area-aware highlights (mirrors the highlightArea* kernels)
+
+    /// Size of the bright-area mask for a frame.
+    public static func highlightAreaMaskSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        let maskHeight = min(HDRConfiguration.highlightAreaMaskRows, height)
+        let scaled = Int((Float(maskHeight) * Float(width) / Float(height)).rounded())
+        return (min(max(scaled, min(16, width)), 256), maskHeight)
+    }
+
+    /// How bright a linear luminance is for the mask, 0...1: zero up to the
+    /// lower part of the curve's shoulder, one well inside it.
+    public static func highlightAreaBrightness(_ luminance: Float, configuration: HDRConfiguration) -> Float {
+        let shoulderStart = 0.68 - 0.20 * min(max(configuration.contrastStrength, 0), 1)
+        let span = 1 - shoulderStart
+        return smoothstep(shoulderStart + HDRConfiguration.highlightAreaBrightLow * span,
+                          shoulderStart + HDRConfiguration.highlightAreaBrightHigh * span,
+                          luminance)
+    }
+
+    /// Linear luminance where "bright" begins. Pixels at or below it are
+    /// never changed; above it, part of the further expansion is removed.
+    public static func highlightAreaKnee(configuration: HDRConfiguration) -> Float {
+        let shoulderStart = 0.68 - 0.20 * min(max(configuration.contrastStrength, 0), 1)
+        return shoulderStart + HDRConfiguration.highlightAreaBrightLow * (1 - shoulderStart)
+    }
+
+    /// Share of the expansion above the knee removed from a pixel whose
+    /// sampled mask value is `mask`.
+    public static func highlightAreaReduction(mask: Float, configuration: HDRConfiguration) -> Float {
+        configuration.highlightAreaAwareness * HDRConfiguration.highlightAreaMaximumReduction *
+            smoothstep(HDRConfiguration.highlightAreaBroadLow, HDRConfiguration.highlightAreaBroadHigh, mask)
+    }
+
+    /// The bright-area mask of a row-major linear-luminance plane: coverage
+    /// (4x4 points per cell), 5x5 mean, 7x7 maximum, 3x3 tent. The maximum
+    /// carries a broad surface's interior value out to its border; it reaches
+    /// one cell further than the mean so a border that falls inside a cell
+    /// still sees a full interior value.
+    public static func highlightAreaMask(
+        luminance: [Float], width: Int, height: Int, configuration: HDRConfiguration
+    ) -> [Float] {
+        let size = highlightAreaMaskSize(width: width, height: height)
+        let maskWidth = size.width, maskHeight = size.height
+        func filtered(_ source: [Float], _ body: (_ at: (Int, Int) -> Float, _ x: Int, _ y: Int) -> Float) -> [Float] {
+            var result = [Float](repeating: 0, count: source.count)
+            for y in 0..<maskHeight {
+                for x in 0..<maskWidth {
+                    result[y * maskWidth + x] = body({ sx, sy in
+                        source[min(max(sy, 0), maskHeight - 1) * maskWidth + min(max(sx, 0), maskWidth - 1)]
+                    }, x, y)
+                }
+            }
+            return result
+        }
+        var coverage = [Float](repeating: 0, count: maskWidth * maskHeight)
+        for j in 0..<maskHeight {
+            for i in 0..<maskWidth {
+                var sum: Float = 0
+                for q in 0..<4 {
+                    let y = min(Int((Float(j) + (Float(q) + 0.5) / 4) * Float(height) / Float(maskHeight)), height - 1)
+                    for p in 0..<4 {
+                        let x = min(Int((Float(i) + (Float(p) + 0.5) / 4) * Float(width) / Float(maskWidth)), width - 1)
+                        sum += highlightAreaBrightness(luminance[y * width + x], configuration: configuration)
+                    }
+                }
+                coverage[j * maskWidth + i] = sum / 16
+            }
+        }
+        let mean = filtered(coverage) { at, x, y in
+            var sum: Float = 0
+            for dy in -2...2 { for dx in -2...2 { sum += at(x + dx, y + dy) } }
+            return sum / 25
+        }
+        let maximum = filtered(mean) { at, x, y in
+            var value: Float = 0
+            for dy in -3...3 { for dx in -3...3 { value = max(value, at(x + dx, y + dy)) } }
+            return value
+        }
+        return filtered(maximum) { at, x, y in
+            var sum: Float = 0
+            for dy in -1...1 { for dx in -1...1 { sum += at(x + dx, y + dy) * Float((2 - abs(dx)) * (2 - abs(dy))) } }
+            return sum / 16
+        }
+    }
+
+    /// Bilinear, edge-clamped mask value at the centre of frame pixel (x, y).
+    public static func sampleHighlightAreaMask(
+        _ mask: [Float], maskWidth: Int, maskHeight: Int, x: Int, y: Int, width: Int, height: Int
+    ) -> Float {
+        let u = (Float(x) + 0.5) / Float(width) * Float(maskWidth) - 0.5
+        let v = (Float(y) + 0.5) / Float(height) * Float(maskHeight) - 0.5
+        let x0 = Int(u.rounded(.down)), y0 = Int(v.rounded(.down))
+        let fx = u - Float(x0), fy = v - Float(y0)
+        func at(_ sx: Int, _ sy: Int) -> Float {
+            mask[min(max(sy, 0), maskHeight - 1) * maskWidth + min(max(sx, 0), maskWidth - 1)]
+        }
+        let top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx
+        let bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx
+        return top + (bottom - top) * fy
     }
 
     /// Compresses luminance above `ceiling` with a slope easing from 1 to

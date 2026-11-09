@@ -760,6 +760,33 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
     }
 
+    /// Area-aware highlights, 0...1. 0 (every preset) leaves output unchanged.
+    /// Above 0, bright pixels that belong to a broad bright surface (sky, a
+    /// white wall, a lit stage floor) keep only part of the expansion the tone
+    /// curve adds above the bright knee: at 1, a quarter of it. Small bright areas (lamps, glints,
+    /// reflections) keep all of it. "Broad" comes from a low-resolution
+    /// bright-area mask of the frame (`HDRReference.highlightAreaMask`); a
+    /// region about 5% of the frame height or wider counts. Shadows and
+    /// midtones are untouched and no pixel falls below its SDR luminance.
+    /// The contrast between lights and the surfaces around them is what reads
+    /// as HDR, most of all on displays with little EDR headroom.
+    public var highlightAreaAwareness: Float
+    /// Rows of the bright-area mask; one cell is about 1.5% of the frame
+    /// height. Twin: kHighlightAreaMaskRows (SDRToHDR.metal, HDRProcessor).
+    public static let highlightAreaMaskRows = 68
+    /// The mask counts a pixel as bright between these fractions of the way
+    /// from the curve's shoulder start to 1; the lower one is also the knee
+    /// above which expansion is reduced. Twins: kHighlightAreaBrightLow/High.
+    public static let highlightAreaBrightLow: Float = 0.25
+    public static let highlightAreaBrightHigh: Float = 0.60
+    /// Mask values over which a region goes from small to broad.
+    /// Twins: kHighlightAreaBroadLow/High.
+    public static let highlightAreaBroadLow: Float = 0.30
+    public static let highlightAreaBroadHigh: Float = 0.70
+    /// Share of the expansion above the knee removed from a fully broad pixel
+    /// at awareness 1. Twin: kHighlightAreaMaximumReduction.
+    public static let highlightAreaMaximumReduction: Float = 0.75
+
     /// Development-only V6 structural controls. They are ignored by every
     /// revision except `sceneRelativeV6Candidate`, so calibrated V4 retains
     /// its exact production arithmetic and output.
@@ -798,6 +825,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         sdrTransferInterpretation: HDRSDRTransferInterpretation = .default,
         gainGuidance: HDRGainGuidance = .off,
         skinHighlightProtection: Float = 0,
+        highlightAreaAwareness: Float = 0,
         developmentLowMidFadePosition: Float = 0.55,
         developmentLowMidStrength: Float = 0.08,
         developmentExpansionController: HDRV62ExpansionController = .compactCombined,
@@ -828,6 +856,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.sdrTransferInterpretation = sdrTransferInterpretation
         self.gainGuidance = gainGuidance
         self.skinHighlightProtection = skinHighlightProtection
+        self.highlightAreaAwareness = highlightAreaAwareness
         self.developmentLowMidFadePosition = developmentLowMidFadePosition
         self.developmentLowMidStrength = developmentLowMidStrength
         self.developmentExpansionController = developmentExpansionController
@@ -972,6 +1001,7 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("temporalStability", temporalStability),
             ("masteringHeadroom", masteringHeadroom),
             ("skinHighlightProtection", skinHighlightProtection),
+            ("highlightAreaAwareness", highlightAreaAwareness),
             ("developmentLowMidFadePosition", developmentLowMidFadePosition),
             ("developmentLowMidStrength", developmentLowMidStrength),
             ("developmentExpansionMinimumBudget", developmentExpansionMinimumBudget),
@@ -1017,6 +1047,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard (0...1).contains(skinHighlightProtection) else {
             throw HDRConfigurationError.valueOutOfRange("skinHighlightProtection (0...1)")
+        }
+        guard (0...1).contains(highlightAreaAwareness) else {
+            throw HDRConfigurationError.valueOutOfRange("highlightAreaAwareness (0...1)")
         }
         guard masteringHeadroom >= 1, masteringHeadroom <= 64 else {
             throw HDRConfigurationError.valueOutOfRange("masteringHeadroom (1...64)")

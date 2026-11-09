@@ -42,11 +42,11 @@ For a frame `W × H`, `a = highlightAreaAwareness`, `s = 0.68 − 0.20 × contra
 - Brightness weight `b(y) = smoothstep(s + 0.25(1 − s), s + 0.60(1 − s), y)`, `y` = linear BT.709 luminance after the same decode the conversion uses.
 - **Coverage** cell `(i, j)`: mean of `b` at the 16 pixels `x = min(Int((Float(i) + (Float(p) + 0.5) / 4) * Float(W) / Float(maskW)), W − 1)`, `p = 0…3`, and likewise `y` with `q`, `H`, `maskH`.
 - **Mean**: 5×5 box mean, coordinates clamped to the mask edge.
-- **Max**: 5×5 maximum, edge-clamped.
+- **Max**: 7×7 maximum, edge-clamped.
 - **Tent**: 3×3 with weights `(1 2 1) ⊗ (1 2 1) / 16`, edge-clamped. This is the mask.
 - Pixel `(x, y)` samples the mask bilinearly at `uv = ((x + 0.5) / W, (y + 0.5) / H)`, clamp to edge → `m`.
-- `w = smoothstep(0.30, 0.70, m)`; `scale = 1 − a × 0.75 × w × b(y)`.
-- If `expanded > y`: `expanded = y + (expanded − y) × scale`. Applied after the tone curve and gain guidance, before skin protection.
+- `w = smoothstep(0.30, 0.70, m)`; `knee = s + 0.25(1 − s)`; `K = toneExpand(knee)`.
+- If `yc > knee` (`yc` = the luminance the curve was evaluated at; the guided luminance on guided kernels): `reduced = K + (E − K) × (1 − a × 0.75 × w)`, `E = min(E, max(reduced, yc))`. Applied after the tone curve and gain guidance, before skin protection. (Revised in Task 1; see the spec. Wherever a later task says `1 + (off − 1) × 0.25` or `y + (expanded − y) × 0.25`, read `K + (off − K) × 0.25`. Reference helpers: `HDRReference.highlightAreaKnee(configuration:)`, `highlightAreaReduction(mask:configuration:)`.)
 
 Constants live once in Swift as `HDRConfiguration.highlightArea…` statics and once in the shader as `kHighlightArea…` constants, with a comment on each naming its twin.
 
