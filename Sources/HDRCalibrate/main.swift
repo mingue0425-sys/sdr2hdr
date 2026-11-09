@@ -20,6 +20,7 @@ private struct CLI {
     let variants: [String]
     let declaredSource: HDRSDRTransferInterpretation?
     let declaredSourceFamilies: [String]?
+    let highlightAreaAwareness: Float?
     let guidanceSet: String?
 
     init(arguments: [String]) throws {
@@ -42,6 +43,7 @@ private struct CLI {
         var variants: [String] = []
         var declaredSource: HDRSDRTransferInterpretation?
         var declaredSourceFamilies: [String]?
+        var highlightAreaAwareness: Float?
         var index = 2
         while index < arguments.count {
             switch arguments[index] {
@@ -130,6 +132,11 @@ private struct CLI {
                       let value = HDRSDRTransferInterpretation(cliName: arguments[index + 1]) else { throw CLIError.usage }
                 declaredSource = value
                 index += 2
+            case "--highlight-area-awareness":
+                guard index + 1 < arguments.count, let value = Float(arguments[index + 1]),
+                      (0...1).contains(value) else { throw CLIError.usage }
+                highlightAreaAwareness = value
+                index += 2
             case "--declared-source-families":
                 guard index + 1 < arguments.count else { throw CLIError.usage }
                 let families = arguments[index + 1].split(separator: ";").map {
@@ -163,6 +170,7 @@ private struct CLI {
         guard declaredSource == nil || declaredSourceFamilies != nil else { throw CLIError.usage }
         self.declaredSource = declaredSource
         self.declaredSourceFamilies = declaredSourceFamilies
+        self.highlightAreaAwareness = highlightAreaAwareness
     }
 
     func requiredManifest() throws -> URL {
@@ -212,7 +220,7 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate v2-audit        --manifest data_video/manifest-v2.json --output results/data-video-v2-dataset-audit.json
       HDRCalibrate v2-run          --manifest data_video/manifest-v2.json --seed 20260823 --output results/data-video-v2-final.json
       HDRCalibrate v3-run          --manifest data_video/manifest-v2.json --seed 20260824 --output results/data-video-v3-final.json
-      HDRCalibrate v4-run          --manifest data_video/manifest-v4.json --prepared-plan results/v6-prepared-evaluation-plan.json --prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json --seed 20260824 [--sdr-transfer bt709-oetf|bt1886] [--level-normalization off|family-midtone-gain] [--stop-before-frozen] --output results/data-video-v4-final.json
+      HDRCalibrate v4-run          --manifest data_video/manifest-v4.json --prepared-plan results/v6-prepared-evaluation-plan.json --prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json --seed 20260824 [--sdr-transfer bt709-oetf|bt1886] [--level-normalization off|family-midtone-gain] [--highlight-area-awareness 0...1] [--stop-before-frozen] --output results/data-video-v4-final.json
       HDRCalibrate v4-run-batch    --manifest data_video/open-content-v2/manifest.json --prepared-plan results/open-content-v2/v6-prepared-evaluation-plan.json --seed 20260824 --variant NAME,SDR_TRANSFER,LEVEL_NORMALIZATION[,declared=youtube-hlg] [--variant ...] [--declared-source-families "K-Choreo;KBS Music Bank One-take"] --output results/open-content-v2/batch.json
           (always --stop-before-frozen; each variant writes to <output dir>/v4-NAME/ and reuses one materialization)
       HDRCalibrate correctness-review --manifest data_video/manifest-v4.json [--prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json] --output results/correctness-review-fixes.json
@@ -458,6 +466,7 @@ private func run(arguments: [String]) async throws {
                 configuration.declaredSourceSDRTransferInterpretation = declared
                 configuration.declaredSourceFamilies = cli.declaredSourceFamilies
             }
+            configuration.highlightAreaAwareness = cli.highlightAreaAwareness
             let runner = try CalibrationV4Runner(
                 manifestURL: manifestURL,
                 outputDirectory: directory,
@@ -482,6 +491,7 @@ private func run(arguments: [String]) async throws {
         configuration.levelNormalization = cli.levelNormalization
         configuration.declaredSourceSDRTransferInterpretation = cli.declaredSource
         configuration.declaredSourceFamilies = cli.declaredSourceFamilies
+        configuration.highlightAreaAwareness = cli.highlightAreaAwareness
         let runner = try CalibrationV4Runner(
             manifestURL: manifestURL,
             outputDirectory: cli.output.deletingLastPathComponent(),

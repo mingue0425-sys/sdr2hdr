@@ -3375,4 +3375,28 @@ final class CalibrationTests: XCTestCase {
         }
         return pixelBuffer
     }
+
+    /// Area-aware highlights as a run-level policy: absent by default (so
+    /// historical encodings and objective hashes are unchanged), carried to
+    /// each searched candidate's configuration when set.
+    func testHighlightAreaAwarenessPolicyIsOmittedUnlessSet() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        var parameters = CalibrationParameters(configuration: .calibratedV4)
+        let historical = try encoder.encode(parameters)
+        XCTAssertFalse(String(decoding: historical, as: UTF8.self).contains("highlightAreaAwareness"))
+        XCTAssertEqual(try parameters.configuration().highlightAreaAwareness, 0)
+        XCTAssertEqual(try JSONDecoder().decode(CalibrationParameters.self, from: historical).highlightAreaAwareness, nil)
+        parameters.highlightAreaAwareness = 0.5
+        XCTAssertEqual(try parameters.configuration().highlightAreaAwareness, 0.5)
+        XCTAssertNotEqual(try encoder.encode(parameters), historical)
+        parameters.highlightAreaAwareness = 2
+        XCTAssertThrowsError(try parameters.configuration())
+
+        var run = V4CalibrationConfiguration()
+        let runHistorical = try encoder.encode(run)
+        XCTAssertFalse(String(decoding: runHistorical, as: UTF8.self).contains("highlightAreaAwareness"))
+        run.highlightAreaAwareness = 1
+        XCTAssertNotEqual(try encoder.encode(run), runHistorical)
+    }
 }

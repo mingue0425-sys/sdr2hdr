@@ -441,6 +441,12 @@ public struct V4CalibrationConfiguration: Codable, Sendable {
     public var declaredSourceSDRTransferInterpretation: HDRSDRTransferInterpretation?
     public var declaredSourceFamilies: [String]?
 
+    /// Area-aware highlights (`HDRConfiguration.highlightAreaAwareness`)
+    /// applied to every searched candidate; the baselines keep 0. It has no
+    /// effect on declared-source pairs, which use no expansion. `nil` is
+    /// omitted from the encoding, so historical objective hashes are unchanged.
+    public var highlightAreaAwareness: Float?
+
     /// The preregistered coverage protocol these requirements came from.
     public private(set) var coverageProtocol: V4CoverageProtocol = .preV6FrozenCoverageV1
     /// Preregistered selection/promotion protocol. `nil` = historical
@@ -1917,7 +1923,8 @@ public final class CalibrationV4Runner {
             sdrTransferInterpretation: configuration.sdrTransferInterpretation == .default
                 ? nil
                 : configuration.sdrTransferInterpretation.rawValue,
-            declaredSourceSDRTransferInterpretation: configuration.declaredSourceSDRTransferInterpretation?.rawValue
+            declaredSourceSDRTransferInterpretation: configuration.declaredSourceSDRTransferInterpretation?.rawValue,
+            highlightAreaAwareness: configuration.highlightAreaAwareness
         )
     }
 

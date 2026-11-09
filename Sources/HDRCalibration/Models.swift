@@ -635,6 +635,10 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// and 1000-nit nominal HLG peak. `nil` (every baseline and historical
     /// artifact) leaves the encoding and every pair unchanged.
     public var declaredSourceSDRTransferInterpretation: String?
+    /// Run-level `HDRConfiguration.highlightAreaAwareness` for a searched
+    /// candidate. `nil` (every baseline and historical artifact) means 0 and
+    /// is omitted from the encoding.
+    public var highlightAreaAwareness: Float?
 
     public init(
         paperWhiteNits: Float,
@@ -649,7 +653,8 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         v6LowMidFadePosition: Float? = nil,
         v6LowMidStrength: Float? = nil,
         sdrTransferInterpretation: String? = nil,
-        declaredSourceSDRTransferInterpretation: String? = nil
+        declaredSourceSDRTransferInterpretation: String? = nil,
+        highlightAreaAwareness: Float? = nil
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -664,6 +669,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         self.v6LowMidStrength = v6LowMidStrength
         self.sdrTransferInterpretation = sdrTransferInterpretation
         self.declaredSourceSDRTransferInterpretation = declaredSourceSDRTransferInterpretation
+        self.highlightAreaAwareness = highlightAreaAwareness
     }
 
     public init(configuration: HDRConfiguration) {
@@ -713,6 +719,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
             }
             value.sdrTransferInterpretation = policy
         }
+        if let highlightAreaAwareness { value.highlightAreaAwareness = highlightAreaAwareness }
         return try value.validated()
     }
 
