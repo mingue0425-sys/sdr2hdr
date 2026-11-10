@@ -1,5 +1,7 @@
 import AVFoundation
 import Foundation
+import HDRCore
+import simd
 import XCTest
 @testable import HDRPlayerKit
 
@@ -58,6 +60,61 @@ final class PlayableInputConverterTests: XCTestCase {
         let inCheckout = PlayableInputConverter.defaultCacheDirectory(executable: executable)
         XCTAssertEqual(inCheckout.deletingLastPathComponent().lastPathComponent, ".build")
         XCTAssertEqual(inCheckout.lastPathComponent, "converted")
+    }
+
+    func testAreaHighlightsOption() throws {
+        let defaults = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov"])
+        XCTAssertEqual(defaults.areaHighlights, .on)
+        XCTAssertEqual(try defaults.baseConfiguration().highlightAreaAwareness, 1)
+        XCTAssertEqual(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--area-highlights", "weak"])
+            .baseConfiguration().highlightAreaAwareness, 0.5)
+        XCTAssertEqual(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--area-highlights", "off"])
+            .baseConfiguration().highlightAreaAwareness, 0)
+        XCTAssertThrowsError(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--area-highlights", "max"]))
+        XCTAssertThrowsError(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--area-highlights"]))
+        XCTAssertEqual(HDRAreaHighlights.allCases.map(\.strength), [0, 0.5, 1])
+    }
+
+    /// O shows the source as plain SDR: the standard decode, no expansion,
+    /// nothing above SDR white; leaving it restores the converted picture.
+    func testSDROriginalIsThePlainDecodedPicture() throws {
+        var options = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov"])
+        let converted = try options.baseConfiguration()
+        XCTAssertGreaterThan(HDRReference.process(signalRGB: SIMD3(repeating: 1), configuration: converted).y, 1.2)
+        options.showsSDROriginal = true
+        let original = try options.baseConfiguration()
+        for v: Float in [0.0, 0.03, 0.2, 0.5, 0.9, 1.0] {
+            let out = HDRReference.process(signalRGB: SIMD3(repeating: v), configuration: original)
+            XCTAssertEqual(out.y, HDRColorMath.inverseTransfer(v, function: .bt709), accuracy: 1e-4, "\(v)")
+            XCTAssertLessThanOrEqual(out.y, 1.0001)
+        }
+        // A saturated colour is not pushed past SDR white either.
+        let red = HDRReference.process(signalRGB: SIMD3(1, 0.1, 0.1), configuration: original)
+        XCTAssertLessThanOrEqual(max(red.x, max(red.y, red.z)), 1.0001)
+        options.showsSDROriginal = false
+        XCTAssertEqual(try options.baseConfiguration(), converted)
+    }
+
+    /// Changing any setting while the SDR original is shown ends that view
+    /// and applies the change to the converted picture.
+    func testSettingChangeLeavesSDROriginal() throws {
+        var shown = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov"])
+        shown.showsSDROriginal = true
+        let changes: [(String, (inout PlayerOptions) -> Void, (HDRConfiguration) -> Bool)] = [
+            ("area", { $0.areaHighlights = .weak }, { $0.highlightAreaAwareness == 0.5 }),
+            ("skin", { $0.skinProtection = .off }, { $0.skinHighlightProtection == 0 }),
+            ("decode", { $0.sdrTransferInterpretation = .bt709InverseOETFSceneLinear },
+             { $0.sdrTransferInterpretation == .bt709InverseOETFSceneLinear }),
+            ("preset", { $0.preset = "calibrated-v4" }, { _ in true })
+        ]
+        for (name, change, holds) in changes {
+            let next = shown.applying(change)
+            XCTAssertFalse(next.showsSDROriginal, name)
+            let configuration = try next.baseConfiguration()
+            XCTAssertGreaterThan(configuration.highlightStrength, 0, name)
+            XCTAssertTrue(holds(configuration), name)
+        }
+        XCTAssertTrue(shown.showsSDROriginal, "applying returns a copy")
     }
 
     func testUpscaleOptionAndTimeFormatting() throws {

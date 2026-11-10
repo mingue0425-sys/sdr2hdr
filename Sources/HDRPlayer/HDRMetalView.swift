@@ -184,6 +184,12 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         playbackController?.metrics.recordDisplayLinkRestart()
     }
 
+    /// The preset toggles compare converted pictures, so they first end the
+    /// SDR-original view.
+    private func leaveSDROriginal() {
+        NSApp.sendAction(#selector(HDRPlayerApplication.leaveSDROriginal(_:)), to: nil, from: self)
+    }
+
     public override func keyDown(with event: NSEvent) {
         guard let playbackController else {
             super.keyDown(with: event)
@@ -205,11 +211,16 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         case 53: // Escape
             if window?.styleMask.contains(.fullScreen) == true { window?.toggleFullScreen(nil) }
         case 11: // B
+            leaveSDROriginal()
             _ = playbackController.toggleABPreset()
         case 22: // 6
+            leaveSDROriginal()
             _ = playbackController.toggleV6Preset()
         case 26: // 7
+            leaveSDROriginal()
             _ = playbackController.toggleV62Preset()
+        case 31: // O: SDR original on/off (handled by the app delegate)
+            NSApp.sendAction(#selector(HDRPlayerApplication.toggleSDROriginal(_:)), to: nil, from: self)
         case 16: // Y: YouTube HDR decode on/off (handled by the app delegate)
             NSApp.sendAction(#selector(HDRPlayerApplication.toggleYouTubeDecode(_:)), to: nil, from: self)
         case 2: // D

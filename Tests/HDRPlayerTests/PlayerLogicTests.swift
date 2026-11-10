@@ -796,10 +796,12 @@ final class PlayerLogicTests: XCTestCase {
     }
 }
 
-/// A preset as the player runs it: identical except for the player's SDR decode.
+/// A preset as the player runs it: identical except for the player's SDR
+/// decode and its two on-by-default highlight protections.
 private func playerDecode(_ preset: HDRConfiguration) -> HDRConfiguration {
     var configuration = preset
     configuration.sdrTransferInterpretation = PlayerOptions.defaultSDRTransferInterpretation
     configuration.skinHighlightProtection = HDRSkinProtection.on.strength
+    configuration.highlightAreaAwareness = HDRAreaHighlights.on.strength
     return configuration
 }

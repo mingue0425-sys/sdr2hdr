@@ -23,6 +23,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     static let presetDefaultsKey = "HDRPlayerPreset"
     static let upscaleDefaultsKey = "HDRPlayerUpscale"
     static let skinDefaultsKey = "HDRPlayerSkinProtection"
+    static let areaDefaultsKey = "HDRPlayerAreaHighlights"
 
     public init(options: PlayerOptions, documentMode: Bool = false) {
         var options = options
@@ -42,6 +43,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             }
             if let stored = defaults.string(forKey: Self.skinDefaultsKey), let level = HDRSkinProtection(rawValue: stored) {
                 options.skinProtection = level
+            }
+            if let stored = defaults.string(forKey: Self.areaDefaultsKey), let level = HDRAreaHighlights(rawValue: stored) {
+                options.areaHighlights = level
             }
         }
         self.options = options
@@ -395,13 +399,39 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     // MARK: - YouTube HDR decode
 
     private var youTubeDecodeIsOn: Bool {
-        (controller?.sdrTransferInterpretation ?? options.sdrTransferInterpretation) == .youtubeHLGDerivedInverseLuminanceGain
+        // While the SDR original is shown the controller runs the plain
+        // decode; the user's choice is the one in the options.
+        let current = options.showsSDROriginal
+            ? options.sdrTransferInterpretation
+            : controller?.sdrTransferInterpretation ?? options.sdrTransferInterpretation
+        return current == .youtubeHLGDerivedInverseLuminanceGain
+    }
+
+    // MARK: - SDR original
+
+    /// O: switches between the converted picture and the source shown as
+    /// plain SDR (standard decode, no expansion), for comparison.
+    @objc public func toggleSDROriginal(_ sender: Any?) {
+        var next = options
+        next.showsSDROriginal.toggle()
+        guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
+        options = next
+        controller?.setBaseConfiguration(configuration)
+        updateTitle()
+        if options.debug { print("sdr original: \(options.showsSDROriginal)") }
+    }
+
+    /// Returns to the converted picture before another view or setting
+    /// change is applied.
+    @objc public func leaveSDROriginal(_ sender: Any?) {
+        if options.showsSDROriginal { toggleSDROriginal(sender) }
     }
 
     /// Y: switches between the YouTube HDR rendition decode and the plain
     /// BT.709 inverse OETF.
     @objc public func toggleYouTubeDecode(_ sender: Any?) {
         guard controller?.isStillImage != true else { NSSound.beep(); return }
+        leaveSDROriginal(nil)
         let next: HDRSDRTransferInterpretation = youTubeDecodeIsOn
             ? .bt709InverseOETFSceneLinear : .youtubeHLGDerivedInverseLuminanceGain
         options.sdrTransferInterpretation = next
@@ -420,13 +450,15 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         let panel = settingsPanel ?? makeSettingsPanel()
         settingsPanel = panel
         panel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
-                   skinProtection: options.skinProtection, isStillImage: controller?.isStillImage == true)
+                   skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
+                           isStillImage: controller?.isStillImage == true)
     }
 
     private func refreshSettingsPanel() {
         guard let settingsPanel else { return }
         settingsPanel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
-                           skinProtection: options.skinProtection, isStillImage: controller?.isStillImage == true)
+                           skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
+                           isStillImage: controller?.isStillImage == true)
     }
 
     private func makeSettingsPanel() -> PlayerSettingsPanel {
@@ -439,16 +471,17 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         }
         panel.onUpscale = { [weak self] mode in self?.applyUpscale(mode) }
         panel.onSkinProtection = { [weak self] level in self?.applySkinProtection(level) }
+        panel.onAreaHighlights = { [weak self] level in self?.applyAreaHighlights(level) }
         return panel
     }
 
     private func applyPreset(_ name: String) {
-        var next = options
-        next.preset = name
+        let next = options.applying { $0.preset = name }
         do {
             let configuration = try next.baseConfiguration()
             options = next
             controller?.setBaseConfiguration(configuration)
+            updateTitle()
             if documentMode { UserDefaults.standard.set(name, forKey: Self.presetDefaultsKey) }
             if options.debug { print("preset: \(name)") }
         } catch {
@@ -457,13 +490,23 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     }
 
     private func applySkinProtection(_ level: HDRSkinProtection) {
-        var next = options
-        next.skinProtection = level
+        let next = options.applying { $0.skinProtection = level }
         guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
         options = next
         controller?.setBaseConfiguration(configuration)
+        updateTitle()
         if documentMode { UserDefaults.standard.set(level.rawValue, forKey: Self.skinDefaultsKey) }
         if options.debug { print("skin protection: \(level.rawValue)") }
+    }
+
+    private func applyAreaHighlights(_ level: HDRAreaHighlights) {
+        let next = options.applying { $0.areaHighlights = level }
+        guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
+        options = next
+        controller?.setBaseConfiguration(configuration)
+        updateTitle()
+        if documentMode { UserDefaults.standard.set(level.rawValue, forKey: Self.areaDefaultsKey) }
+        if options.debug { print("area highlights: \(level.rawValue)") }
     }
 
     private func applyUpscale(_ mode: HDRUpscaleMode) {
@@ -479,6 +522,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             menuItem.state = youTubeDecodeIsOn ? .on : .off
             return controller?.isStillImage != true
         }
+        if menuItem.action == #selector(toggleSDROriginal(_:)) {
+            menuItem.state = options.showsSDROriginal ? .on : .off
+        }
         return true
     }
 
@@ -487,7 +533,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         // Images are sRGB-tagged, so the YouTube decode (a BT.709-tag
         // reinterpretation) does not apply to them.
         let mode = controller?.isStillImage == true ? "이미지" : (youTubeDecodeIsOn ? "YouTube HDR 해석 (Y)" : "일반 SDR (Y)")
-        window.title = "\(window.displayName) — \(mode)"
+        window.title = options.showsSDROriginal
+            ? "\(window.displayName) — SDR 원본 (O)"
+            : "\(window.displayName) — \(mode)"
     }
 
     private func makeMainMenu() -> NSMenu {
@@ -521,6 +569,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         let youtube = NSMenuItem(title: "YouTube HDR 영상의 SDR 버전으로 해석", action: #selector(toggleYouTubeDecode(_:)), keyEquivalent: "y")
         youtube.keyEquivalentModifierMask = []
         viewMenu.addItem(youtube)
+        let original = NSMenuItem(title: "SDR 원본 보기", action: #selector(toggleSDROriginal(_:)), keyEquivalent: "o")
+        original.keyEquivalentModifierMask = []
+        viewMenu.addItem(original)
         let fullScreen = NSMenuItem(title: "전체 화면", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.control, .command]
         viewMenu.addItem(fullScreen)

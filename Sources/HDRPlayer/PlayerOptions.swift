@@ -54,6 +54,27 @@ public enum HDRSkinProtection: String, CaseIterable, Sendable {
     }
 }
 
+/// Player levels of `HDRConfiguration.highlightAreaAwareness`.
+public enum HDRAreaHighlights: String, CaseIterable, Sendable {
+    case off, weak, on
+
+    public var strength: Float {
+        switch self {
+        case .off: return 0
+        case .weak: return 0.5
+        case .on: return 1
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .off: return "끔"
+        case .weak: return "약하게"
+        case .on: return "켬 (기본)"
+        }
+    }
+}
+
 public struct PlayerOptions: Equatable, Sendable {
     /// The player decodes BT.709 SDR as the SDR rendition of a YouTube HDR
     /// (HLG) upload unless told otherwise; Y switches to the plain BT.709
@@ -90,6 +111,14 @@ public struct PlayerOptions: Equatable, Sendable {
     /// On by default: bright toon-shaded skin (MMD, anime) otherwise glows
     /// at specular brightness. Calibration presets keep it off.
     public var skinProtection: HDRSkinProtection = .on
+    /// `HDRConfiguration.highlightAreaAwareness` (`--area-highlights off|weak|on`).
+    /// On by default: broad bright surfaces stay near SDR white so small
+    /// lights stand out, which is what reads as HDR on a display with little
+    /// EDR headroom. Calibration presets keep it off.
+    public var areaHighlights: HDRAreaHighlights = .on
+    /// Shows the source as plain SDR (the O key): standard decode, no
+    /// expansion. A viewing state, not a setting: never parsed or stored.
+    public var showsSDROriginal = false
 
     public init(
         inputURL: URL? = nil,
@@ -144,6 +173,7 @@ public struct PlayerOptions: Equatable, Sendable {
           HDRPlayer <video-file> --sdr-transfer \(HDRSDRTransferInterpretation.allCases.map(\.cliName).joined(separator: "|"))
           HDRPlayer <video-file> --gain-guidance off|noise-gated
           HDRPlayer <video-file> --skin-protection off|weak|on   (default on: keeps bright skin from glowing)
+          HDRPlayer <video-file> --area-highlights off|weak|on   (default on: broad bright surfaces stay near SDR white, small lights stand out)
           HDRPlayer <video-file> --upscale off|1.5x|2x|auto   (MetalFX, default auto: up to the on-screen size)
           HDRPlayer <youtube.webm> [--convert-dir DIR | --no-convert]   (VP9/AV1 inputs are converted once to HEVC)
           HDRPlayer <video-file> --controlled-ab --debug --diagnostic-roi x,y,width,height
@@ -152,7 +182,7 @@ public struct PlayerOptions: Equatable, Sendable {
 
         SDR is decoded as a YouTube HDR (HLG) rendition by default (youtube-hlg-v2); Y switches to bt709-oetf.
 
-        Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off,
+        Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off, O SDR original on/off,
         B quick V2/V4 A/B toggle, 6 quick V4/V6 candidate toggle, 7 quick V4/V6.2 candidate toggle, D diagnostic dump, Shift-drag generic ROI, Up/Down volume,
         Command-Q quit.
         """
@@ -259,6 +289,13 @@ public struct PlayerOptions: Equatable, Sendable {
                 }
                 options.skinProtection = level
                 index += 2
+            case "--area-highlights":
+                let value = try valueAfter(argument, arguments: arguments, index: index)
+                guard let level = HDRAreaHighlights(rawValue: value.lowercased()) else {
+                    throw HDRPlayerCLIError.invalidOption("unsupported area highlights: \(value) (off|weak|on)")
+                }
+                options.areaHighlights = level
+                index += 2
             case "--upscale":
                 let value = try valueAfter(argument, arguments: arguments, index: index)
                 guard let mode = HDRUpscaleMode(cliName: value) else {
@@ -322,8 +359,28 @@ public struct PlayerOptions: Equatable, Sendable {
         configuration.chromaReconstructionMode = chromaReconstructionMode
         configuration.sdrTransferInterpretation = sdrTransferInterpretation
         configuration.skinHighlightProtection = skinProtection.strength
+        configuration.highlightAreaAwareness = areaHighlights.strength
         configuration.gainGuidance = gainGuidance
+        if showsSDROriginal {
+            // The source as plain SDR: no curve expansion, no shadow change,
+            // the standard decode, so nothing rises above SDR white.
+            configuration.highlightStrength = 0
+            configuration.shadowProtection = 0
+            configuration.skinHighlightProtection = 0
+            configuration.highlightAreaAwareness = 0
+            configuration.gainGuidance = .off
+            configuration.sdrTransferInterpretation = .bt709InverseOETFSceneLinear
+        }
         return try configuration.validated()
+    }
+
+    /// A copy with `change` applied to the converted picture. Any setting
+    /// change ends the SDR-original view.
+    public func applying(_ change: (inout PlayerOptions) -> Void) -> PlayerOptions {
+        var next = self
+        next.showsSDROriginal = false
+        change(&next)
+        return next
     }
 
     private static func valueAfter(_ option: String, arguments: [String], index: Int) throws -> String {
