@@ -221,7 +221,7 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate v2-run          --manifest data_video/manifest-v2.json --seed 20260823 --output results/data-video-v2-final.json
       HDRCalibrate v3-run          --manifest data_video/manifest-v2.json --seed 20260824 --output results/data-video-v3-final.json
       HDRCalibrate v4-run          --manifest data_video/manifest-v4.json --prepared-plan results/v6-prepared-evaluation-plan.json --prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json --seed 20260824 [--sdr-transfer bt709-oetf|bt1886] [--level-normalization off|family-midtone-gain] [--highlight-area-awareness 0...1] [--stop-before-frozen] --output results/data-video-v4-final.json
-      HDRCalibrate v4-run-batch    --manifest data_video/open-content-v2/manifest.json --prepared-plan results/open-content-v2/v6-prepared-evaluation-plan.json --seed 20260824 --variant NAME,SDR_TRANSFER,LEVEL_NORMALIZATION[,declared=youtube-hlg] [--variant ...] [--declared-source-families "K-Choreo;KBS Music Bank One-take"] --output results/open-content-v2/batch.json
+      HDRCalibrate v4-run-batch    --manifest data_video/open-content-v2/manifest.json --prepared-plan results/open-content-v2/v6-prepared-evaluation-plan.json --seed 20260824 --variant NAME,SDR_TRANSFER,LEVEL_NORMALIZATION[,declared=youtube-hlg][,area=0...1] [--variant ...] [--highlight-area-awareness 0...1] [--declared-source-families "K-Choreo;KBS Music Bank One-take"] --output results/open-content-v2/batch.json
           (always --stop-before-frozen; each variant writes to <output dir>/v4-NAME/ and reuses one materialization)
       HDRCalibrate correctness-review --manifest data_video/manifest-v4.json [--prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json] --output results/correctness-review-fixes.json
       HDRCalibrate matcher-diagnostic --manifest data_video/manifest-v4.json --output results/v6-matcher-diagnostic.json
@@ -432,23 +432,34 @@ private func run(arguments: [String]) async throws {
             let transfer: HDRSDRTransferInterpretation
             let level: V2LevelNormalization?
             let declared: HDRSDRTransferInterpretation?
+            let area: Float?
         }
         let parsed = try cli.variants.map { text -> Variant in
             let fields = text.split(separator: ",").map(String.init)
-            guard fields.count == 3 || fields.count == 4, !fields[0].isEmpty,
+            guard (3...5).contains(fields.count), !fields[0].isEmpty,
                   fields[0].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }),
                   let transfer = HDRSDRTransferInterpretation(cliName: fields[1]) else { throw CLIError.usage }
             let level: V2LevelNormalization?
             if fields[2] == "off" { level = nil } else if let value = V2LevelNormalization(cliName: fields[2]) { level = value } else { throw CLIError.usage }
             var declared: HDRSDRTransferInterpretation?
-            if fields.count == 4 {
-                guard fields[3].hasPrefix("declared="), cli.declaredSourceFamilies != nil,
-                      let value = HDRSDRTransferInterpretation(cliName: String(fields[3].dropFirst("declared=".count))) else {
+            var area: Float?
+            for field in fields.dropFirst(3) {
+                if field.hasPrefix("declared=") {
+                    guard declared == nil, cli.declaredSourceFamilies != nil,
+                          let value = HDRSDRTransferInterpretation(cliName: String(field.dropFirst("declared=".count))) else {
+                        throw CLIError.usage
+                    }
+                    declared = value
+                } else if field.hasPrefix("area=") {
+                    guard area == nil, let value = Float(field.dropFirst("area=".count)), (0...1).contains(value) else {
+                        throw CLIError.usage
+                    }
+                    area = value
+                } else {
                     throw CLIError.usage
                 }
-                declared = value
             }
-            return Variant(name: fields[0], transfer: transfer, level: level, declared: declared)
+            return Variant(name: fields[0], transfer: transfer, level: level, declared: declared, area: area)
         }
         guard !parsed.isEmpty, Set(parsed.map(\.name)).count == parsed.count else { throw CLIError.usage }
         let cache = V4PreparedPairCache()
@@ -466,7 +477,8 @@ private func run(arguments: [String]) async throws {
                 configuration.declaredSourceSDRTransferInterpretation = declared
                 configuration.declaredSourceFamilies = cli.declaredSourceFamilies
             }
-            configuration.highlightAreaAwareness = cli.highlightAreaAwareness
+            // A variant's own area=<0...1> wins over the run-level flag.
+            configuration.highlightAreaAwareness = variant.area ?? cli.highlightAreaAwareness
             let runner = try CalibrationV4Runner(
                 manifestURL: manifestURL,
                 outputDirectory: directory,

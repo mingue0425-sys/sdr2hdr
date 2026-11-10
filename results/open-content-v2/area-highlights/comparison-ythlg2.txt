@@ -1,0 +1,43 @@
+families Counter({'K-Choreo': 32, 'YouTube HLG fancam': 6, 'Netflix Sol Levante': 4, 'YouTube HLG landscape': 4, 'Netflix Nocturne': 3, 'ASC StEM3 Warped Cybercity': 2, 'KBS Music Bank One-take': 2, 'ASC StEM2': 2, 'Netflix Sparks': 2, 'NAS Sole Mates': 1})
+-- all 128 Tune
+  ASC StEM3 Warped Cybercity       median on/off 1.000  min 1.000 max 1.000
+  K-Choreo                         median on/off 1.000  min 1.000 max 1.000
+  KBS Music Bank One-take          median on/off 1.000  min 1.000 max 1.000
+  Netflix Sol Levante              median on/off 1.185  min 1.116 max 1.251
+  YouTube HLG fancam               median on/off 1.000  min 1.000 max 1.000
+  family-balanced               median 1.072 min 1.046 max 1.094
+-- best 16 (off) Tune
+  ASC StEM3 Warped Cybercity       median on/off 1.000  min 1.000 max 1.000
+  K-Choreo                         median on/off 1.000  min 1.000 max 1.000
+  KBS Music Bank One-take          median on/off 1.000  min 1.000 max 1.000
+  Netflix Sol Levante              median on/off 1.187  min 1.119 max 1.247
+  YouTube HLG fancam               median on/off 1.000  min 1.000 max 1.000
+  family-balanced               median 1.071 min 1.046 max 1.092
+-- worst/best pairs (best 16, Tune)
+  netflix_sollevante_t150        Netflix Sol Levante          1.297
+  netflix_sollevante_t090        Netflix Sol Levante          1.227
+  netflix_sollevante_t175        Netflix Sol Levante          1.143
+  netflix_sollevante_t030        Netflix Sol Levante          1.101
+  video3_newjeans_how_sweet      K-Choreo                     1.000
+  yt_WMbTq-9DLDU                 YouTube HLG fancam           1.000
+  yt_cX4o3aixYBg                 YouTube HLG fancam           1.000
+  yt_9DDPdfl--K4                 YouTube HLG fancam           1.000
+common validation globals 30
+  objective                  tune       off 0.17851 on 0.19025 ratio 1.066
+  objective                  validation off 0.25069 on 0.25680 ratio 1.025
+  temporalFlicker            tune       off 0.01896 on 0.01813 ratio 0.959
+  temporalFlicker            validation off 0.01914 on 0.01942 ratio 1.018
+  highlightError             tune       off 0.18520 on 0.22982 ratio 1.232
+  highlightError             validation off 0.20390 on 0.23754 ratio 1.166
+  highlightPumping           tune       off 0.03023 on 0.02917 ratio 0.959
+  highlightPumping           validation off 0.02528 on 0.02493 ratio 0.989
+  temporalLuminanceError     tune       off 0.01403 on 0.01364 ratio 0.974
+  temporalLuminanceError     validation off 0.01306 on 0.01311 ratio 1.006
+-- Validation families
+  ASC StEM2                        median on/off 1.176
+  K-Choreo                         median on/off 1.000
+  KBS Music Bank One-take          median on/off 1.000
+  Netflix Sparks                   median on/off 1.000
+  YouTube HLG fancam               median on/off 1.000
+  family-balanced               median 1.025
+v2 val flicker 0.024337370224608152 highlightError 0.27621020319841494
