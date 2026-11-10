@@ -644,9 +644,24 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
 
     /// Replaces the base configuration (for example another preset) and
     /// redraws the current frame.
-    public func setBaseConfiguration(_ configuration: HDRConfiguration) {
+    ///
+    /// A quick A/B preset (B, 6, 7) is left, so the base configuration is
+    /// what appears. A controlled comparison shows its own fixed presets:
+    /// the configuration is stored but cannot be shown, and the result is
+    /// `false`.
+    @discardableResult
+    public func setBaseConfiguration(_ configuration: HDRConfiguration) -> Bool {
         baseConfiguration = configuration
+        guard !controlledComparisonEnabled else { return false }
+        quickABModeActive = false
+        quickV6ModeActive = false
+        quickV62ModeActive = false
+        activeV6PresetIsOn = false
+        activeV62PresetIsOn = false
+        activeABPreset = configuration == HDRConfiguration.calibratedV2 ? .calibratedV2 : .calibratedV4
+        processor.diagnosticPresetLabel = activeABPreset.rawValue
         updateDisplayCapabilities(displayCapabilities)
+        return true
     }
 
     public func seek(by seconds: Double) {

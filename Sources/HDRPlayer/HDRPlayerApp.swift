@@ -414,7 +414,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     @objc public func toggleSDROriginal(_ sender: Any?) {
         var next = options
         next.showsSDROriginal.toggle()
-        guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
+        // A controlled comparison shows its own fixed presets; the original cannot be shown there.
+        guard controller?.controlledComparisonEnabled != true,
+              let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
         options = next
         controller?.setBaseConfiguration(configuration)
         updateTitle()

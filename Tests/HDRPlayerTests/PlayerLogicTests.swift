@@ -277,6 +277,44 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(controller.processor.configuration, .calibratedV4)
     }
 
+    /// O after B/6/7: the base configuration (for example the SDR original)
+    /// must replace the quick A/B preset on screen.
+    @MainActor
+    func testBaseConfigurationReplacesAQuickPreset() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal device unavailable")
+        }
+        var original = HDRConfiguration.calibratedV4
+        original.highlightStrength = 0
+        for enterQuickMode: (PlaybackController) -> Void in [
+            { _ = $0.toggleABPreset() }, { _ = $0.toggleV6Preset() }, { _ = $0.toggleV62Preset() },
+        ] {
+            let controller = try PlaybackController(url: nil, configuration: .calibratedV4, device: device)
+            enterQuickMode(controller)
+            XCTAssertGreaterThan(controller.processor.configuration.highlightStrength, 0)
+            XCTAssertTrue(controller.setBaseConfiguration(original))
+            XCTAssertEqual(controller.processor.configuration.highlightStrength, 0)
+            XCTAssertEqual(controller.activeABPreset, .calibratedV4)
+            XCTAssertFalse(controller.activeV6PresetIsOn)
+            XCTAssertFalse(controller.activeV62PresetIsOn)
+        }
+    }
+
+    /// A controlled comparison shows its own fixed presets, so a base
+    /// configuration cannot be shown and the caller is told.
+    @MainActor
+    func testBaseConfigurationIsRefusedDuringControlledComparison() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal device unavailable")
+        }
+        var original = HDRConfiguration.calibratedV4
+        original.highlightStrength = 0
+        let controller = try PlaybackController(
+            url: nil, configuration: .calibratedV4, device: device, controlledAB: true
+        )
+        XCTAssertFalse(controller.setBaseConfiguration(original))
+    }
+
     @MainActor
     func testControlledABToggleChangesPresentationSourceOnly() throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
