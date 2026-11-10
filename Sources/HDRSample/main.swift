@@ -12,7 +12,30 @@ private func argumentValue(_ name: String, in arguments: [String]) -> String? {
 
 private func run(arguments: [String]) async throws {
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt1886] [--gain-guidance off|noise-gated]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME]"])
+    }
+    // Area-aware highlights comparison sheet: the frame at --at seconds as
+    // the player renders it, off | on | reduction, written to a PNG.
+    if let sheetPath = argumentValue("--area-sheet", in: arguments) {
+        var options = PlayerOptions()
+        if let preset = argumentValue("--preset", in: arguments) { options.preset = preset }
+        if let value = argumentValue("--sdr-transfer", in: arguments) {
+            guard let policy = HDRSDRTransferInterpretation(cliName: value) else {
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "Unsupported SDR transfer interpretation: \(value)"])
+            }
+            options.sdrTransferInterpretation = policy
+        }
+        let seconds = Double(argumentValue("--at", in: arguments) ?? "0") ?? 0
+        let summary = try await AreaSheet.write(
+            input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: sheetPath), seconds: seconds, options: options
+        )
+        print(String(
+            format: "area sheet %@: frame %.2fs %dx%d, changed %.1f%% of pixels, display mean %.3f -> %.3f, max %.2f -> %.2f, above 1.5x white %.1f%% -> %.1f%%",
+            sheetPath, summary.frameSeconds, summary.width, summary.height, summary.changedShare * 100,
+            summary.offMean, summary.onMean, summary.offMax, summary.onMax,
+            summary.offBrightShare * 100, summary.onBrightShare * 100
+        ))
+        return
     }
     let requestedFrames = max(Int(argumentValue("--frames", in: arguments) ?? "1") ?? 1, 1)
     let outputMode = HDROutputMode(rawValue: (argumentValue("--mode", in: arguments) ?? "EDR").uppercased()) ?? .edr

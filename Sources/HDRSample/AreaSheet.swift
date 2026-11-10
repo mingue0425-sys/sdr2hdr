@@ -1,0 +1,199 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import Foundation
+import HDRCore
+import HDRPlayerKit
+import ImageIO
+import Metal
+import simd
+import UniformTypeIdentifiers
+
+/// Renders one frame of a video as the player would, with area-aware
+/// highlights off and on, and writes them side by side to an 8-bit PNG for
+/// inspection:
+///
+///     off | on | reduction
+///
+/// Both pictures are mapped for a 2.0x EDR display the way
+/// `Presentation.metal` does and then shown at half scale (SDR white is 50%
+/// linear), so highlights above SDR white stay distinguishable in an SDR
+/// image. The third panel is `1 - on/off` luminance: white where the feature
+/// removed the most.
+enum AreaSheet {
+    struct Summary {
+        var frameSeconds: Double
+        var width: Int
+        var height: Int
+        /// Share of pixels whose luminance the feature lowered by over 2%.
+        var changedShare: Double
+        /// Mean and maximum display luminance (1.0 = SDR white) after the 2.0x mapping.
+        var offMean: Double, onMean: Double, offMax: Double, onMax: Double
+        /// Pixels above 1.5x SDR white on the 2.0x display.
+        var offBrightShare: Double, onBrightShare: Double
+    }
+
+    static func write(
+        input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0
+    ) async throws -> Summary {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
+        }
+        var offOptions = baseOptions, onOptions = baseOptions
+        offOptions.areaHighlights = .off
+        onOptions.areaHighlights = .on
+        let offConfiguration = try offOptions.baseConfiguration()
+        let onConfiguration = try onOptions.baseConfiguration()
+
+        // VP9/AV1 inputs are converted once to HEVC, as the player does (cache: .build/converted).
+        var input = input
+        if let converter = PlayableInputConverter(cacheDirectory: PlayableInputConverter.defaultCacheDirectory()),
+           let converted = try await converter.prepare(input).url {
+            input = converted
+        }
+        let asset = AVURLAsset(url: input)
+        guard let track = try await UndecodableVideoAdvice.videoTrack(of: asset, url: input) else {
+            throw NSError(domain: "HDRSample", code: 3, userInfo: [NSLocalizedDescriptionKey: "No video track found"])
+        }
+        if let advice = try await UndecodableVideoAdvice.check(track: track, url: input) {
+            throw NSError(domain: "HDRSample", code: 7, userInfo: [NSLocalizedDescriptionKey: advice])
+        }
+        let precision = await HDRDecodePrecisionResolver.resolve(asset: asset, requested: .automatic)
+        return try render(asset: asset, track: track, precision: precision.resolved, output: output, seconds: seconds,
+                          offConfiguration: offConfiguration, onConfiguration: onConfiguration,
+                          displayHeadroom: displayHeadroom, device: device, queue: queue)
+    }
+
+    /// The synchronous part: decode up to the frame, convert it both ways, compose and write.
+    private static func render(
+        asset: AVURLAsset, track: AVAssetTrack, precision: HDRResolvedDecodePrecision, output: URL, seconds: Double,
+        offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration, displayHeadroom: Float,
+        device: MTLDevice, queue: MTLCommandQueue
+    ) throws -> Summary {
+        let reader = try AVAssetReader(asset: asset)
+        // Half a second of lead-in lets the scene statistics settle as in playback.
+        let start = max(seconds - 0.5, 0)
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600), duration: .positiveInfinity)
+        let settings = HDRVideoOutputConfiguration.pixelBufferAttributes(forResolvedPrecision: precision)
+            .reduce(into: [String: Any]()) { $0[$1.key] = $1.value }
+        let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        trackOutput.alwaysCopiesSampleData = false
+        reader.add(trackOutput)
+        guard reader.startReading() else {
+            throw reader.error ?? NSError(domain: "HDRSample", code: 5, userInfo: [NSLocalizedDescriptionKey: "AVAssetReader failed to start"])
+        }
+
+        let offProcessor = try HDRProcessor(device: device, configuration: offConfiguration)
+        let onProcessor = try HDRProcessor(device: device, configuration: onConfiguration)
+        var last: (off: [Float], on: [Float], width: Int, height: Int, seconds: Double)?
+        while let sample = trackOutput.copyNextSampleBuffer() {
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            let timestamp = CMSampleBufferGetPresentationTimeStamp(sample)
+            var textures: [MTLTexture] = []
+            for processor in [offProcessor, onProcessor] {
+                guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+                let frame = try processor.process(pixelBuffer: pixelBuffer, timestamp: timestamp, commandBuffer: command)
+                command.commit()
+                command.waitUntilCompleted()
+                guard command.status == .completed else {
+                    throw command.error ?? NSError(domain: "HDRSample", code: 6, userInfo: [NSLocalizedDescriptionKey: "Metal processing failed"])
+                }
+                textures.append(frame.texture)
+            }
+            if timestamp.seconds >= seconds - 1e-3 || last == nil {
+                last = (try read(textures[0], device: device, queue: queue), try read(textures[1], device: device, queue: queue),
+                        textures[0].width, textures[0].height, timestamp.seconds)
+            }
+            if timestamp.seconds >= seconds - 1e-3 { break }
+        }
+        reader.cancelReading()
+        guard let frame = last else {
+            throw NSError(domain: "HDRSample", code: 11, userInfo: [NSLocalizedDescriptionKey: "No frame decoded at \(seconds)s"])
+        }
+
+        // Panels are reduced to at most 960 px wide by point sampling.
+        let step = max(1, Int((Double(frame.width) / 960).rounded(.up)))
+        let panelWidth = frame.width / step, panelHeight = frame.height / step
+        let gap = 4
+        let sheetWidth = panelWidth * 3 + gap * 2
+        var bytes = [UInt8](repeating: 0, count: sheetWidth * panelHeight * 4)
+        let toBT709 = simd_inverse(HDRColorMath.bt709ToBT2020)
+        let mastering = onConfiguration.effectiveOutputHeadroom
+        var summary = Summary(frameSeconds: frame.seconds, width: frame.width, height: frame.height, changedShare: 0,
+                              offMean: 0, onMean: 0, offMax: 0, onMax: 0, offBrightShare: 0, onBrightShare: 0)
+
+        func display(_ pixels: [Float], _ index: Int) -> (rgb: SIMD3<Float>, luminance: Float, sourceLuminance: Float) {
+            let rgb = SIMD3(pixels[index], pixels[index + 1], pixels[index + 2])
+            let source = max(simd_dot(rgb, HDRColorMath.bt2020Luminance), 0)
+            let mapped = EDRDisplayMapper.mapLuminance(source, masteringHeadroom: mastering, displayHeadroom: displayHeadroom)
+            var out = source > 0 ? rgb * (mapped / source) : .zero
+            // The shader's chroma compression toward neutral at the display ceiling.
+            let chroma = out - SIMD3(repeating: mapped)
+            let positive = max(chroma.x, max(chroma.y, chroma.z))
+            if positive > 0, mapped + positive > displayHeadroom {
+                out = SIMD3(repeating: mapped) + chroma * min(max((displayHeadroom - mapped) / positive, 0), 1)
+            }
+            return (simd_clamp(out, .zero, SIMD3(repeating: displayHeadroom)), mapped, source)
+        }
+        func encode(_ linear: Float) -> UInt8 {
+            let v = min(max(linear, 0), 1)
+            let s = v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
+            return UInt8((s * 255).rounded())
+        }
+        func put(_ x: Int, _ y: Int, _ rgb: SIMD3<Float>) {
+            let i = (y * sheetWidth + x) * 4
+            bytes[i] = encode(rgb.x); bytes[i + 1] = encode(rgb.y); bytes[i + 2] = encode(rgb.z); bytes[i + 3] = 255
+        }
+
+        var count = 0.0
+        for py in 0..<panelHeight {
+            for px in 0..<panelWidth {
+                let index = ((py * step) * frame.width + px * step) * 4
+                let off = display(frame.off, index), on = display(frame.on, index)
+                put(px, py, simd_max(toBT709 * off.rgb, .zero) / displayHeadroom)
+                put(panelWidth + gap + px, py, simd_max(toBT709 * on.rgb, .zero) / displayHeadroom)
+                let reduction = off.sourceLuminance > 1e-4 ? max(1 - on.sourceLuminance / off.sourceLuminance, 0) : 0
+                put(2 * (panelWidth + gap) + px, py, SIMD3(repeating: reduction))
+                count += 1
+                if reduction > 0.02 { summary.changedShare += 1 }
+                summary.offMean += Double(off.luminance); summary.onMean += Double(on.luminance)
+                summary.offMax = max(summary.offMax, Double(off.luminance)); summary.onMax = max(summary.onMax, Double(on.luminance))
+                if off.luminance > 1.5 { summary.offBrightShare += 1 }
+                if on.luminance > 1.5 { summary.onBrightShare += 1 }
+            }
+        }
+        summary.changedShare /= count; summary.offMean /= count; summary.onMean /= count
+        summary.offBrightShare /= count; summary.onBrightShare /= count
+
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(width: sheetWidth, height: panelHeight, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: sheetWidth * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw NSError(domain: "HDRSample", code: 12, userInfo: [NSLocalizedDescriptionKey: "Cannot create \(output.path)"])
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw NSError(domain: "HDRSample", code: 13, userInfo: [NSLocalizedDescriptionKey: "Cannot write \(output.path)"])
+        }
+        return summary
+    }
+
+    private static func read(_ texture: MTLTexture, device: MTLDevice, queue: MTLCommandQueue) throws -> [Float] {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float, width: texture.width, height: texture.height, mipmapped: false
+        )
+        descriptor.storageMode = .shared
+        guard let shared = device.makeTexture(descriptor: descriptor), let command = queue.makeCommandBuffer(),
+              let blit = command.makeBlitCommandEncoder() else { throw HDRProcessorError.commandBufferCreationFailed }
+        blit.copy(from: texture, to: shared)
+        blit.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        var halves = [Float16](repeating: 0, count: texture.width * texture.height * 4)
+        shared.getBytes(&halves, bytesPerRow: texture.width * 8,
+                        from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        return halves.map(Float.init)
+    }
+}
