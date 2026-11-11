@@ -18,12 +18,13 @@ media="$ROOT/sdr2hdr-real-media"
 pairs=(
   "netflix_sollevante_t030|netflix-opencontent/sollevante/sollevante_sdr_t030_240f.mov|netflix-opencontent/sollevante/sollevante_hdr10_t030_240f.mov|1000|24|2 7"
   "netflix_sollevante_t090|netflix-opencontent/sollevante/sollevante_sdr_t090_240f.mov|netflix-opencontent/sollevante/sollevante_hdr10_t090_240f.mov|1000|24|2 7"
+  "netflix_sollevante_t150|netflix-opencontent/sollevante/sollevante_sdr_t150_240f.mov|netflix-opencontent/sollevante/sollevante_hdr10_t150_240f.mov|1000|24|2 7"
   "aswf_stem3_warped_t079|aswf-dpel/stem3-warped/warped_sdr_t79_120f.mov|aswf-dpel/stem3-warped/warped_hdr_t79_120f.mov|500|24|1.5 3.5"
   "aswf_stem3_warped_t158|aswf-dpel/stem3-warped/warped_sdr_t158_120f.mov|aswf-dpel/stem3-warped/warped_hdr_t158_120f.mov|500|24|1.5 3.5"
   "aswf_stem2_t300|aswf-dpel/stem2/stem2_sdr_t300_120f.mov|aswf-dpel/stem2/stem2_hdr_t300_120f.mov|1000|24|1.5 3.5"
   "aswf_stem2_t450|aswf-dpel/stem2/stem2_sdr_t450_120f.mov|aswf-dpel/stem2/stem2_hdr_t450_120f.mov|1000|24|1.5 3.5"
-  "netflix_sparks_f02067|netflix-opencontent/sparks/sparks_sdr_f02067_96f.mov|netflix-opencontent/sparks/sparks_hdr10_f02067_96f.mov|4000|59.94|0.5 1"
-  "netflix_sparks_f06200|netflix-opencontent/sparks/sparks_sdr_f06200_96f.mov|netflix-opencontent/sparks/sparks_hdr10_f06200_96f.mov|4000|59.94|0.5 1"
+  "netflix_sparks_f02067|netflix-opencontent/sparks/sparks_sdr_f02067_96f.mov|netflix-opencontent/sparks/sparks_hdr10_f02067_96f.mov|1000|59.94|0.5 1"
+  "netflix_sparks_f06200|netflix-opencontent/sparks/sparks_sdr_f06200_96f.mov|netflix-opencontent/sparks/sparks_hdr10_f06200_96f.mov|1000|59.94|0.5 1"
 )
 for entry in "${pairs[@]}"; do
   IFS='|' read -r id sdr hdr peak fps times <<<"$entry"

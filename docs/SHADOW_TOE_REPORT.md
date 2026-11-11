@@ -48,9 +48,25 @@ at 0.55. Above 0.55 the decode is exactly the historical one.
   toward the current decode. Nothing was tuned on Validation.
 - **Monotone, and never below half the inverse OETF.** So there is no BT.1886-style
   crush at black.
+- **It also darkens the lower midtones,** not just the shadows: code 0.30 by
+  27% and mid grey (code 0.41) by 11%. From code 0.55 up, nothing changes.
 - **Per channel on CPU and GPU** (Metal case 8). GPU/CPU parity is tested.
 
 ## Tune/Validation evaluation
+
+**How to read the numbers:**
+- **Scoring is level-matched per family** (`family-midtone-gain`), as in
+  rounds 2–7.
+- **The toe barely moves those family gains:** StEM3 0.504 → 0.507, StEM2
+  0.399 → 0.402, Sol Levante 0.964 → 0.990, Sparks 0.976 → 0.981. So the
+  improvements are not a change in overall brightness.
+- **Black crush and shadow lift are scored on the absolute output**
+  (`V2LevelNormalization.merge`).
+- **The highlight improvements come from that level match.** Highlight error
+  falls although the toe leaves codes above 0.55 unchanged.
+- **The scene statistics in the batch and in the player see the same decode.**
+  Both come from the GPU estimator, which linearises with the configured
+  decode.
 
 Run: `results/open-content-v2/shadow-toe/run.sh` (round-7 setup, seed
 20260824, 47 pairs, `--stop-before-frozen`). Four variants: plain decode and
@@ -99,6 +115,13 @@ Plain decode for every family (`comparison-oetf.txt`):
 | declared, no toe (= round 7) | `local_020` (calibrated-v5) | 0.2481 | +32.4% / +5.9% |
 | **declared, toe** | `local_026` | **0.1946** | **+49.8% / +24.2%** |
 
+**What the player gets has not been scored directly.** The player runs
+`calibrated-v5` (= `local_020`) plus the toe. `local_026` is a re-selection
+under the toe, not that preset. The paired table above is the evidence for the
+player combination: under the declared decode every one of the 128 global
+candidates improves on every film family (Tune maximum 0.818×; Validation
+105 candidates, maximum 0.726× on Sparks and 0.647× on StEM2).
+
 LOFO folds for the film families, declared decode (improvement over V2, no toe
 → toe):
 
@@ -117,15 +140,21 @@ Worst pairs, declared decode with toe: `netflix_sollevante_t090` 0.83× V2,
 
 ## Visual sheets
 
-`scripts/render-toe-sheets.sh` writes 16 frames from 8 film clips to
+`scripts/render-toe-sheets.sh` writes 18 frames from 9 film clips to
 `.build/tmp/toe-sheets/` (third-party frames, not committed). Each sheet shows
 `bt709-oetf | bt709-toe | how much darker | HDR master`, all mapped for a 2.0×
 EDR display and shown at half scale.
 
-On inspected frames (Sparks f06200, StEM3 t079, Sol Levante t090):
+Master peaks are those of the deliverables: Sol Levante, StEM2 and Sparks
+1000 nits (Sparks: `provenance-netflix-sparks-validation.json`), StEM3 500 nits.
+
+On inspected frames (Sparks f06200, StEM3 t079, Sol Levante t090/t150):
 - The toe's shadows are visibly closer to the master. The Sparks floor and the
   StEM3 night street are deeper, with detail kept.
 - Highlights are unchanged.
+- Sol Levante t150 has the brightest master (midtones about 436 nits). There the
+  toe is still not darker than the master: the master is brighter and more
+  saturated in midtones and highlights, and the toe's black background matches it.
 - Mean display level falls 2–30% on dark scenes.
 
 ## Limits and next steps
@@ -140,6 +169,9 @@ On inspected frames (Sparks f06200, StEM3 t079, Sol Levante t090):
   either; select it in settings.
 - **Near-black contrast loss rises** on StEM2 (0.43 → 0.53) and Sol Levante
   (0.29 → 0.32). The deepest shadow range is slightly compressed.
+- **Sparks stays lifted.** Its shadow-lift ratio only falls from 1.00 to
+  0.92–0.94. Deepening the toe for it would mean fitting on Validation, so it
+  was not done.
 - **Not yet judged by eye on the 2.0× display.**
 - **Seen in the sheets, not addressed:** the masters' highlights are much more
   saturated (sparks, lava) than any converted frame.
