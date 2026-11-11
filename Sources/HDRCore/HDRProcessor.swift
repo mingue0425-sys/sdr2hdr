@@ -1517,6 +1517,9 @@ public final class HDRProcessor {
         case .youtubeHLGInverseLuminanceGain:
             transferFunction = 7
             gamma = 1.2
+        case .bt709ShadowToe:
+            transferFunction = 8
+            gamma = 1
         }
         let parameters = HDRShaderParameters(
             yOffset: color.yOffset,

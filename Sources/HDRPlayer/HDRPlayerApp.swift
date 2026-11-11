@@ -534,7 +534,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         guard let window else { return }
         // Images are sRGB-tagged, so the YouTube decode (a BT.709-tag
         // reinterpretation) does not apply to them.
-        let mode = controller?.isStillImage == true ? "이미지" : (youTubeDecodeIsOn ? "YouTube HDR 해석 (Y)" : "일반 SDR (Y)")
+        let current = controller?.sdrTransferInterpretation ?? options.sdrTransferInterpretation
+        let plain = current == .bt709InverseOETFShadowToe ? "영화·드라마 SDR (Y)" : "일반 SDR (Y)"
+        let mode = controller?.isStillImage == true ? "이미지" : (youTubeDecodeIsOn ? "YouTube HDR 해석 (Y)" : plain)
         window.title = options.showsSDROriginal
             ? "\(window.displayName) — SDR 원본 (O)"
             : "\(window.displayName) — \(mode)"

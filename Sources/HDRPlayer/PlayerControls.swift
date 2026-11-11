@@ -196,7 +196,8 @@ public final class PlayerSettingsPanel: NSObject {
     private let areaPopup = NSPopUpButton()
     private static let sdrChoices: [(HDRSDRTransferInterpretation, String)] = [
         (.youtubeHLGDerivedInverseLuminanceGain, "YouTube HDR 영상의 SDR 버전"),
-        (.bt709InverseOETFSceneLinear, "일반 SDR")
+        (.bt709InverseOETFSceneLinear, "일반 SDR"),
+        (.bt709InverseOETFShadowToe, "영화·드라마 SDR (어두운 부분 깊게)")
     ]
 
     public init(upscaleSupported: Bool) {

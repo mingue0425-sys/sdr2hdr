@@ -19,6 +19,10 @@ public enum HDRTransferFunction: Equatable, Sendable {
     /// convention; midtones move toward what a BT.1886 reference display shows.
     /// Selected only by `HDRSDRTransferInterpretation.bt709ToeBT1886MidBlend`.
     case bt709ToeBT1886Blend
+    /// Inverse BT.709 OETF times a shadow toe: 0.5 up to code 0.10, rising by
+    /// smoothstep to 1 at code 0.55 and exactly the inverse OETF above.
+    /// Selected only by `HDRSDRTransferInterpretation.bt709InverseOETFShadowToe`.
+    case bt709ShadowToe
     /// Inverse of YouTube's automatic SDR rendition of an HLG upload: the SDR
     /// code is mapped through a fitted 17-knot SDR→HLG code curve, then
     /// decoded with the BT.2100 HLG inverse OETF and a per-channel 1.2 system
@@ -41,6 +45,8 @@ public enum HDRTransferFunction: Equatable, Sendable {
             return .bt1886
         case (.bt709, .bt709ToeBT1886MidBlend):
             return .bt709ToeBT1886Blend
+        case (.bt709, .bt709InverseOETFShadowToe):
+            return .bt709ShadowToe
         case (.bt709, .youtubeHLGDerivedInverse):
             return .youtubeHLGInverse
         case (.bt709, .youtubeHLGDerivedInverseLuminanceGain):
@@ -85,6 +91,17 @@ public enum HDRSDRTransferInterpretation: String, CaseIterable, Codable, Sendabl
     /// each from the better one.
     case youtubeHLGDerivedInverseLuminanceGain = "youtube-hlg-sdr-inverse-17knot-lumgain-v2"
 
+    /// Inverse BT.709 OETF with a shadow toe for SDR graded on a BT.1886
+    /// display (film and series masters). Measured on the open-content-v2
+    /// Tune cinema pairs only (`dataset/analysis/measure_cinema_toe.py`): with
+    /// levels matched at the midtones, the HDR master's shadows are about
+    /// 0.45-0.58 of the inverse OETF from code 0.03 to 0.15 and reach it by
+    /// about code 0.5. The toe is 0.5 below code 0.10 and smoothsteps to 1
+    /// at 0.55; above that the decode is the historical one. Unlike a full
+    /// BT.1886 decode it never falls below half the inverse OETF, so the
+    /// deepest blacks are not crushed.
+    case bt709InverseOETFShadowToe = "bt709-inverse-oetf-shadow-toe-0.50-0.10-0.55-v1"
+
     /// The default intentionally preserves historical output.
     public static let `default`: HDRSDRTransferInterpretation = .bt709InverseOETFSceneLinear
 
@@ -94,6 +111,7 @@ public enum HDRSDRTransferInterpretation: String, CaseIterable, Codable, Sendabl
         case .bt709InverseOETFSceneLinear: return "bt709-oetf"
         case .bt1886DisplayReferred: return "bt1886"
         case .bt709ToeBT1886MidBlend: return "bt709-1886-blend"
+        case .bt709InverseOETFShadowToe: return "bt709-toe"
         case .youtubeHLGDerivedInverse: return "youtube-hlg"
         case .youtubeHLGDerivedInverseLuminanceGain: return "youtube-hlg-v2"
         }
@@ -237,6 +255,18 @@ public enum HDRColorMath {
         return inverseBT709(signal) * (1 - weight) + inverseBT1886(signal) * weight
     }
 
+    /// Shadow-toe ratio of `bt709ShadowToe`: depth below the lower code,
+    /// smoothstep to 1 at the upper code. Must equal the Metal decode case 8.
+    public static let shadowToeDepth: Float = 0.5
+    public static let shadowToeRange: ClosedRange<Float> = 0.10...0.55
+
+    public static func inverseBT709ShadowToe(_ signal: Float) -> Float {
+        let range = shadowToeRange
+        let t = min(max((signal - range.lowerBound) / (range.upperBound - range.lowerBound), 0), 1)
+        let toe = shadowToeDepth + (1 - shadowToeDepth) * (t * t * (3 - 2 * t))
+        return inverseBT709(signal) * toe
+    }
+
     /// SDR→HLG code knots at SDR code k/16, k = 0...16 (normalized
     /// narrow-range luma codes), from `dataset/analysis/youtube-hlg-curve-v1.json`.
     public static let youtubeHLGCurveKnots: [Float] = [
@@ -305,6 +335,8 @@ public enum HDRColorMath {
             return inverseBT1886(signal)
         case .bt709ToeBT1886Blend:
             return inverseBT709ToeBT1886Blend(signal)
+        case .bt709ShadowToe:
+            return inverseBT709ShadowToe(signal)
         case .youtubeHLGInverse, .youtubeHLGInverseLuminanceGain:
             return inverseYouTubeHLGDerived(signal)
         }

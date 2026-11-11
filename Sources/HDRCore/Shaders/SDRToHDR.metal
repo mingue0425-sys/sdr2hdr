@@ -155,6 +155,10 @@ inline float inverseTransfer(float value, constant SDRToHDRParameters& p) {
         }
         case 6: return inverseYouTubeHLGDerived(value);
         case 7: return inverseYouTubeHLGDerived(value);
+        case 8: { // inverse BT.709 OETF x shadow toe; must equal HDRColorMath.inverseBT709ShadowToe
+            float t = clamp((value - 0.10f) / 0.45f, 0.0f, 1.0f);
+            return inverseBT709(value) * (0.5f + 0.5f * (t * t * (3.0f - 2.0f * t)));
+        }
         default: return max(value, 0.0f);
     }
 }
