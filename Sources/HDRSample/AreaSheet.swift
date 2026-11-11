@@ -15,6 +15,11 @@ import UniformTypeIdentifiers
 ///
 ///     off | on | reduction
 ///
+/// With `compareTransfer` the two panels are instead the given options and
+/// the same options with that SDR decode (area-aware highlights as given):
+///
+///     --sdr-transfer | compare decode | reduction
+///
 /// Both pictures are mapped for a 2.0x EDR display the way
 /// `Presentation.metal` does and then shown at half scale (SDR white is 50%
 /// linear), so highlights above SDR white stay distinguishable in an SDR
@@ -34,14 +39,19 @@ enum AreaSheet {
     }
 
     static func write(
-        input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0
+        input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0,
+        compareTransfer: HDRSDRTransferInterpretation? = nil
     ) async throws -> Summary {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
         }
         var offOptions = baseOptions, onOptions = baseOptions
-        offOptions.areaHighlights = .off
-        onOptions.areaHighlights = .on
+        if let compareTransfer {
+            onOptions.sdrTransferInterpretation = compareTransfer
+        } else {
+            offOptions.areaHighlights = .off
+            onOptions.areaHighlights = .on
+        }
         let offConfiguration = try offOptions.baseConfiguration()
         let onConfiguration = try onOptions.baseConfiguration()
 
