@@ -12,7 +12,7 @@ private func argumentValue(_ name: String, in arguments: [String]) -> String? {
 
 private func run(arguments: [String]) async throws {
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--off-chroma K] [--on-chroma K]"])
     }
     // Area-aware highlights comparison sheet: the frame at --at seconds as
     // the player renders it, off | on | reduction, written to a PNG.
@@ -32,10 +32,13 @@ private func run(arguments: [String]) async throws {
             }
             compareTransfer = policy
         }
+        // Overrides of the player's chroma expansion for the two panels.
+        let offChroma = argumentValue("--off-chroma", in: arguments).flatMap(Float.init)
+        let onChroma = argumentValue("--on-chroma", in: arguments).flatMap(Float.init)
         let seconds = Double(argumentValue("--at", in: arguments) ?? "0") ?? 0
         let summary = try await AreaSheet.write(
             input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: sheetPath), seconds: seconds, options: options,
-            compareTransfer: compareTransfer
+            compareTransfer: compareTransfer, chromaExpansion: (offChroma, onChroma)
         )
         print(String(
             format: "area sheet %@: frame %.2fs %dx%d, changed %.1f%% of pixels, display mean %.3f -> %.3f, max %.2f -> %.2f, above 1.5x white %.1f%% -> %.1f%%",

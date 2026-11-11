@@ -351,7 +351,7 @@ public struct PlayerOptions: Equatable, Sendable {
     /// `HDRConfiguration.chromaExpansion` of the film decode ("영화·드라마
     /// SDR"). Graded masters are more colourful than their SDR; see
     /// `docs/FILM_CHROMA_EXPANSION_REPORT.md` for how this was chosen.
-    public static let filmChromaExpansion: Float = 1.5
+    public static let filmChromaExpansion: Float = 1.25
 
     /// Only the film decode expands colour; YouTube renditions are already
     /// slightly over-saturated and plain SDR keeps its colour.

@@ -40,7 +40,8 @@ enum AreaSheet {
 
     static func write(
         input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0,
-        compareTransfer: HDRSDRTransferInterpretation? = nil
+        compareTransfer: HDRSDRTransferInterpretation? = nil,
+        chromaExpansion: (off: Float?, on: Float?) = (nil, nil)
     ) async throws -> Summary {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
@@ -52,8 +53,10 @@ enum AreaSheet {
             offOptions.areaHighlights = .off
             onOptions.areaHighlights = .on
         }
-        let offConfiguration = try offOptions.baseConfiguration()
-        let onConfiguration = try onOptions.baseConfiguration()
+        var offConfiguration = try offOptions.baseConfiguration()
+        var onConfiguration = try onOptions.baseConfiguration()
+        if let value = chromaExpansion.off { offConfiguration.chromaExpansion = value }
+        if let value = chromaExpansion.on { onConfiguration.chromaExpansion = value }
 
         // VP9/AV1 inputs are converted once to HEVC, as the player does (cache: .build/converted).
         var input = input

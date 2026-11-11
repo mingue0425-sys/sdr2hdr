@@ -1,0 +1,53 @@
+{
+  "decisionProtocol" : "family-maximin-lofo-v1",
+  "folds" : [
+    {
+      "heldOutFamily" : "ASC StEM2",
+      "heldOutImprovementOverDefault" : 0.49481702659236737,
+      "heldOutImprovementOverV2" : 0.4916219992280935,
+      "selectedCandidateID" : "local_026"
+    },
+    {
+      "heldOutFamily" : "ASC StEM3 Warped Cybercity",
+      "heldOutImprovementOverDefault" : 0.6123933272710176,
+      "heldOutImprovementOverV2" : 0.6123426064923042,
+      "selectedCandidateID" : "local_026"
+    },
+    {
+      "heldOutFamily" : "K-Choreo",
+      "heldOutImprovementOverDefault" : 0.6075428910346832,
+      "heldOutImprovementOverV2" : 0.6092583877662833,
+      "selectedCandidateID" : "local_026"
+    },
+    {
+      "heldOutFamily" : "KBS Music Bank One-take",
+      "heldOutImprovementOverDefault" : 0.6018636426693001,
+      "heldOutImprovementOverV2" : 0.616380225656284,
+      "selectedCandidateID" : "local_026"
+    },
+    {
+      "heldOutFamily" : "Netflix Sol Levante",
+      "heldOutImprovementOverDefault" : 0.3065423035833871,
+      "heldOutImprovementOverV2" : 0.24575333338587044,
+      "selectedCandidateID" : "local_039"
+    },
+    {
+      "heldOutFamily" : "Netflix Sparks",
+      "heldOutImprovementOverDefault" : 0.3453519828870007,
+      "heldOutImprovementOverV2" : 0.3453344676449246,
+      "selectedCandidateID" : "local_026"
+    },
+    {
+      "heldOutFamily" : "YouTube HLG fancam",
+      "heldOutImprovementOverDefault" : 0.5766888811012827,
+      "heldOutImprovementOverV2" : 0.569543877307177,
+      "selectedCandidateID" : "local_026"
+    }
+  ],
+  "meanHeldOutImprovement" : 0.4986049853544196,
+  "reasons" : [
+    "candidate pool is fixed before folding; local-refinement centres used all Tune families"
+  ],
+  "status" : "PASS",
+  "worstHeldOutImprovement" : 0.24575333338587044
+}
