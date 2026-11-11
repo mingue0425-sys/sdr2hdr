@@ -1,0 +1,59 @@
+== Tune, best 16 of A (128 global candidates paired)
+  ASC StEM3 Warped Cybercity       median B/A 0.463  min 0.445  max 0.486
+  K-Choreo                         median B/A 0.716  min 0.680  max 0.752
+  KBS Music Bank One-take          median B/A 0.802  min 0.718  max 0.870
+  Netflix Sol Levante              median B/A 0.803  min 0.796  max 0.809
+  YouTube HLG fancam               median B/A 0.702  min 0.630  max 0.767
+  family-balanced                  median B/A 0.703  min 0.670  max 0.732
+  film metrics (median over candidates, A -> B):
+  objective                Levante 0.3456->0.2777 | Cybercity 0.2546->0.1179
+  shadowError              Levante 0.5574->0.3353 | Cybercity 0.0000->0.0000
+  shadowLiftRatio          Levante 0.4398->0.0794 | Cybercity 0.0000->0.0000
+  blackCrushRatio          Levante 0.0002->0.0002 | Cybercity 0.0000->0.0000
+  nearBlackContrastLoss    Levante 0.2950->0.3254 | Cybercity 1.0000->1.0000
+  midtoneError             Levante 0.4928->0.3698 | Cybercity 0.4200->0.1806
+  luminanceError           Levante 0.4883->0.3664 | Cybercity 0.4159->0.1813
+  highlightError           Levante 0.3723->0.3659 | Cybercity 0.3798->0.1879
+  chromaError              Levante 0.0591->0.0515 | Cybercity 0.0112->0.0091
+  temporalFlicker          Levante 0.0455->0.0425 | Cybercity 0.0173->0.0113
+== Tune, all paired candidates
+  ASC StEM3 Warped Cybercity       median B/A 0.491  min 0.438  max 0.519
+  K-Choreo                         median B/A 0.668  min 0.609  max 0.756
+  KBS Music Bank One-take          median B/A 0.693  min 0.496  max 0.877
+  Netflix Sol Levante              median B/A 0.803  min 0.792  max 0.818
+  YouTube HLG fancam               median B/A 0.603  min 0.530  max 0.779
+  family-balanced                  median B/A 0.658  min 0.621  max 0.736
+== Tune pairs, best 16 (worst five, best three)
+  video3_newjeans_how_sweet      K-Choreo                     0.983
+  netflix_sollevante_t090        Netflix Sol Levante          0.898
+  netflix_sollevante_t150        Netflix Sol Levante          0.844
+  kbs_fPWoqFuf6OI                K-Choreo                     0.842
+  yt_WMbTq-9DLDU                 YouTube HLG fancam           0.803
+  kbs_OeDWcncRfwc                K-Choreo                     0.523
+  aswf_stem3_warped_t079         ASC StEM3 Warped Cybercity   0.490
+  aswf_stem3_warped_t158         ASC StEM3 Warped Cybercity   0.441
+== Validation, 54 global candidates evaluated in both
+  ASC StEM2                        median B/A 0.540  min 0.525  max 0.598
+  K-Choreo                         median B/A 0.632  min 0.579  max 0.688
+  KBS Music Bank One-take          median B/A 0.595  min 0.567  max 0.630
+  Netflix Sparks                   median B/A 0.715  min 0.704  max 0.725
+  YouTube HLG fancam               median B/A 0.638  min 0.618  max 0.651
+  family-balanced                  median B/A 0.652  min 0.641  max 0.670
+  film metrics (median over candidates, A -> B):
+  objective                  StEM2 0.1873->0.1014 |    Sparks 0.7171->0.5127
+  shadowError                StEM2 0.1838->0.0630 |    Sparks 1.6885->1.1334
+  shadowLiftRatio            StEM2 0.4939->0.4544 |    Sparks 1.0000->0.9246
+  blackCrushRatio            StEM2 0.0000->0.0000 |    Sparks 0.0000->0.0000
+  nearBlackContrastLoss      StEM2 0.4236->0.5266 |    Sparks 0.0000->0.0000
+  midtoneError               StEM2 0.2731->0.1191 |    Sparks 1.2065->0.8329
+  luminanceError             StEM2 0.2587->0.1168 |    Sparks 1.1850->0.8227
+  highlightError             StEM2 0.2122->0.1522 |    Sparks 0.5127->0.4300
+  chromaError                StEM2 0.0172->0.0143 |    Sparks 0.0150->0.0126
+  temporalFlicker            StEM2 0.0131->0.0115 |    Sparks 0.0466->0.0401
+  film pairs:
+    aswf_stem2_t300                ASC StEM2                    0.468
+    aswf_stem2_t450                ASC StEM2                    0.672
+    netflix_sparks_f02067          Netflix Sparks               0.748
+    netflix_sparks_f06200          Netflix Sparks               0.692
+A verdict INCOMPLETE_EVALUATION selected local_049
+B verdict INCOMPLETE_EVALUATION selected global_047
