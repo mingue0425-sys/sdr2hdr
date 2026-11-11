@@ -3376,6 +3376,32 @@ final class CalibrationTests: XCTestCase {
         return pixelBuffer
     }
 
+    /// Film chroma expansion as a run-level policy: omitted unless set, carried
+    /// to searched candidates, never applied to declared-source pairs.
+    func testChromaExpansionPolicyIsOmittedUnlessSetAndSkipsDeclaredPairs() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        var parameters = CalibrationParameters(configuration: .calibratedV4)
+        let historical = try encoder.encode(parameters)
+        XCTAssertFalse(String(decoding: historical, as: UTF8.self).contains("chromaExpansion"))
+        XCTAssertEqual(try parameters.configuration().chromaExpansion, 1)
+        parameters.chromaExpansion = 1.5
+        XCTAssertEqual(try parameters.configuration().chromaExpansion, 1.5)
+        XCTAssertEqual(try parameters.configuration(declaredSource: false).chromaExpansion, 1.5)
+        parameters.declaredSourceSDRTransferInterpretation =
+            HDRSDRTransferInterpretation.youtubeHLGDerivedInverseLuminanceGain.rawValue
+        XCTAssertEqual(try parameters.configuration(declaredSource: true).chromaExpansion, 1)
+        XCTAssertEqual(try parameters.configuration(declaredSource: false).chromaExpansion, 1.5)
+        parameters.chromaExpansion = 3
+        XCTAssertThrowsError(try parameters.configuration())
+
+        var run = V4CalibrationConfiguration()
+        let runHistorical = try encoder.encode(run)
+        XCTAssertFalse(String(decoding: runHistorical, as: UTF8.self).contains("chromaExpansion"))
+        run.chromaExpansion = 1.5
+        XCTAssertNotEqual(try encoder.encode(run), runHistorical)
+    }
+
     /// Area-aware highlights as a run-level policy: absent by default (so
     /// historical encodings and objective hashes are unchanged), carried to
     /// each searched candidate's configuration when set.

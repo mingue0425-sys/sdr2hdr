@@ -639,6 +639,10 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// candidate. `nil` (every baseline and historical artifact) means 0 and
     /// is omitted from the encoding.
     public var highlightAreaAwareness: Float?
+    /// Run-level `HDRConfiguration.chromaExpansion` for a searched candidate.
+    /// `nil` (every baseline and historical artifact) means 1 and is omitted
+    /// from the encoding. Declared-source pairs never get it.
+    public var chromaExpansion: Float?
 
     public init(
         paperWhiteNits: Float,
@@ -654,7 +658,8 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         v6LowMidStrength: Float? = nil,
         sdrTransferInterpretation: String? = nil,
         declaredSourceSDRTransferInterpretation: String? = nil,
-        highlightAreaAwareness: Float? = nil
+        highlightAreaAwareness: Float? = nil,
+        chromaExpansion: Float? = nil
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -670,6 +675,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         self.sdrTransferInterpretation = sdrTransferInterpretation
         self.declaredSourceSDRTransferInterpretation = declaredSourceSDRTransferInterpretation
         self.highlightAreaAwareness = highlightAreaAwareness
+        self.chromaExpansion = chromaExpansion
     }
 
     public init(configuration: HDRConfiguration) {
@@ -720,6 +726,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
             value.sdrTransferInterpretation = policy
         }
         if let highlightAreaAwareness { value.highlightAreaAwareness = highlightAreaAwareness }
+        if let chromaExpansion { value.chromaExpansion = chromaExpansion }
         return try value.validated()
     }
 
@@ -731,6 +738,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// interpretation gets the fixed HLG reconstruction:
     /// - decode through that interpretation;
     /// - highlight strength 0 and saturation compensation 0, so no expansion;
+    /// - no chroma expansion (that is a film-content setting);
     /// - 1000-nit white with a 1001-nit peak, because validation needs peak
     ///   above white.
     /// Every other pair gets `configuration()`.
@@ -751,6 +759,7 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         fixed.saturationCompensation = 0
         fixed.sdrTransferInterpretation = policy.rawValue
         fixed.declaredSourceSDRTransferInterpretation = nil
+        fixed.chromaExpansion = nil
         return try fixed.configuration()
     }
 }

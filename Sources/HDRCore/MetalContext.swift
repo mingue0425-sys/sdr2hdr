@@ -65,6 +65,8 @@ internal struct HDRShaderParameters {
     var skinHighlightCeiling: Float
     /// `HDRConfiguration.highlightAreaAwareness`; 0 skips the mask.
     var highlightAreaAwareness: Float
+    /// `HDRConfiguration.chromaExpansion`; 1 skips it.
+    var chromaExpansion: Float
 }
 
 internal final class MetalContext {

@@ -49,6 +49,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             }
         }
         self.options = options
+        if options.sdrTransferInterpretation != .youtubeHLGDerivedInverseLuminanceGain {
+            lastNonYouTubeDecode = options.sdrTransferInterpretation
+        }
         self.documentMode = documentMode
         super.init()
     }
@@ -429,13 +432,19 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         if options.showsSDROriginal { toggleSDROriginal(sender) }
     }
 
-    /// Y: switches between the YouTube HDR rendition decode and the plain
-    /// BT.709 inverse OETF.
+    /// Y: switches between the YouTube HDR rendition decode and the last
+    /// other decode chosen (plain SDR unless the film decode was picked).
     @objc public func toggleYouTubeDecode(_ sender: Any?) {
+        applySDRTransfer(youTubeDecodeIsOn ? lastNonYouTubeDecode : .youtubeHLGDerivedInverseLuminanceGain)
+    }
+
+    private var lastNonYouTubeDecode: HDRSDRTransferInterpretation = .bt709InverseOETFSceneLinear
+
+    /// Selects an SDR decode (settings panel, Y).
+    private func applySDRTransfer(_ next: HDRSDRTransferInterpretation) {
         guard controller?.isStillImage != true else { NSSound.beep(); return }
         leaveSDROriginal(nil)
-        let next: HDRSDRTransferInterpretation = youTubeDecodeIsOn
-            ? .bt709InverseOETFSceneLinear : .youtubeHLGDerivedInverseLuminanceGain
+        if next != .youtubeHLGDerivedInverseLuminanceGain { lastNonYouTubeDecode = next }
         options.sdrTransferInterpretation = next
         controller?.setSDRTransferInterpretation(next)
         if documentMode {
@@ -469,7 +478,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         panel.onPreset = { [weak self] name in self?.applyPreset(name) }
         panel.onSDRTransfer = { [weak self] policy in
             guard let self, policy != self.options.sdrTransferInterpretation else { return }
-            self.toggleYouTubeDecode(nil)
+            self.applySDRTransfer(policy)
         }
         panel.onUpscale = { [weak self] mode in self?.applyUpscale(mode) }
         panel.onSkinProtection = { [weak self] level in self?.applySkinProtection(level) }

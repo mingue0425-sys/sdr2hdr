@@ -135,6 +135,10 @@ public enum HDRReference {
         expanded = simd_mix(expanded, SIMD3(repeating: expandedLuminance), SIMD3(repeating: min(max(chromaReduction, 0), 1)))
 
         var bt2020 = HDRColorMath.bt709ToBT2020 * expanded
+        if configuration.chromaExpansion > 1 {
+            let factor = 1 + (configuration.chromaExpansion - 1) * (1 - skinHighlightWeight(signal))
+            bt2020 = expandChroma(bt2020, factor: factor)
+        }
         let outputPeakRatio = configuration.effectiveOutputHeadroom
         bt2020 = gamutCompress(bt2020, luminance: simd_dot(bt2020, HDRColorMath.bt2020Luminance), peakRatio: outputPeakRatio)
         bt2020 = SIMD3<Float>(
@@ -270,6 +274,22 @@ public enum HDRReference {
         let luma = simd_dot(signal, SIMD3<Float>(0.2126, 0.7152, 0.0722))
         guard luma >= 0.5, signal.x + 0.02 >= signal.z else { return SIMD2(1, 0) }
         return SIMD2(1, skinHighlightWeight(signal) >= 0.5 ? 1 : 0)
+    }
+
+    /// Moves linear BT.2020 colour away from neutral at constant luminance.
+    /// c, the share of the way from neutral to the gamut edge (the point where
+    /// the lowest channel reaches 0), becomes k*c / (1 + (k-1)*c): weak colour
+    /// is scaled by k, colour on the edge stays, nothing crosses it. Colour
+    /// already outside the gamut is left to `gamutCompress`. Mirrors the Metal
+    /// `expandChroma`.
+    static func expandChroma(_ rgb: SIMD3<Float>, factor: Float) -> SIMD3<Float> {
+        let luminance = simd_dot(rgb, HDRColorMath.bt2020Luminance)
+        let minimum = min(rgb.x, min(rgb.y, rgb.z))
+        guard factor > 1, luminance > 0, minimum >= 0, minimum < luminance else { return rgb }
+        let c = (luminance - minimum) / luminance
+        let scale = factor / (1 + (factor - 1) * c)
+        let neutral = SIMD3<Float>(repeating: luminance)
+        return neutral + (rgb - neutral) * scale
     }
 
     /// How skin-like a signal RGB is (0...1). Mirrors the Metal

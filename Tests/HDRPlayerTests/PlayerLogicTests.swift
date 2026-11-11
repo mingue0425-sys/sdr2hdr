@@ -743,6 +743,34 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(controller.sdrTransferInterpretation, .bt709InverseOETFSceneLinear)
     }
 
+    /// The film decode carries the film chroma expansion; every other decode
+    /// and the SDR original keep colour unchanged.
+    @MainActor
+    func testFilmDecodeTurnsOnChromaExpansionAndOthersDoNot() async throws {
+        let film = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--sdr-transfer", "bt709-toe"])
+        XCTAssertGreaterThan(PlayerOptions.filmChromaExpansion, 1)
+        XCTAssertEqual(try film.baseConfiguration().chromaExpansion, PlayerOptions.filmChromaExpansion)
+        var original = film
+        original.showsSDROriginal = true
+        XCTAssertEqual(try original.baseConfiguration().chromaExpansion, 1)
+        for policy in HDRSDRTransferInterpretation.allCases where policy != .bt709InverseOETFShadowToe {
+            var options = film
+            options.sdrTransferInterpretation = policy
+            XCTAssertEqual(try options.baseConfiguration().chromaExpansion, 1, "\(policy)")
+        }
+
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal device unavailable") }
+        let controller = try await PlaybackController.make(
+            url: nil, configuration: try PlayerOptions.parse(arguments: ["HDRPlayer", "--edr-test-pattern"]).baseConfiguration(),
+            device: device)
+        defer { controller.stop() }
+        XCTAssertEqual(controller.chromaExpansion, 1)
+        controller.setSDRTransferInterpretation(.bt709InverseOETFShadowToe)
+        XCTAssertEqual(controller.chromaExpansion, PlayerOptions.filmChromaExpansion)
+        controller.setSDRTransferInterpretation(.youtubeHLGDerivedInverseLuminanceGain)
+        XCTAssertEqual(controller.chromaExpansion, 1)
+    }
+
     func testSDRTransferInterpretationOptionReachesConfiguration() throws {
         let parsed = try PlayerOptions.parse(arguments: [
             "HDRPlayer", "/tmp/video.mp4", "--sdr-transfer", "bt1886"

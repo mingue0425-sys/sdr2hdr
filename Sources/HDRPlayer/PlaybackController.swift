@@ -602,10 +602,16 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         baseConfiguration.sdrTransferInterpretation
     }
 
+    /// The film chroma expansion of the base configuration (1 = off).
+    public var chromaExpansion: Float {
+        baseConfiguration.chromaExpansion
+    }
+
     /// Switches the SDR decode during playback and redraws the current frame.
     public func setSDRTransferInterpretation(_ policy: HDRSDRTransferInterpretation) {
         guard policy != baseConfiguration.sdrTransferInterpretation else { return }
         baseConfiguration.sdrTransferInterpretation = policy
+        baseConfiguration.chromaExpansion = PlayerOptions.chromaExpansion(for: policy)
         updateDisplayCapabilities(displayCapabilities)
     }
 

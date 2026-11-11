@@ -348,6 +348,17 @@ public struct PlayerOptions: Equatable, Sendable {
         return options
     }
 
+    /// `HDRConfiguration.chromaExpansion` of the film decode ("영화·드라마
+    /// SDR"). Graded masters are more colourful than their SDR; see
+    /// `docs/FILM_CHROMA_EXPANSION_REPORT.md` for how this was chosen.
+    public static let filmChromaExpansion: Float = 1.5
+
+    /// Only the film decode expands colour; YouTube renditions are already
+    /// slightly over-saturated and plain SDR keeps its colour.
+    public static func chromaExpansion(for policy: HDRSDRTransferInterpretation) -> Float {
+        policy == .bt709InverseOETFShadowToe ? filmChromaExpansion : 1
+    }
+
     public func baseConfiguration() throws -> HDRConfiguration {
         guard var configuration = HDRPresetResolver.configuration(for: preset) else {
             throw HDRPlayerCLIError.unsupportedPreset(preset)
@@ -360,6 +371,7 @@ public struct PlayerOptions: Equatable, Sendable {
         configuration.sdrTransferInterpretation = sdrTransferInterpretation
         configuration.skinHighlightProtection = skinProtection.strength
         configuration.highlightAreaAwareness = areaHighlights.strength
+        configuration.chromaExpansion = Self.chromaExpansion(for: sdrTransferInterpretation)
         configuration.gainGuidance = gainGuidance
         if showsSDROriginal {
             // The source as plain SDR: no curve expansion, no shadow change,
@@ -368,6 +380,7 @@ public struct PlayerOptions: Equatable, Sendable {
             configuration.shadowProtection = 0
             configuration.skinHighlightProtection = 0
             configuration.highlightAreaAwareness = 0
+            configuration.chromaExpansion = 1
             configuration.gainGuidance = .off
             configuration.sdrTransferInterpretation = .bt709InverseOETFSceneLinear
         }

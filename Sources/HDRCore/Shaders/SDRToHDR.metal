@@ -73,6 +73,8 @@ struct SDRToHDRParameters {
     // Area-aware highlights (HDRConfiguration.highlightAreaAwareness); 0
     // skips the mask sample and leaves every kernel's arithmetic unchanged.
     float highlightAreaAwareness;
+    // Film chroma expansion (HDRConfiguration.chromaExpansion); 1 skips it.
+    float chromaExpansion;
 };
 
 struct HDRDebugStats {
@@ -518,6 +520,17 @@ inline float3 gamutCompress(float3 rgb, float luminance, float peakRatio) {
     }
     float3 neutral = float3(safeLuminance);
     return neutral + (rgb - neutral) * clamp(chromaScale, 0.0f, 1.0f);
+}
+
+// Mirrors HDRReference.expandChroma: c = share of the way from neutral to
+// the BT.2020 gamut edge becomes k*c / (1 + (k-1)*c) at constant luminance.
+inline float3 expandChroma(float3 rgb, float factor) {
+    float luminance = dot(rgb, kBT2020Luma);
+    float minimum = min(rgb.x, min(rgb.y, rgb.z));
+    if (!(factor > 1.0f) || !(luminance > 0.0f) || minimum < 0.0f || minimum >= luminance) return rgb;
+    float c = (luminance - minimum) / luminance;
+    float scale = factor / (1.0f + (factor - 1.0f) * c);
+    return float3(luminance) + (rgb - float3(luminance)) * scale;
 }
 
 inline float pqEncode(float normalizedLuminance) {
@@ -1079,6 +1092,10 @@ inline float3 transformSignalRGB(float3 signal, constant SDRToHDRParameters& p, 
     expanded = mix(expanded, float3(expandedLuminance), chromaReduction);
 
     float3 bt2020 = kBT709ToBT2020 * expanded;
+    if (p.chromaExpansion > 1.0f) {
+        float factor = 1.0f + (p.chromaExpansion - 1.0f) * (1.0f - skinHighlightWeight(clamp(signal, 0.0f, 1.0f)));
+        bt2020 = expandChroma(bt2020, factor);
+    }
     float outputPeakRatio = p.outputMode == 0 ? min(p.peakRatio, p.masteringHeadroom) : p.peakRatio;
     bt2020 = gamutCompress(bt2020, dot(bt2020, kBT2020Luma), outputPeakRatio);
     bt2020 = clamp(bt2020, 0.0f, outputPeakRatio);

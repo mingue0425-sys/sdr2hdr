@@ -771,6 +771,14 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// The contrast between lights and the surfaces around them is what reads
     /// as HDR, most of all on displays with little EDR headroom.
     public var highlightAreaAwareness: Float
+    /// Film chroma expansion, 1...2. 1 (every preset) leaves colour unchanged.
+    /// Above 1, colour moves away from neutral at constant luminance in linear
+    /// BT.2020: weak colour by this factor, stronger colour by less, and colour
+    /// on the BT.2020 gamut edge not at all (`HDRReference.expandChroma`).
+    /// Skin-like signals (`skinHighlightWeight`) are held back. Graded film
+    /// masters are 1.45-1.95x as colourful as their decoded SDR
+    /// (`dataset/analysis/measure_cinema_saturation.py`, Tune only).
+    public var chromaExpansion: Float
     /// Rows of the bright-area mask; one cell is about 1.5% of the frame
     /// height. Twin: kHighlightAreaMaskRows (SDRToHDR.metal, HDRProcessor).
     public static let highlightAreaMaskRows = 68
@@ -826,6 +834,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         gainGuidance: HDRGainGuidance = .off,
         skinHighlightProtection: Float = 0,
         highlightAreaAwareness: Float = 0,
+        chromaExpansion: Float = 1,
         developmentLowMidFadePosition: Float = 0.55,
         developmentLowMidStrength: Float = 0.08,
         developmentExpansionController: HDRV62ExpansionController = .compactCombined,
@@ -857,6 +866,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.gainGuidance = gainGuidance
         self.skinHighlightProtection = skinHighlightProtection
         self.highlightAreaAwareness = highlightAreaAwareness
+        self.chromaExpansion = chromaExpansion
         self.developmentLowMidFadePosition = developmentLowMidFadePosition
         self.developmentLowMidStrength = developmentLowMidStrength
         self.developmentExpansionController = developmentExpansionController
@@ -1002,6 +1012,7 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("masteringHeadroom", masteringHeadroom),
             ("skinHighlightProtection", skinHighlightProtection),
             ("highlightAreaAwareness", highlightAreaAwareness),
+            ("chromaExpansion", chromaExpansion),
             ("developmentLowMidFadePosition", developmentLowMidFadePosition),
             ("developmentLowMidStrength", developmentLowMidStrength),
             ("developmentExpansionMinimumBudget", developmentExpansionMinimumBudget),
@@ -1050,6 +1061,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard (0...1).contains(highlightAreaAwareness) else {
             throw HDRConfigurationError.valueOutOfRange("highlightAreaAwareness (0...1)")
+        }
+        guard (1...2).contains(chromaExpansion) else {
+            throw HDRConfigurationError.valueOutOfRange("chromaExpansion (1...2)")
         }
         guard masteringHeadroom >= 1, masteringHeadroom <= 64 else {
             throw HDRConfigurationError.valueOutOfRange("masteringHeadroom (1...64)")

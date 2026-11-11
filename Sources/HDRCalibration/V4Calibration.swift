@@ -447,6 +447,11 @@ public struct V4CalibrationConfiguration: Codable, Sendable {
     /// omitted from the encoding, so historical objective hashes are unchanged.
     public var highlightAreaAwareness: Float?
 
+    /// Film chroma expansion (`HDRConfiguration.chromaExpansion`) applied to
+    /// every searched candidate; the baselines and declared-source pairs keep
+    /// 1. `nil` is omitted from the encoding.
+    public var chromaExpansion: Float?
+
     /// The preregistered coverage protocol these requirements came from.
     public private(set) var coverageProtocol: V4CoverageProtocol = .preV6FrozenCoverageV1
     /// Preregistered selection/promotion protocol. `nil` = historical
@@ -1924,7 +1929,8 @@ public final class CalibrationV4Runner {
                 ? nil
                 : configuration.sdrTransferInterpretation.rawValue,
             declaredSourceSDRTransferInterpretation: configuration.declaredSourceSDRTransferInterpretation?.rawValue,
-            highlightAreaAwareness: configuration.highlightAreaAwareness
+            highlightAreaAwareness: configuration.highlightAreaAwareness,
+            chromaExpansion: configuration.chromaExpansion
         )
     }
 

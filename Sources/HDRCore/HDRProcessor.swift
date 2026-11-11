@@ -1585,7 +1585,8 @@ public final class HDRProcessor {
             skinHighlightProtection: configuration.skinHighlightProtection,
             skinHighlightCeiling: HDRConfiguration.skinHighlightCeiling(
                 for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)),
-            highlightAreaAwareness: configuration.highlightAreaAwareness
+            highlightAreaAwareness: configuration.highlightAreaAwareness,
+            chromaExpansion: configuration.chromaExpansion
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }
