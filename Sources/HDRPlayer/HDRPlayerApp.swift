@@ -5,7 +5,7 @@ import Metal
 
 @MainActor
 public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    private var options: PlayerOptions
+    private(set) var options: PlayerOptions
     /// Launched without a file (double-click, Finder "Open With"): files
     /// arrive as open events, errors are shown in alerts, and the YouTube
     /// decode choice is remembered.
@@ -441,7 +441,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     private var lastNonYouTubeDecode: HDRSDRTransferInterpretation = .bt709InverseOETFSceneLinear
 
     /// Selects an SDR decode (settings panel, Y).
-    private func applySDRTransfer(_ next: HDRSDRTransferInterpretation) {
+    func applySDRTransfer(_ next: HDRSDRTransferInterpretation) {
         guard controller?.isStillImage != true else { NSSound.beep(); return }
         leaveSDROriginal(nil)
         if next != .youtubeHLGDerivedInverseLuminanceGain { lastNonYouTubeDecode = next }

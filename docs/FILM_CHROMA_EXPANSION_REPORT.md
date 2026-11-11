@@ -2,8 +2,14 @@
 
 No Frozen/Virgin media was opened, and no preset changed: every preset keeps
 `chromaExpansion = 1`. The player's film decode ("영화·드라마 SDR (어두운 부분
-깊게)", `bt709-toe`) now carries `chromaExpansion = 1.25`. Every other decode
-and the SDR original keep 1.
+깊게)", `bt709-toe`) now carries `chromaExpansion = 1.25`.
+
+The setting takes effect only when that film decode is the one actually in
+use (`HDRConfiguration.effectiveChromaExpansion(for:)`). So these keep colour
+unchanged even with the film decode selected:
+- sRGB, gamma and linear inputs, still images among them;
+- every other decode;
+- the SDR original.
 
 ## Why
 
@@ -103,13 +109,27 @@ luminance).
 ## Choice: k = 1.25
 
 - **Tune prefers 1.5,** marginally on the objective and clearly on colour.
-- **Validation does not fully hold it.** On StEM2 (desert, earthy tones) the
+- **On Validation, 1.5 over-saturates StEM2** (desert, earthy tones): the
   over-saturated share more than doubles, and the objective worsens by 2.9%
   (5.6% on t450).
-- **1.25 keeps every Validation family within 0.4% on the objective** and still
-  improves every colour metric listed above.
-- **So the player ships the smaller step,** which holds on data it was not
-  chosen on. 1.5 is reported as the stronger option, not shipped.
+- **1.25 keeps the objective flat:** Validation family-balanced 1.000, StEM2
+  +0.4%. It still lowers the under-saturated share, saturation error and
+  chroma error on all four families. The over-saturated share rises on all
+  four families, though by less than at 1.5. The gain is in the colour
+  metrics only, not in the objective.
+- **The player ships 1.25.** Validation decided between 1.25 and 1.5, so StEM2
+  and Sparks are no longer independent evidence for this k. A Frozen film
+  holdout would be needed for that. 1.5 is reported as the stronger option,
+  not shipped.
+
+## Cost (M2, NV12, `calibrated-v5`, `HDRBenchmark --sdr-transfer bt709-toe`)
+
+| size | k = 1 p50 | k = 1.25 p50 | added |
+|---|---:|---:|---:|
+| 3840×2160 | 2.23 ms | 2.49 ms | +0.26 ms |
+
+Two repeats agreed within 0.01 ms. The earlier features' budget was 0.5 ms
+at 4K. The cost is the per-pixel skin weight and the expansion.
 
 ## Visual sheets
 
@@ -139,3 +159,8 @@ the last other decode chosen.
   above 1.0× white, which hides part of the effect in highlights.
 - **Masters' highlight colour is still stronger** than this step gives, for
   example Sol Levante's lava.
+- **The skin guard is a hue/saturation gate on the SDR signal.** It also holds
+  back warm earth tones (wood, sand). Strongly saturated skin (HSV saturation
+  above about 0.55) is not held back.
+- **Not watched in motion.** The per-pixel skin gate could make colour vary
+  at the gate's edges on moving content.

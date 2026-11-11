@@ -135,8 +135,9 @@ public enum HDRReference {
         expanded = simd_mix(expanded, SIMD3(repeating: expandedLuminance), SIMD3(repeating: min(max(chromaReduction, 0), 1)))
 
         var bt2020 = HDRColorMath.bt709ToBT2020 * expanded
-        if configuration.chromaExpansion > 1 {
-            let factor = 1 + (configuration.chromaExpansion - 1) * (1 - skinHighlightWeight(signal))
+        let chromaExpansion = configuration.effectiveChromaExpansion(for: decode)
+        if chromaExpansion > 1 {
+            let factor = 1 + (chromaExpansion - 1) * (1 - skinHighlightWeight(signal))
             bt2020 = expandChroma(bt2020, factor: factor)
         }
         let outputPeakRatio = configuration.effectiveOutputHeadroom

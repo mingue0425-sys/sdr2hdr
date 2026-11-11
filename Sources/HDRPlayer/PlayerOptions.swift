@@ -180,9 +180,10 @@ public struct PlayerOptions: Equatable, Sendable {
           HDRPlayer <video-file> --paper-white 203 --peak 1000
           HDRPlayer --edr-test-pattern [--play-for 5]
 
-        SDR is decoded as a YouTube HDR (HLG) rendition by default (youtube-hlg-v2); Y switches to bt709-oetf.
+        SDR is decoded as a YouTube HDR (HLG) rendition by default (youtube-hlg-v2); Y switches to the last other decode
+        (bt709-oetf unless bt709-toe, the film decode with deeper shadows and richer colour, was chosen).
 
-        Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off, O SDR original on/off,
+        Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off (back to the last other decode), O SDR original on/off,
         B quick V2/V4 A/B toggle, 6 quick V4/V6 candidate toggle, 7 quick V4/V6.2 candidate toggle, D diagnostic dump, Shift-drag generic ROI, Up/Down volume,
         Command-Q quit.
         """

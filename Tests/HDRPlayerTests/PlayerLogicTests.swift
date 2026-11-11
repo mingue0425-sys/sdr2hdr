@@ -771,6 +771,24 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(controller.chromaExpansion, 1)
     }
 
+    /// The settings panel selects the decode it shows (it used to toggle
+    /// YouTube/plain whatever was chosen), and Y returns to that decode.
+    @MainActor
+    func testSettingsSelectionAndYKeepTheFilmDecode() {
+        let app = HDRPlayerApplication(options: PlayerOptions())
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .youtubeHLGDerivedInverseLuminanceGain)
+        app.applySDRTransfer(.bt709InverseOETFShadowToe)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFShadowToe)
+        app.toggleYouTubeDecode(nil)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .youtubeHLGDerivedInverseLuminanceGain)
+        app.toggleYouTubeDecode(nil)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFShadowToe)
+        app.applySDRTransfer(.bt709InverseOETFSceneLinear)
+        app.toggleYouTubeDecode(nil)
+        app.toggleYouTubeDecode(nil)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFSceneLinear)
+    }
+
     func testSDRTransferInterpretationOptionReachesConfiguration() throws {
         let parsed = try PlayerOptions.parse(arguments: [
             "HDRPlayer", "/tmp/video.mp4", "--sdr-transfer", "bt1886"

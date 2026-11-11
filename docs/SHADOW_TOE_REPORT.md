@@ -165,8 +165,11 @@ On inspected frames (Sparks f06200, StEM3 t079, Sol Levante t090/t150):
   would not exercise the toe under the declared decode, so a film holdout is
   needed to test it.
 - **The player default is unchanged.** The default is the YouTube-HLG decode,
-  which does not use the toe. Under `Y` ("일반 SDR") the toe is not used
-  either; select it in settings.
+  which does not use the toe. Select "영화·드라마 SDR" in settings.
+- **Correction (later the same day):** in builds up to `cb424ae` the settings
+  popup toggled YouTube/plain whatever was chosen, so this decode could not be
+  selected there. That is fixed in `b2ebe0d`. Y now returns to the last
+  non-YouTube decode, which can be the film decode.
 - **Near-black contrast loss rises** on StEM2 (0.43 → 0.53) and Sol Levante
   (0.29 → 0.32). The deepest shadow range is slightly compressed.
 - **Sparks stays lifted.** Its shadow-lift ratio only falls from 1.00 to

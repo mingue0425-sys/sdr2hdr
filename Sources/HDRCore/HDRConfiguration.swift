@@ -775,10 +775,19 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// Above 1, colour moves away from neutral at constant luminance in linear
     /// BT.2020: weak colour by this factor, stronger colour by less, and colour
     /// on the BT.2020 gamut edge not at all (`HDRReference.expandChroma`).
-    /// Skin-like signals (`skinHighlightWeight`) are held back. Graded film
+    /// Skin-like signals (`skinHighlightWeight`) are held back. It applies
+    /// only with the film decode (`effectiveChromaExpansion(for:)`). Graded film
     /// masters are 1.45-1.95x as colourful as their decoded SDR
     /// (`dataset/analysis/measure_cinema_saturation.py`, Tune only).
     public var chromaExpansion: Float
+
+    /// The chroma expansion in effect for a resolved decode. It belongs to the
+    /// film decode (`bt709ShadowToe`), so sRGB, gamma and linear inputs (still
+    /// images among them) and every other decode keep colour unchanged even
+    /// when the setting is above 1.
+    public func effectiveChromaExpansion(for decode: HDRTransferFunction) -> Float {
+        decode == .bt709ShadowToe ? chromaExpansion : 1
+    }
     /// Rows of the bright-area mask; one cell is about 1.5% of the frame
     /// height. Twin: kHighlightAreaMaskRows (SDRToHDR.metal, HDRProcessor).
     public static let highlightAreaMaskRows = 68

@@ -64,6 +64,7 @@ final class ChromaExpansionTests: XCTestCase {
 
     func testReferenceAppliesItOnlyAboveOneAndHoldsSkinBack() {
         var configuration = HDRConfiguration.natural
+        configuration.sdrTransferInterpretation = .bt709InverseOETFShadowToe
         configuration.highlightStrength = 0
         configuration.shadowProtection = 0
         configuration.saturationCompensation = 0
@@ -79,6 +80,28 @@ final class ChromaExpansionTests: XCTestCase {
         XCTAssertGreaterThan(colourfulness(blue, 1.5) / colourfulness(blue, 1), 1.2)
         XCTAssertGreaterThan(HDRReference.skinHighlightWeight(skin), 0.9)
         XCTAssertEqual(colourfulness(skin, 1.5) / colourfulness(skin, 1), 1, accuracy: 0.02)
+    }
+
+    /// Only the film decode carries it: sRGB-tagged input (still images) and
+    /// every other BT.709 decode keep colour unchanged.
+    func testItAppliesOnlyWithTheFilmDecode() {
+        var configuration = HDRConfiguration.natural
+        configuration.highlightStrength = 0
+        configuration.chromaExpansion = 1.5
+        configuration.sdrTransferInterpretation = .bt709InverseOETFShadowToe
+        XCTAssertEqual(configuration.effectiveChromaExpansion(for: .bt709ShadowToe), 1.5)
+        for decode: HDRTransferFunction in [.sRGB, .gamma(2.2), .linear, .bt709, .bt1886, .youtubeHLGInverseLuminanceGain] {
+            XCTAssertEqual(configuration.effectiveChromaExpansion(for: decode), 1, "\(decode)")
+        }
+        let blue = SIMD3<Float>(0.25, 0.45, 0.70)
+        var off = configuration
+        off.chromaExpansion = 1
+        XCTAssertEqual(HDRReference.process(signalRGB: blue, configuration: configuration, transferFunction: .sRGB),
+                       HDRReference.process(signalRGB: blue, configuration: off, transferFunction: .sRGB))
+        configuration.sdrTransferInterpretation = .bt709InverseOETFSceneLinear
+        off.sdrTransferInterpretation = .bt709InverseOETFSceneLinear
+        XCTAssertEqual(HDRReference.process(signalRGB: blue, configuration: configuration),
+                       HDRReference.process(signalRGB: blue, configuration: off))
     }
 
     func testGPUMatchesTheCPUReference() throws {

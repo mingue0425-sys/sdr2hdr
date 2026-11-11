@@ -16,6 +16,8 @@ private struct BenchmarkOptions {
     var presentationOnly = false
     var gainGuidance: HDRGainGuidance = .off
     var highlightAreaAwareness: Float = 0
+    var sdrTransfer: HDRSDRTransferInterpretation?
+    var chromaExpansion: Float = 1
 
     init(arguments: [String]) {
         var index = 1
@@ -40,6 +42,18 @@ private struct BenchmarkOptions {
                         exit(2)
                     }
                     highlightAreaAwareness = value
+                case "--sdr-transfer":
+                    guard let parsed = HDRSDRTransferInterpretation(cliName: arguments[index + 1]) else {
+                        FileHandle.standardError.write(Data("HDRBenchmark: unsupported --sdr-transfer \(arguments[index + 1])\n".utf8))
+                        exit(2)
+                    }
+                    sdrTransfer = parsed
+                case "--chroma-expansion":
+                    guard let value = Float(arguments[index + 1]), (1...2).contains(value) else {
+                        FileHandle.standardError.write(Data("HDRBenchmark: unsupported --chroma-expansion \(arguments[index + 1]) (1...2)\n".utf8))
+                        exit(2)
+                    }
+                    chromaExpansion = value
                 case "--gain-guidance":
                     guard let parsed = HDRGainGuidance(cliName: arguments[index + 1]) else {
                         FileHandle.standardError.write(Data("HDRBenchmark: unsupported --gain-guidance \(arguments[index + 1]) (off|noise-gated)\n".utf8))
@@ -310,6 +324,8 @@ private func run(options: BenchmarkOptions) throws {
     configuration.chromaReconstructionMode = options.chromaReconstructionMode
     configuration.gainGuidance = options.gainGuidance
     configuration.highlightAreaAwareness = options.highlightAreaAwareness
+    if let transfer = options.sdrTransfer { configuration.sdrTransferInterpretation = transfer }
+    configuration.chromaExpansion = options.chromaExpansion
     let processor = try HDRProcessor(device: device, configuration: configuration)
     try processor.prepare(width: options.width, height: options.height)
     guard let queue = device.makeCommandQueue() else {
@@ -353,7 +369,7 @@ private func run(options: BenchmarkOptions) throws {
     let reconstructionLabel = options.chromaReconstructionMode == .nearest
         ? "nearest"
         : "siting-aware-bilinear"
-    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), area highlights: \(options.highlightAreaAwareness), warmup: \(options.warmup), measured: \(options.frames)")
+    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), area highlights: \(options.highlightAreaAwareness), sdr transfer: \(options.sdrTransfer?.cliName ?? "preset"), chroma expansion: \(options.chromaExpansion), warmup: \(options.warmup), measured: \(options.frames)")
     print(String(format: "GPU p50: %.3f ms", gpuP50))
     print(String(format: "GPU p95: %.3f ms", gpuP95))
     print(String(format: "GPU p99: %.3f ms", gpuP99))
