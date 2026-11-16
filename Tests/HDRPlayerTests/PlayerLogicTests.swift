@@ -460,13 +460,16 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(try configuration.validated(), configuration)
     }
 
-    func testPlayerOptionsDefaultsToCalibratedV5() throws {
+    func testPlayerOptionsDefaultsToCalibratedV6YouTube() throws {
         let options = PlayerOptions()
-        XCTAssertEqual(options.preset, "calibrated-v5")
+        XCTAssertEqual(options.preset, "calibrated-v6-youtube")
+        XCTAssertEqual(PlayerOptions.defaultPreset, "calibrated-v6-youtube")
 
         let parsed = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4"])
-        XCTAssertEqual(parsed.preset, "calibrated-v5")
-        XCTAssertEqual(try parsed.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV5))
+        XCTAssertEqual(parsed.preset, "calibrated-v6-youtube")
+        XCTAssertEqual(try parsed.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV6YouTube))
+        let v5 = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", "calibrated-v5"])
+        XCTAssertEqual(try v5.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV5))
         let previous = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", "calibrated-v4"])
         XCTAssertEqual(try previous.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV4))
     }
@@ -716,10 +719,12 @@ final class PlayerLogicTests: XCTestCase {
                        "the player decodes SDR as a YouTube HDR rendition unless told otherwise")
     }
 
-    func testCalibratedV5IsTheDefaultAndMatchesTheFrozenPromotedCandidate() throws {
+    /// calibrated-v5 stays the tools' default and the player's preset under
+    /// non-YouTube decodes, with its frozen promoted values.
+    func testCalibratedV5MatchesTheFrozenPromotedCandidate() throws {
         XCTAssertEqual(HDRPresetResolver.productionDefault, "calibrated-v5")
         let configuration = try PlayerOptions.parse(arguments: [
-            "HDRPlayer", "/tmp/video.mp4"
+            "HDRPlayer", "/tmp/video.mp4", "--preset", "calibrated-v5"
         ]).baseConfiguration()
         XCTAssertEqual(configuration.paperWhiteNits, 203.30556, accuracy: 1e-4)
         XCTAssertEqual(configuration.peakNits, 1_408.8245, accuracy: 1e-3)
@@ -829,7 +834,9 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertTrue(UndecodableVideoAdvice.message(url: url, codec: "av01").contains("AV1"))
     }
 
-    func testUndecodableVideoAdviceFlagsVP9AndPassesHEVC() async throws {
+    /// VP9 in MP4 plays where the system VP9 decoder exists
+    /// (`SupplementalVideoDecoders`) and is flagged where it does not.
+    func testUndecodableVideoAdviceFollowsTheVP9DecoderAndPassesHEVC() async throws {
         guard let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first(where: {
             FileManager.default.isExecutableFile(atPath: $0)
         }) else { throw XCTSkip("ffmpeg is required for codec fixtures") }
@@ -837,7 +844,8 @@ final class PlayerLogicTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let cases: [(String, [String], Bool)] = [
-            ("vp9.mp4", ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"], true),
+            ("vp9.mp4", ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"],
+             !SupplementalVideoDecoders.vp9IsDecodable),
             ("hevc.mov", ["-c:v", "hevc_videotoolbox", "-tag:v", "hvc1"], false)
         ]
         for (name, codec, undecodable) in cases {
@@ -885,7 +893,44 @@ final class PlayerLogicTests: XCTestCase {
 private func playerDecode(_ preset: HDRConfiguration) -> HDRConfiguration {
     var configuration = preset
     configuration.sdrTransferInterpretation = PlayerOptions.defaultSDRTransferInterpretation
-    configuration.skinHighlightProtection = HDRSkinProtection.on.strength
+    configuration.skinHighlightProtection = PlayerOptions().skinProtection.strength
     configuration.highlightAreaAwareness = HDRAreaHighlights.on.strength
     return configuration
 }
+
+/// HDRWindow plan, Task 10: settings changed by another process (HDRWindow)
+/// apply once and are not written back.
+final class SharedSettingsPlayerTests: XCTestCase {
+    @MainActor
+    func testOutsideChangeAppliesOnceWithoutWriteBack() {
+        let store = InMemorySettingsStore()
+        let app = HDRPlayerApplication(options: PlayerOptions(), documentMode: true, settingsStore: store)
+        var values = SharedPlayerSettingsValues(preset: "calibrated-v5", sdrTransfer: .bt709InverseOETFSceneLinear,
+                                                skinProtection: app.options.skinProtection, areaHighlights: app.options.areaHighlights)
+        app.applySharedSettings(values)
+        XCTAssertEqual(app.options.preset, "calibrated-v5")
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFSceneLinear)
+        XCTAssertEqual(store.setCount, 0, "an outside change is not written back")
+        let before = app.options
+        app.applySharedSettings(values)
+        XCTAssertEqual(app.options, before)
+        values.areaHighlights = .off
+        app.applySharedSettings(values)
+        XCTAssertEqual(app.options.areaHighlights, .off)
+        XCTAssertEqual(store.setCount, 0)
+        app.applyAreaHighlights(.on)
+        XCTAssertEqual(store.setKeys, [HDRPlayerApplication.areaDefaultsKey], "the player's own change is still saved")
+    }
+
+    @MainActor
+    func testDocumentModeReadsTheStore() {
+        let store = InMemorySettingsStore([HDRPlayerApplication.presetDefaultsKey: "calibrated-v5",
+                                           HDRPlayerApplication.skinDefaultsKey: "weak",
+                                           HDRPlayerApplication.sdrTransferDefaultsKey: "bt709-oetf"])
+        let app = HDRPlayerApplication(options: PlayerOptions(), documentMode: true, settingsStore: store)
+        XCTAssertEqual(app.options.preset, "calibrated-v5")
+        XCTAssertEqual(app.options.skinProtection, .weak)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFSceneLinear)
+    }
+}
+

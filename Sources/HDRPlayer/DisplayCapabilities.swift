@@ -82,6 +82,9 @@ public struct DisplayCapabilities: Equatable, Sendable {
             configuration.contrastStrength = 0
             configuration.saturationCompensation = 0
             configuration.shadowProtection = 0
+            configuration.youtubeOutputLevel = 1
+            configuration.youtubeToneTrim = 0
+            configuration.youtubeChromaTrim = 0
         }
         return configuration
     }

@@ -25,15 +25,24 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     static let skinDefaultsKey = "HDRPlayerSkinProtection"
     static let areaDefaultsKey = "HDRPlayerAreaHighlights"
 
-    public init(options: PlayerOptions, documentMode: Bool = false) {
+    /// Where document mode keeps the player's settings: HDRPlayer's own
+    /// defaults domain, shared with HDRWindow. Nil outside document mode.
+    private let settingsStore: SharedSettingsStore?
+    /// Follows changes HDRWindow makes to the shared settings.
+    private var sharedSettings: SharedPlayerSettings?
+
+    public init(options: PlayerOptions, documentMode: Bool = false, settingsStore: SharedSettingsStore? = nil) {
         var options = options
-        if documentMode,
-           let stored = UserDefaults.standard.string(forKey: Self.sdrTransferDefaultsKey),
+        let store: SharedSettingsStore? = documentMode
+            ? settingsStore ?? UserDefaultsSettingsStore(suiteName: SharedPlayerSettings.suiteName)
+            : nil
+        self.settingsStore = store
+        if let defaults = store,
+           let stored = defaults.string(forKey: Self.sdrTransferDefaultsKey),
            let policy = HDRSDRTransferInterpretation(cliName: stored) {
             options.sdrTransferInterpretation = policy
         }
-        if documentMode {
-            let defaults = UserDefaults.standard
+        if let defaults = store {
             if let preset = defaults.string(forKey: Self.presetDefaultsKey),
                HDRPresetResolver.configuration(for: preset) != nil {
                 options.preset = preset
@@ -61,6 +70,11 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        if let settingsStore {
+            let shared = SharedPlayerSettings(store: settingsStore)
+            shared.onOutsideChange = { [weak self] values in self?.applySharedSettings(values) }
+            sharedSettings = shared
+        }
         guard documentMode else {
             Task { @MainActor [weak self] in
                 await self?.startPlayback(url: self?.options.inputURL)
@@ -441,15 +455,19 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     private var lastNonYouTubeDecode: HDRSDRTransferInterpretation = .bt709InverseOETFSceneLinear
 
     /// Selects an SDR decode (settings panel, Y).
-    func applySDRTransfer(_ next: HDRSDRTransferInterpretation) {
+    func applySDRTransfer(_ next: HDRSDRTransferInterpretation, persist: Bool = true) {
         guard controller?.isStillImage != true else { NSSound.beep(); return }
         leaveSDROriginal(nil)
         if next != .youtubeHLGDerivedInverseLuminanceGain { lastNonYouTubeDecode = next }
         options.sdrTransferInterpretation = next
-        controller?.setSDRTransferInterpretation(next)
-        if documentMode {
-            UserDefaults.standard.set(next.cliName, forKey: Self.sdrTransferDefaultsKey)
+        if options.decodeSwitchChangesPreset, let configuration = try? options.baseConfiguration() {
+            // A YouTube-decode preset resolves to calibrated-v5 under the
+            // other decodes, so the whole configuration changes, not just the decode.
+            controller?.setBaseConfiguration(configuration)
+        } else {
+            controller?.setSDRTransferInterpretation(next)
         }
+        if persist { settingsStore?.set(next.cliName, forKey: Self.sdrTransferDefaultsKey) }
         updateTitle()
         if options.debug { print("sdr transfer interpretation: \(next.rawValue)") }
         refreshSettingsPanel()
@@ -486,45 +504,56 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         return panel
     }
 
-    private func applyPreset(_ name: String) {
+    private func applyPreset(_ name: String, persist: Bool = true) {
         let next = options.applying { $0.preset = name }
         do {
             let configuration = try next.baseConfiguration()
             options = next
             controller?.setBaseConfiguration(configuration)
             updateTitle()
-            if documentMode { UserDefaults.standard.set(name, forKey: Self.presetDefaultsKey) }
+            if persist { settingsStore?.set(name, forKey: Self.presetDefaultsKey) }
             if options.debug { print("preset: \(name)") }
         } catch {
             NSSound.beep()
         }
     }
 
-    private func applySkinProtection(_ level: HDRSkinProtection) {
+    private func applySkinProtection(_ level: HDRSkinProtection, persist: Bool = true) {
         let next = options.applying { $0.skinProtection = level }
         guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
         options = next
         controller?.setBaseConfiguration(configuration)
         updateTitle()
-        if documentMode { UserDefaults.standard.set(level.rawValue, forKey: Self.skinDefaultsKey) }
+        if persist { settingsStore?.set(level.rawValue, forKey: Self.skinDefaultsKey) }
         if options.debug { print("skin protection: \(level.rawValue)") }
     }
 
-    private func applyAreaHighlights(_ level: HDRAreaHighlights) {
+    func applyAreaHighlights(_ level: HDRAreaHighlights, persist: Bool = true) {
         let next = options.applying { $0.areaHighlights = level }
         guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
         options = next
         controller?.setBaseConfiguration(configuration)
         updateTitle()
-        if documentMode { UserDefaults.standard.set(level.rawValue, forKey: Self.areaDefaultsKey) }
+        if persist { settingsStore?.set(level.rawValue, forKey: Self.areaDefaultsKey) }
         if options.debug { print("area highlights: \(level.rawValue)") }
+    }
+
+    /// Applies settings another process (HDRWindow) stored: only the values
+    /// that differ, through the same paths as the settings panel, without
+    /// writing them back.
+    func applySharedSettings(_ values: SharedPlayerSettingsValues) {
+        if values.preset != options.preset { applyPreset(values.preset, persist: false) }
+        if values.sdrTransfer != options.sdrTransferInterpretation { applySDRTransfer(values.sdrTransfer, persist: false) }
+        if values.skinProtection != options.skinProtection { applySkinProtection(values.skinProtection, persist: false) }
+        if values.areaHighlights != options.areaHighlights { applyAreaHighlights(values.areaHighlights, persist: false) }
+        refreshSettingsPanel()
     }
 
     private func applyUpscale(_ mode: HDRUpscaleMode) {
         options.upscale = mode
         window?.metalView.renderer.upscaleMode = mode
         window?.metalView.requestDisplayRefresh()
-        if documentMode { UserDefaults.standard.set(mode.rawValue, forKey: Self.upscaleDefaultsKey) }
+        settingsStore?.set(mode.rawValue, forKey: Self.upscaleDefaultsKey)
         if options.debug { print("upscale: \(mode.rawValue)") }
     }
 

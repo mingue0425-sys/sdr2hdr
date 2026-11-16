@@ -31,6 +31,16 @@ public enum HDRChromaReconstructionMode: UInt32, CaseIterable, Codable, Sendable
 /// remain on the frozen V2 curve; the rejected V3 candidate explicitly opts
 /// into repaired shadow control, while the promoted V4 preset uses
 /// scene-relative coordinates.
+/// Which fitted table the YouTube decode trim reads
+/// (`HDRConfiguration.youtubeTrimTable`).
+public enum HDRYouTubeTrimTable: UInt32, CaseIterable, Sendable {
+    /// youtube-hlg-trim-v1: 13x3 over code luma and saturation
+    /// (`HDRColorMath.youtubeTrimLuminanceGrid`/`ChromaGrid`).
+    case grid = 0
+    /// youtube-hlg-lut-v1: 17^3 over R'G'B' (`HDRColorMath.youtubeTrimLUT`).
+    case lut = 1
+}
+
 public enum HDRToneCurveRevision: UInt32, Sendable {
     case legacyV2 = 0
     case shadowProtectedV3 = 1
@@ -771,6 +781,22 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// The contrast between lights and the surfaces around them is what reads
     /// as HDR, most of all on displays with little EDR headroom.
     public var highlightAreaAwareness: Float
+    /// Midtone scale for HDRWindow, off in every preset. When on, the
+    /// output level is multiplied every frame by
+    /// g = min(S(128/255) / E128, 1), E128 being the luminance a neutral
+    /// code-128 pixel gets with this frame's statistics, so mid grey comes out
+    /// at its SDR luminance and only what lies above it expands
+    /// (`HDRReference.sdrMidtoneScale`). Off leaves output unchanged.
+    public var sdrMidtoneAnchor: Bool
+    /// Broad bright surfaces held at SDR, 0...1, for HDRWindow; 0 (every
+    /// preset) leaves output unchanged. Above 0, a pixel inside a broad bright
+    /// surface of the display-referred mask (`HDRReference.broadSurfaceMask`,
+    /// built from the input codes' sRGB luminance S) is pulled from its
+    /// on-screen luminance E towards S: E' = E - w * max(E - S, 0), with
+    /// w = broadSurfaceSDR * smoothstep(0.30, 0.70, mask). It is applied after
+    /// the output level and skin protection. A pixel is never made brighter,
+    /// nor darker than S.
+    public var broadSurfaceSDR: Float
     /// Film chroma expansion, 1...2. 1 (every preset) leaves colour unchanged.
     /// Above 1, colour moves away from neutral at constant luminance in linear
     /// BT.2020: weak colour by this factor, stronger colour by less, and colour
@@ -788,6 +814,101 @@ public struct HDRConfiguration: Sendable, Equatable {
     public func effectiveChromaExpansion(for decode: HDRTransferFunction) -> Float {
         decode == .bt709ShadowToe ? chromaExpansion : 1
     }
+
+    /// Output level for the YouTube HLG-derived decodes, 1...16. 1 (every
+    /// preset except `calibratedV6YouTube` and `calibratedV7YouTube`) leaves
+    /// output unchanged.
+    ///
+    /// Those decodes return light relative to the HLG peak: SDR white is the
+    /// 1000-nit peak and HLG reference white (203 nits) lands near 0.2. Shown
+    /// as EDR, where 1.0 is SDR white, the whole picture sits about 5x below
+    /// the HDR rendition, and only the tone curve's highlight expansion rises
+    /// above SDR white. Above 1 the curve's output is multiplied by this
+    /// level, so 1000/203 puts HLG reference white at SDR white as BT.2100
+    /// and BT.2408 place it. The tone curve, the area-aware reduction and the
+    /// saturation compensation work before the level, in the preset's own
+    /// units; skin protection works after it, in on-screen units, so its
+    /// ceiling keeps meaning "this far above SDR white". The output ceiling
+    /// and the presentation's mastering headroom scale with the level
+    /// (`effectiveOutputCeiling(for:)`).
+    public var youtubeOutputLevel: Float
+
+    /// The output level in effect for a resolved decode: `youtubeOutputLevel`
+    /// for the YouTube HLG-derived decodes, 1 for every other decode.
+    public func effectiveOutputLevel(for decode: HDRTransferFunction) -> Float {
+        switch decode {
+        case .youtubeHLGInverse, .youtubeHLGInverseLuminanceGain: return youtubeOutputLevel
+        default: return 1
+        }
+    }
+
+    /// The largest EDR value the core emits for a resolved decode, and the
+    /// mastering headroom the presentation maps onto the display:
+    /// `effectiveOutputHeadroom` times the output level.
+    public func effectiveOutputCeiling(for decode: HDRTransferFunction) -> Float {
+        effectiveOutputHeadroom * effectiveOutputLevel(for: decode)
+    }
+
+    /// YouTube decode trim, luminance part, 0...1. 0 (every preset except
+    /// `calibratedV7YouTube`) leaves output unchanged.
+    ///
+    /// The `youtube-hlg-v2` decode uses one curve for neutral and coloured
+    /// pixels. Against the HDR rendition of the same upload its neutral
+    /// shadows come out 1.2-1.7x too bright and its midtones about 10% too
+    /// dark, and strongly saturated stage light errs the other way. The trim
+    /// multiplies decoded luminance by exp2(strength x L), where L is read
+    /// from a 13x3 grid over the pixel's code luma and saturation
+    /// (`HDRColorMath.youtubeTrimLuminanceGrid`, fitted on Tune uploads by
+    /// `dataset/analysis/fit_youtube_trim.py`). L is never above 0, so the
+    /// trimmed luminance never exceeds the decoded one and no ceiling moves;
+    /// the output level absorbs the constant.
+    ///
+    /// It is applied right after the decode, before the tone curve, and every
+    /// kernel that linearizes (temporal estimate, bright-area mask) sees it.
+    public var youtubeToneTrim: Float
+
+    /// YouTube decode trim, chroma part, 0...1. 0 (every preset except
+    /// `calibratedV7YouTube`) leaves output unchanged. Colour moves toward or
+    /// away from neutral at constant luminance by exp2(strength x C), C from
+    /// `HDRColorMath.youtubeTrimChromaGrid`; the decode renders weak colour
+    /// (skin) about 20% too colourful. No channel goes below 0.
+    public var youtubeChromaTrim: Float
+
+    /// The table both trim strengths read. `.grid` (every preset except
+    /// `experimentalYouTubeLUT`) is youtube-hlg-trim-v1; `.lut` is
+    /// youtube-hlg-lut-v1, a 17^3 table over the pixel's R'G'B' codes fitted
+    /// the same way (`dataset/analysis/fit_youtube_lut.py`). Its luminance
+    /// part never brightens either. It changes nothing while both strengths
+    /// are 0.
+    public var youtubeTrimTable: HDRYouTubeTrimTable = .grid
+
+    /// The decode trim's effect on the brightest output, 0 < scale <= 1,
+    /// read only by the presentation (`effectivePresentationPeak(for:)`).
+    /// The core's ceiling, level x headroom, is unchanged. The grid presets
+    /// reach within 2% of that ceiling and keep 1. The LUT darkens bright
+    /// colours by different amounts, so a LUT preset's real peak sits well
+    /// below it; its scale is the measured peak over the ceiling, rounded up
+    /// (`YouTubeV9PresetTests` sweeps the codes and checks the bound).
+    public var youtubePeakScale: Float = 1
+
+    /// The trim in effect for a resolved decode: the two strengths for
+    /// `youtubeHLGInverseLuminanceGain`, the decode the grids were fitted
+    /// against, and 0 for every other decode.
+    public func effectiveYouTubeTrim(for decode: HDRTransferFunction) -> (tone: Float, chroma: Float) {
+        decode == .youtubeHLGInverseLuminanceGain ? (youtubeToneTrim, youtubeChromaTrim) : (0, 0)
+    }
+
+    /// `youtubePeakScale` while the tone trim is in effect for a resolved
+    /// decode, 1 otherwise (other decodes, the SDR fallback).
+    public func effectivePeakScale(for decode: HDRTransferFunction) -> Float {
+        effectiveYouTubeTrim(for: decode).tone > 0 ? youtubePeakScale : 1
+    }
+
+    /// The brightest value the core really emits for a resolved decode: the
+    /// mastering headroom the presentation maps onto the display.
+    public func effectivePresentationPeak(for decode: HDRTransferFunction) -> Float {
+        effectiveOutputCeiling(for: decode) * effectivePeakScale(for: decode)
+    }
     /// Rows of the bright-area mask; one cell is about 1.5% of the frame
     /// height. Twin: kHighlightAreaMaskRows (SDRToHDR.metal, HDRProcessor).
     public static let highlightAreaMaskRows = 68
@@ -803,6 +924,12 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// Share of the expansion above the knee removed from a fully broad pixel
     /// at awareness 1. Twin: kHighlightAreaMaximumReduction.
     public static let highlightAreaMaximumReduction: Float = 0.75
+    /// The broad-surface mask counts a point as bright between these SDR
+    /// luminances (spec step 0.4, table v2: the window that keeps uniform
+    /// surfaces in order for v5-v7 with the midtone scale).
+    /// Twins: kBroadSurfaceBrightLow/High.
+    public static let broadSurfaceBrightLow: Float = 0.15
+    public static let broadSurfaceBrightHigh: Float = 0.60
 
     /// Development-only V6 structural controls. They are ignored by every
     /// revision except `sceneRelativeV6Candidate`, so calibrated V4 retains
@@ -843,7 +970,12 @@ public struct HDRConfiguration: Sendable, Equatable {
         gainGuidance: HDRGainGuidance = .off,
         skinHighlightProtection: Float = 0,
         highlightAreaAwareness: Float = 0,
+        sdrMidtoneAnchor: Bool = false,
+        broadSurfaceSDR: Float = 0,
         chromaExpansion: Float = 1,
+        youtubeOutputLevel: Float = 1,
+        youtubeToneTrim: Float = 0,
+        youtubeChromaTrim: Float = 0,
         developmentLowMidFadePosition: Float = 0.55,
         developmentLowMidStrength: Float = 0.08,
         developmentExpansionController: HDRV62ExpansionController = .compactCombined,
@@ -875,7 +1007,12 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.gainGuidance = gainGuidance
         self.skinHighlightProtection = skinHighlightProtection
         self.highlightAreaAwareness = highlightAreaAwareness
+        self.sdrMidtoneAnchor = sdrMidtoneAnchor
+        self.broadSurfaceSDR = broadSurfaceSDR
         self.chromaExpansion = chromaExpansion
+        self.youtubeOutputLevel = youtubeOutputLevel
+        self.youtubeToneTrim = youtubeToneTrim
+        self.youtubeChromaTrim = youtubeChromaTrim
         self.developmentLowMidFadePosition = developmentLowMidFadePosition
         self.developmentLowMidStrength = developmentLowMidStrength
         self.developmentExpansionController = developmentExpansionController
@@ -1009,6 +1146,159 @@ public struct HDRConfiguration: Sendable, Equatable {
         sceneHistogramStrategy: .production
     )
 
+    /// Preset for SDR that YouTube derived from an HLG upload, played with the
+    /// YouTube decode (`youtube-hlg-v2`). Selected by `HDRCalibrate
+    /// preset-study` on 4K K-Choreo uploads (`docs/KCHOREO_4K_PRESET_REPORT.md`,
+    /// `results/kchoreo-4k/`), split by upload, against v5 under the same
+    /// decode, at EDR 1.0 = 203.3 nits:
+    /// - output level 4.26 puts HLG reference white near SDR white (0.87);
+    ///   v5 leaves it near 0.2 and lifts only highlights;
+    /// - the curve adds almost nothing: its largest value before the level is
+    ///   1.178 (luminance 1 at the temporal factor's 1.06 bound), so mastering
+    ///   headroom is that value and the on-screen peak is about 5x SDR white,
+    ///   as the HLG renditions' 1000-nit peak;
+    /// - paper white is v5's; in EDR playback it acts only through
+    ///   peak / paper white.
+    /// It belongs to the YouTube decodes. With any other decode the level does
+    /// not apply and this curve is nearly flat, so the player uses
+    /// `calibratedV5` there (`HDRPresetResolver.configuration(for:decode:)`).
+    public static let calibratedV6YouTube = HDRConfiguration(
+        paperWhiteNits: 203.30556,
+        peakNits: 1_121.3187,
+        highlightStrength: 0.03439131,
+        contrastStrength: 0.29470345,
+        saturationCompensation: 0.16810873,
+        shadowProtection: 0.5066481,
+        temporalStability: 0.81007504,
+        outputMode: .edr,
+        displayHeadroom: 1.177778,
+        toneCurveRevision: .sceneRelativeV4,
+        sceneHistogramStrategy: .production,
+        youtubeOutputLevel: 4.263531
+    )
+
+    /// Successor of `calibratedV6YouTube` for the `youtube-hlg-v2` decode:
+    /// the same kind of preset with the decode trim (`youtubeToneTrim`,
+    /// `youtubeChromaTrim`; `HDRColorMath.youtubeTrim`) searched with the
+    /// seven values, anchored on v6 (`docs/YOUTUBE_4K_V7_PRESET_REPORT.md`,
+    /// `results/youtube-4k-v2/`). On 13 held-out uploads (38 windows, read
+    /// once) it scores 0.112 against v6's 0.118 on the absolute yardstick and
+    /// 0.116 against 0.122 on shape; 87% and 95% of the windows improve.
+    /// - Almost all of the gain is the chroma trim (0.93): YouTube's SDR is
+    ///   over-saturated in bright near-neutrals and under-saturated in dark
+    ///   ones against the HLG rendition. The tone trim is nearly off (0.04).
+    /// - Level 4.34 and a curve maximum of 1.167 put the on-screen peak at
+    ///   about 5.07x SDR white, as v6 (5.02x).
+    /// The trim was fitted to `youtube-hlg-v2`. Under the first YouTube decode
+    /// the player uses `calibratedV6YouTube`, under any other decode
+    /// `calibratedV5` (`HDRPresetResolver.configuration(for:decode:)`). The
+    /// player's default stays v6.
+    public static let calibratedV7YouTube = HDRConfiguration(
+        paperWhiteNits: 203.30556,
+        peakNits: 479.31161,
+        highlightStrength: 0.10753498,
+        contrastStrength: 0.71291035,
+        saturationCompensation: 0.73246497,
+        shadowProtection: 0.84294474,
+        temporalStability: 0.6597434,
+        outputMode: .edr,
+        displayHeadroom: 1.1671278,
+        toneCurveRevision: .sceneRelativeV4,
+        sceneHistogramStrategy: .production,
+        youtubeOutputLevel: 4.3437433,
+        youtubeToneTrim: 0.043879293,
+        youtubeChromaTrim: 0.9281699
+    )
+
+    /// Successor of `calibratedV7YouTube` for the `youtube-hlg-v2` decode:
+    /// `calibratedV6YouTube` with the decode trim at tone 0.9 and chroma 1 and
+    /// the level at 4.90, `grid_t090_l1150` of the tone x level search under
+    /// the dark gate (`docs/YOUTUBE_4K_V8_PRESET_REPORT.md`,
+    /// `results/youtube-4k-v3/`).
+    /// - On 18 held-out uploads (52 windows, read once) it scores 0.082
+    ///   against v6's 0.104 and v7's 0.096 on the absolute yardstick and
+    ///   0.084 against 0.111 and 0.103 on shape; 94% of the windows improve
+    ///   on v6.
+    /// - The tone trim darkens the dark end (the luminance grid at tone 0.9).
+    ///   The dark gate (`results/youtube-4k-v3/dark-gate.json`) has a limit
+    ///   that no grid point reached; the master-referenced shadow gate and the
+    ///   per-window regression gate did the filtering.
+    /// - Level 4.90 and v6's curve maximum of 1.178 put the on-screen peak at
+    ///   about 5.77x SDR white.
+    /// Like v7 it belongs to `youtube-hlg-v2`
+    /// (`HDRPresetResolver.configuration(for:decode:)`). The player's default
+    /// stays v6.
+    public static let calibratedV8YouTube: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeOutputLevel = 4.903061
+        configuration.youtubeToneTrim = 0.9
+        configuration.youtubeChromaTrim = 1
+        return configuration
+    }()
+
+    /// Experimental, not a calibrated preset: `calibratedV6YouTube` with the
+    /// decode trim at tone 0.75 and chroma 1 and the level raised by 10%
+    /// (`seed_21` of the v7 search, `results/youtube-4k-v2/search.json`).
+    /// - On Validation (79 windows) it scores 0.085 against v6's 0.101 on
+    ///   the absolute yardstick and 0.085 against 0.105 on shape. It was not
+    ///   selected by v7's search (it failed the Tune black-crush gate,
+    ///   0.031% of samples against v6's 0.023%) and was never scored on Test.
+    ///   In v8's search, under the new dark gate, it is `grid_t075_l1100` and
+    ///   passes every gate (`docs/YOUTUBE_4K_V8_PRESET_REPORT.md`).
+    /// - It darkens the dark end by up to 0.56 log2 (the luminance grid's
+    ///   -0.75 at tone 0.75): shadow error falls, near-black contrast loss
+    ///   and structure error rise. Judge it by eye before relying on it.
+    /// - Level 4.69 and v6's curve maximum of 1.178 put the on-screen peak at
+    ///   about 5.52x SDR white.
+    /// Like v7 it belongs to `youtube-hlg-v2`
+    /// (`HDRPresetResolver.configuration(for:decode:)`). See "A stronger
+    /// candidate the gate rejected" in `docs/YOUTUBE_4K_V7_PRESET_REPORT.md`.
+    public static let experimentalYouTubeToneTrim: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeOutputLevel = 4.6898847
+        configuration.youtubeToneTrim = 0.75
+        configuration.youtubeChromaTrim = 1
+        return configuration
+    }()
+
+    /// `experimental-youtube-lut`: `calibratedV6YouTube` with the decode trim
+    /// reading youtube-hlg-lut-v1 (`youtubeTrimTable = .lut`) at full
+    /// strength and v6's level; its real peak is about 3.52x SDR white,
+    /// 0.703 of level x headroom. Not calibrated: the searched strength and
+    /// level are `calibratedV9YouTube`. Like v7 it belongs to `youtube-hlg-v2`.
+    public static let experimentalYouTubeLUT: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeToneTrim = 1
+        configuration.youtubeChromaTrim = 1
+        configuration.youtubeTrimTable = .lut
+        configuration.youtubePeakScale = 0.703
+        return configuration
+    }()
+
+    /// `calibrated-v9-youtube`: `lut_t095_l1150` of the v9 static-LUT search
+    /// (`results/youtube-lut-v1/selected.json`), v6's seven curve values with
+    /// the decode trim reading youtube-hlg-lut-v1 at tone 0.95 and chroma 1,
+    /// and level 6.8148537. The level carries exp2(0.5 x 0.95) back for the
+    /// table's -0.5 log2 shift, so mid-grey sits near v8's.
+    /// - Validation (32 windows of youtube-4k-v3): 0.0727 absolute, 0.0735
+    ///   shape, against v8's 0.0826 / 0.0838.
+    /// - v9 one-shot Test (54 windows of 18 new uploads,
+    ///   `results/youtube-lut-v1/test.json`): 0.0794 / 0.0789, against v6's
+    ///   0.1059 / 0.1103 and v8's 0.0847 / 0.0853.
+    /// - Level x headroom is 8.03x SDR white, but the LUT darkens bright
+    ///   colours, so the real peak is about 5.74x (`youtubePeakScale`).
+    /// Like v7 and v8 it belongs to `youtube-hlg-v2`. See
+    /// `docs/YOUTUBE_LUT_V9_PRESET_REPORT.md`.
+    public static let calibratedV9YouTube: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeOutputLevel = 6.8148537
+        configuration.youtubeToneTrim = 0.95
+        configuration.youtubeChromaTrim = 1
+        configuration.youtubeTrimTable = .lut
+        configuration.youtubePeakScale = 0.715
+        return configuration
+    }()
+
     public func validated() throws -> HDRConfiguration {
         let finiteValues: [(String, Float)] = [
             ("paperWhiteNits", paperWhiteNits),
@@ -1021,7 +1311,11 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("masteringHeadroom", masteringHeadroom),
             ("skinHighlightProtection", skinHighlightProtection),
             ("highlightAreaAwareness", highlightAreaAwareness),
+            ("broadSurfaceSDR", broadSurfaceSDR),
             ("chromaExpansion", chromaExpansion),
+            ("youtubeOutputLevel", youtubeOutputLevel),
+            ("youtubeToneTrim", youtubeToneTrim),
+            ("youtubeChromaTrim", youtubeChromaTrim),
             ("developmentLowMidFadePosition", developmentLowMidFadePosition),
             ("developmentLowMidStrength", developmentLowMidStrength),
             ("developmentExpansionMinimumBudget", developmentExpansionMinimumBudget),
@@ -1071,8 +1365,23 @@ public struct HDRConfiguration: Sendable, Equatable {
         guard (0...1).contains(highlightAreaAwareness) else {
             throw HDRConfigurationError.valueOutOfRange("highlightAreaAwareness (0...1)")
         }
+        guard (0...1).contains(broadSurfaceSDR) else {
+            throw HDRConfigurationError.valueOutOfRange("broadSurfaceSDR (0...1)")
+        }
         guard (1...2).contains(chromaExpansion) else {
             throw HDRConfigurationError.valueOutOfRange("chromaExpansion (1...2)")
+        }
+        guard (1...16).contains(youtubeOutputLevel) else {
+            throw HDRConfigurationError.valueOutOfRange("youtubeOutputLevel (1...16)")
+        }
+        guard (0...1).contains(youtubeToneTrim) else {
+            throw HDRConfigurationError.valueOutOfRange("youtubeToneTrim (0...1)")
+        }
+        guard (0...1).contains(youtubeChromaTrim) else {
+            throw HDRConfigurationError.valueOutOfRange("youtubeChromaTrim (0...1)")
+        }
+        guard youtubePeakScale > 0, youtubePeakScale <= 1 else {
+            throw HDRConfigurationError.valueOutOfRange("youtubePeakScale (0 exclusive...1)")
         }
         guard masteringHeadroom >= 1, masteringHeadroom <= 64 else {
             throw HDRConfigurationError.valueOutOfRange("masteringHeadroom (1...64)")

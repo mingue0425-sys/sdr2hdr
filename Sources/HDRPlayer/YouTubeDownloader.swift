@@ -51,23 +51,32 @@ public enum YouTubeLink {
 
 /// Downloads a YouTube video once, in a form AVFoundation decodes directly.
 ///
-/// yt-dlp (already on this Mac, never installed by this tool) fetches H.264
-/// video up to 1080p with AAC audio and merges them into MP4; when a video has
-/// no H.264 rendition, the best one up to 1080p is taken and
-/// `PlayableInputConverter` converts it afterwards. Browser cookies are
-/// never read. Files go to `cacheDirectory` as `<id>.mp4` with the title in
-/// `<id>.title.txt`, and a finished download is reused.
+/// yt-dlp (already on this Mac, never installed by this tool) fetches the SDR
+/// rendition with AAC audio and merges them into MP4:
+/// - where this Mac decodes VP9 (`SupplementalVideoDecoders`): VP9, short side
+///   up to 1440. YouTube has H.264 only up to 1080p and at a low bitrate;
+/// - otherwise H.264, short side up to 1080.
+/// The limit is on the short side, so a portrait video gets 1440x2560 or
+/// 1080x1920. The first rule limited the height to 1080 and left 480x854 for
+/// portrait videos. A rendition this Mac cannot decode is taken only when
+/// there is no other; `PlayableInputConverter` converts it afterwards.
+/// Browser cookies are never read. Files go to `cacheDirectory` as
+/// `<id>-q2.mp4` with the title in `<id>.title.txt`, and a finished download
+/// is reused. Files of the first rule (`<id>.mp4`) are left where they are
+/// and not used.
 public struct YouTubeDownloader: Sendable {
     public let cacheDirectory: URL
     public let ytDLP: String
     public let ffmpegDirectory: String
+    /// Whether VP9 is downloaded (`formatSort`).
+    public let vp9Decodable: Bool
 
     public struct Download: Equatable, Sendable {
         public let url: URL
         public let title: String
     }
 
-    public init?(cacheDirectory: URL) {
+    public init?(cacheDirectory: URL, vp9Decodable: Bool = SupplementalVideoDecoders.vp9IsDecodable) {
         let directories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
         guard let ytDLP = directories.map({ $0 + "/yt-dlp" }).first(where: FileManager.default.isExecutableFile(atPath:)),
               let ffmpegDirectory = directories.first(where: { FileManager.default.isExecutableFile(atPath: $0 + "/ffmpeg") })
@@ -75,6 +84,7 @@ public struct YouTubeDownloader: Sendable {
         self.cacheDirectory = cacheDirectory
         self.ytDLP = ytDLP
         self.ffmpegDirectory = ffmpegDirectory
+        self.vp9Decodable = vp9Decodable
     }
 
     /// `youtube` next to the converted-file cache (`.build/youtube` in a checkout).
@@ -84,11 +94,23 @@ public struct YouTubeDownloader: Sendable {
         return converted.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
     }
 
+    /// Which renditions qualify, best first by `formatSort`: SDR and not AV1
+    /// with AAC audio, then with any audio, then anything at all.
     public static let formatSelector =
-        "bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]/b[vcodec^=avc1][height<=1080]/bv*[height<=1080]+ba/b[height<=1080]/b"
+        "bv*[dynamic_range=SDR][vcodec!^=av01]+ba[ext=m4a]/bv*[dynamic_range=SDR][vcodec!^=av01]+ba/bv*+ba/b"
+
+    /// yt-dlp's `-S`: the largest short side (`res`) up to the limit, then
+    /// frame rate up to 60, then the codec this Mac decodes, then a direct
+    /// download before a segmented one.
+    public static func formatSort(vp9Decodable: Bool) -> String {
+        vp9Decodable ? "res:1440,fps:60,vcodec:vp9,proto" : "res:1080,fps:60,vcodec:h264,proto"
+    }
+
+    /// The finished download's file name. `-q2` marks the second quality rule.
+    static func videoFileName(id: String) -> String { "\(id)-q2.mp4" }
 
     public func cachedDownload(id: String) -> Download? {
-        let video = cacheDirectory.appendingPathComponent("\(id).mp4")
+        let video = cacheDirectory.appendingPathComponent(Self.videoFileName(id: id))
         guard FileManager.default.fileExists(atPath: video.path) else { return nil }
         let title = (try? String(contentsOf: cacheDirectory.appendingPathComponent("\(id).title.txt"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -98,7 +120,8 @@ public struct YouTubeDownloader: Sendable {
     func arguments(id: String, workDirectory: URL) -> [String] {
         ["--no-playlist", "--newline", "--color", "never", "--no-cookies", "--no-cookies-from-browser",
          "--ffmpeg-location", ffmpegDirectory,
-         "-f", Self.formatSelector, "--merge-output-format", "mp4",
+         "-f", Self.formatSelector, "-S", Self.formatSort(vp9Decodable: vp9Decodable),
+         "--merge-output-format", "mp4",
          "-o", workDirectory.appendingPathComponent("%(id)s.%(ext)s").path,
          "--print-to-file", "%(title)s", workDirectory.appendingPathComponent("%(id)s.title.txt").path,
          "--progress-template", "download:HDRPROGRESS %(progress._percent_str)s %(info.format_id)s",
@@ -158,7 +181,7 @@ public struct YouTubeDownloader: Sendable {
             try FileManager.default.moveItem(at: titleFile, to: finalTitle)
         }
         // The video moves last: its presence marks a complete download.
-        try FileManager.default.moveItem(at: downloaded, to: cacheDirectory.appendingPathComponent("\(id).mp4"))
+        try FileManager.default.moveItem(at: downloaded, to: cacheDirectory.appendingPathComponent(Self.videoFileName(id: id)))
         progress(1)
         guard let result = cachedDownload(id: id) else { throw YouTubeDownloadError.failed("download vanished") }
         return result

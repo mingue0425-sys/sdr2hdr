@@ -47,9 +47,9 @@ public enum HDRSkinProtection: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .off: return "끔"
+        case .off: return "끔 (기본)"
         case .weak: return "약하게"
-        case .on: return "켬 (기본)"
+        case .on: return "켬"
         }
     }
 }
@@ -81,6 +81,20 @@ public struct PlayerOptions: Equatable, Sendable {
     /// inverse OETF during playback. Calibration presets are unaffected.
     public static let defaultSDRTransferInterpretation: HDRSDRTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
 
+    /// The player's preset unless told otherwise. Under the default YouTube
+    /// decode it is `calibrated-v6-youtube`; under any other decode that
+    /// preset resolves to `calibrated-v5` (`HDRPresetResolver.configuration(for:decode:)`).
+    /// `calibrated-v7-youtube` (v6 plus the decode trim),
+    /// `calibrated-v8-youtube` (v6 with the decode trim at tone 0.9, searched
+    /// under the dark gate), `calibrated-v9-youtube` (v6 with the static 17^3
+    /// LUT trim at tone 0.95, searched the same way) and
+    /// `experimental-youtube-tone-trim` / `experimental-youtube-lut` (not
+    /// calibrated) are selectable with `--preset` or in settings; none is the
+    /// default.
+    /// `HDRPresetResolver.productionDefault` (calibration tools, HDRSample,
+    /// HDRBenchmark) stays `calibrated-v5`.
+    public static let defaultPreset = "calibrated-v6-youtube"
+
     public var inputURL: URL?
     public var preset: String
     public var paperWhiteNits: Float?
@@ -108,9 +122,13 @@ public struct PlayerOptions: Equatable, Sendable {
     /// MetalFX upscaling before presentation (`--upscale off|1.5x|2x|auto`).
     public var upscale: HDRUpscaleMode = .auto
     /// `HDRConfiguration.skinHighlightProtection` (`--skin-protection off|weak|on`).
-    /// On by default: bright toon-shaded skin (MMD, anime) otherwise glows
-    /// at specular brightness. Calibration presets keep it off.
-    public var skinProtection: HDRSkinProtection = .on
+    /// Off by default since `calibrated-v6-youtube` became the player default:
+    /// at its output level ordinary faces and cream fabric sit above the
+    /// protection's ceiling, so faces turn grey and fabric goes flat
+    /// (`docs/KCHOREO_4K_PRESET_REPORT.md`). Turn it on for toon-shaded skin
+    /// (MMD, anime) that glows at specular brightness. Calibration presets
+    /// keep it off.
+    public var skinProtection: HDRSkinProtection = .off
     /// `HDRConfiguration.highlightAreaAwareness` (`--area-highlights off|weak|on`).
     /// On by default: broad bright surfaces stay near SDR white so small
     /// lights stand out, which is what reads as HDR on a display with little
@@ -122,7 +140,7 @@ public struct PlayerOptions: Equatable, Sendable {
 
     public init(
         inputURL: URL? = nil,
-        preset: String = HDRPresetResolver.productionDefault,
+        preset: String = PlayerOptions.defaultPreset,
         paperWhiteNits: Float? = nil,
         peakNits: Float? = nil,
         debug: Bool = false,
@@ -163,7 +181,7 @@ public struct PlayerOptions: Equatable, Sendable {
     public static var usage: String {
         """
         Usage:
-          HDRPlayer <video-file> [--preset \(HDRPresetResolver.supportedPresetNames.joined(separator: "|"))] [--debug]
+          HDRPlayer <video-file> [--preset \(HDRPresetResolver.supportedPresetNames.joined(separator: "|"))] [--debug]   (default \(PlayerOptions.defaultPreset); calibrated-v5 under non-YouTube decodes)
           HDRPlayer <image-file> | <youtube-link>   (a link is downloaded once as H.264 up to 1080p)
           HDRPlayer <video-file> --controlled-ab --debug
           HDRPlayer <video-file> --controlled-v6 --debug
@@ -172,7 +190,7 @@ public struct PlayerOptions: Equatable, Sendable {
           HDRPlayer <video-file> --chroma-reconstruction nearest|siting-aware-bilinear
           HDRPlayer <video-file> --sdr-transfer \(HDRSDRTransferInterpretation.allCases.map(\.cliName).joined(separator: "|"))
           HDRPlayer <video-file> --gain-guidance off|noise-gated
-          HDRPlayer <video-file> --skin-protection off|weak|on   (default on: keeps bright skin from glowing)
+          HDRPlayer <video-file> --skin-protection off|weak|on   (default off; on keeps bright toon skin, e.g. MMD, from glowing)
           HDRPlayer <video-file> --area-highlights off|weak|on   (default on: broad bright surfaces stay near SDR white, small lights stand out)
           HDRPlayer <video-file> --upscale off|1.5x|2x|auto   (MetalFX, default auto: up to the on-screen size)
           HDRPlayer <youtube.webm> [--convert-dir DIR | --no-convert]   (VP9/AV1 inputs are converted once to HEVC)
@@ -360,13 +378,23 @@ public struct PlayerOptions: Equatable, Sendable {
         policy == .bt709InverseOETFShadowToe ? filmChromaExpansion : 1
     }
 
+    /// Whether a decode switch must rebuild the whole configuration: a
+    /// YouTube-decode preset (`calibrated-v6-youtube`, `calibrated-v7-youtube`)
+    /// resolves to another preset under the other decodes
+    /// (`HDRPresetResolver.configuration(for:decode:)`).
+    public var decodeSwitchChangesPreset: Bool {
+        HDRPresetResolver.youtubeDecodePresets.contains(preset.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
     public func baseConfiguration() throws -> HDRConfiguration {
-        guard var configuration = HDRPresetResolver.configuration(for: preset) else {
+        guard var configuration = HDRPresetResolver.configuration(for: preset, decode: sdrTransferInterpretation) else {
             throw HDRPlayerCLIError.unsupportedPreset(preset)
         }
         configuration.outputMode = .edr
         if let paperWhiteNits { configuration.paperWhiteNits = paperWhiteNits }
         if let peakNits { configuration.peakNits = peakNits }
+        // A preset's measured peak (`youtubePeakScale`) holds only for its own curve.
+        if paperWhiteNits != nil || peakNits != nil { configuration.youtubePeakScale = 1 }
         configuration.inputFallbackPolicy = .bt709VideoRange
         configuration.chromaReconstructionMode = chromaReconstructionMode
         configuration.sdrTransferInterpretation = sdrTransferInterpretation

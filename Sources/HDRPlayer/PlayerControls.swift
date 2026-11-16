@@ -209,7 +209,7 @@ public final class PlayerSettingsPanel: NSObject {
         panel.hidesOnDeactivate = true
 
         for name in HDRPresetResolver.supportedPresetNames {
-            presetPopup.addItem(withTitle: name == HDRPresetResolver.productionDefault ? "\(name) (기본)" : name)
+            presetPopup.addItem(withTitle: name == PlayerOptions.defaultPreset ? "\(name) (기본)" : name)
             presetPopup.lastItem?.representedObject = name
         }
         for (_, title) in Self.sdrChoices { sdrPopup.addItem(withTitle: title) }
@@ -226,7 +226,7 @@ public final class PlayerSettingsPanel: NSObject {
         }
 
         let note = NSTextField(wrappingLabelWithString: upscaleSupported
-            ? "YouTube 모드는 YouTube에 HDR로 올라온 영상의 SDR 버전용입니다. 처음부터 SDR인 영상(MMD 등)은 \"일반 SDR\"을 고르세요 (단축키 Y). 피부 보호는 밝은 피부가 하이라이트처럼 하얗게 빛나는 것을 막습니다. 넓은 밝은 면 억제는 하늘·흰 벽 같은 넓은 면은 SDR 밝기 근처에 두고 조명·반사 같은 작은 빛만 밝혀 HDR 대비를 살립니다 (O 키: SDR 원본과 비교). 업스케일은 MetalFX로 화면 크기까지 키웁니다."
+            ? "YouTube 모드는 YouTube에 HDR로 올라온 영상의 SDR 버전용입니다. 처음부터 SDR인 영상(MMD 등)은 \"일반 SDR\"을 고르세요 (단축키 Y). 피부 보호는 밝은 피부가 하이라이트처럼 하얗게 빛나는 것을 막습니다 (기본은 끔: 기본 프리셋에서는 얼굴과 밝은 옷감이 칙칙해집니다. MMD처럼 피부가 빛나 보이면 켜세요). 넓은 밝은 면 억제는 하늘·흰 벽 같은 넓은 면은 SDR 밝기 근처에 두고 조명·반사 같은 작은 빛만 밝혀 HDR 대비를 살립니다 (O 키: SDR 원본과 비교). 업스케일은 MetalFX로 화면 크기까지 키웁니다."
             : "이 Mac은 MetalFX 업스케일을 지원하지 않습니다.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor

@@ -1,0 +1,1335 @@
+import Foundation
+import Metal
+import HDRCore
+
+/// Preset study for SDR that YouTube derived automatically from an HLG upload,
+/// scored the way the player shows it: the player's default decode
+/// (`youtube-hlg-v2`) followed by the preset.
+///
+/// The V4 runner cannot answer this. Its declared-source path replaces the
+/// preset on these pairs with a fixed reconstruction (no expansion), so every
+/// candidate scores the same there, and its baselines keep their historical
+/// decode. Here the decode is held fixed and only the preset changes.
+///
+/// Two yardsticks, both at v5's paper white (EDR 1.0 = SDR white = 203.3
+/// nits, the convention of `scripts/append_master_panel.py`):
+/// - `absolute`: no level normalization. This is the level the player shows,
+///   and the search objective.
+/// - `shape`: one gain per content family (`family-midtone-gain`, the
+///   objective `calibrated-v5` was selected with). A candidate must not lose
+///   to v5 here either.
+/// Hard-safety observations are always unscaled. V4 weights throughout.
+///
+/// The first study (`results/kchoreo-4k/shape-only-6d/`) searched the six
+/// curve values under `shape` alone. Its winner was the decode with no
+/// expansion, which scores well on shape but sits about 5x below the masters
+/// on screen: the YouTube decode returns light relative to the HLG peak. The
+/// seventh value, `outputLevel` (`HDRConfiguration.youtubeOutputLevel`), is
+/// the missing dimension.
+///
+/// Gates (fixed before the second search, on Tune/Validation evidence only).
+/// With level free, one-sided gates move in opposite directions: shadow lift
+/// rises with level, black crush falls. Anchoring both on one row pins the
+/// level beside that row (on v5 the lift gate capped level at about 2.6). Each
+/// gate is therefore anchored on the row that is conservative on its side:
+/// - black crush, shadow error, temporal flicker, clipping, per-pair
+///   catastrophic regression, and on Validation highlight / midtone / hue
+///   regression: against v5 under the YouTube decode, the preset replaced;
+/// - shadow lift: against the reference-white decode (the declared
+///   reconstruction already promoted for these families) + 0.005;
+/// - objective: below v5 on both yardsticks.
+///
+/// A later study anchors on another preset (`--anchor`, e.g.
+/// `calibrated-v6-youtube`): that preset under the YouTube decode replaces v5
+/// in every gate above and in the verdict, and v5 is only reported. `--trim`
+/// adds the two decode-trim strengths (`HDRConfiguration.youtubeToneTrim`,
+/// `youtubeChromaTrim`) to the searched values.
+///
+/// Splits are by upload. `search` and `check` read only Tune and Validation;
+/// `test` reads only Test, once, after the candidate is fixed.
+public struct PresetStudyManifest: Codable, Sendable {
+    public struct Pair: Codable, Sendable {
+        public var id: String
+        public var video: String
+        public var split: String
+        public var contentFamily: String
+        public var sdr: String
+        public var hdr: String
+    }
+
+    public var version: Int
+    public var pairs: [Pair]
+
+    public static func load(from url: URL) throws -> PresetStudyManifest {
+        let manifest = try JSONDecoder().decode(PresetStudyManifest.self, from: Data(contentsOf: url))
+        let splits = Set(manifest.pairs.map(\.split))
+        guard splits.isSubset(of: ["tune", "validation", "test"]),
+              Set(manifest.pairs.map(\.id)).count == manifest.pairs.count else {
+            throw CalibrationError.invalidManifest("preset-study manifest: unknown split or duplicate pair ID")
+        }
+        // An upload belongs to exactly one split.
+        let splitByVideo = Dictionary(grouping: manifest.pairs, by: \.video).mapValues { Set($0.map(\.split)) }
+        if let leak = splitByVideo.first(where: { $0.value.count > 1 }) {
+            throw CalibrationError.invalidManifest("preset-study manifest: upload \(leak.key) is in several splits")
+        }
+        return manifest
+    }
+}
+
+/// The values a preset contributes to the player's picture under the YouTube
+/// decode. In EDR playback paper white enters only through peak / paper
+/// white, so the shape carries that ratio; a preset built from it keeps v5's
+/// paper white.
+public struct PresetStudyShape: Codable, Equatable, Sendable {
+    public var peakRatio: Float
+    public var highlightStrength: Float
+    public var contrastStrength: Float
+    public var saturationCompensation: Float
+    public var shadowProtection: Float
+    public var temporalStability: Float
+    /// `HDRConfiguration.youtubeOutputLevel`.
+    public var outputLevel: Float
+    /// `HDRConfiguration.masteringHeadroom`; nil = `peakRatio` (the search).
+    /// A shipped preset sets it to the curve's value at luminance 1, the
+    /// largest it can emit, so the presentation maps no unused headroom.
+    public var masteringHeadroom: Float?
+    /// `HDRConfiguration.youtubeToneTrim` / `youtubeChromaTrim`; nil = 0 (the
+    /// first study and every preset before v7).
+    public var toneTrim: Float?
+    public var chromaTrim: Float?
+    /// `HDRConfiguration.youtubeTrimTable`: "lut" for youtube-hlg-lut-v1; nil
+    /// is the 13x3 grid (every shape before v9).
+    public var trimTable: String?
+
+    /// The tone curve's largest value: luminance 1 (V4: shoulder 1, low-mid
+    /// transition 1, no shadow weight) at the temporal factor's upper bound
+    /// (`HDRTemporalControlState.adaptation(for:)`, 1.06), capped at the peak
+    /// ratio. Test scored the candidate at 1 + (P-1)s*1.08; scores were the
+    /// same there and at headroom = P, so this value in between scores the same.
+    public var curveMaximum: Float {
+        min(peakRatio, 1 + (peakRatio - 1) * min(highlightStrength * 1.06, 1) * 1.08)
+    }
+
+    public init(
+        peakRatio: Float, highlightStrength: Float, contrastStrength: Float,
+        saturationCompensation: Float, shadowProtection: Float, temporalStability: Float,
+        outputLevel: Float = 1
+    ) {
+        self.peakRatio = peakRatio
+        self.highlightStrength = highlightStrength
+        self.contrastStrength = contrastStrength
+        self.saturationCompensation = saturationCompensation
+        self.shadowProtection = shadowProtection
+        self.temporalStability = temporalStability
+        self.outputLevel = outputLevel
+    }
+
+    public init(preset configuration: HDRConfiguration) {
+        self.init(
+            peakRatio: configuration.peakNits / configuration.paperWhiteNits,
+            highlightStrength: configuration.highlightStrength,
+            contrastStrength: configuration.contrastStrength,
+            saturationCompensation: configuration.saturationCompensation,
+            shadowProtection: configuration.shadowProtection,
+            temporalStability: configuration.temporalStability,
+            outputLevel: configuration.youtubeOutputLevel
+        )
+        let ratio = configuration.peakNits / configuration.paperWhiteNits
+        masteringHeadroom = abs(configuration.masteringHeadroom - ratio) > 1e-4 ? configuration.masteringHeadroom : nil
+        toneTrim = configuration.youtubeToneTrim > 0 ? configuration.youtubeToneTrim : nil
+        chromaTrim = configuration.youtubeChromaTrim > 0 ? configuration.youtubeChromaTrim : nil
+        trimTable = configuration.youtubeTrimTable == .lut ? "lut" : nil
+    }
+
+    /// Whether either trim is above 0.
+    public var hasTrim: Bool { (toneTrim ?? 0) > 0 || (chromaTrim ?? 0) > 0 }
+
+    /// Parameters for one evaluation of this shape under `decode`.
+    func parameters(
+        paperWhiteNits: Float,
+        decode: HDRSDRTransferInterpretation,
+        areaAwareness: Float? = nil,
+        skinProtection: Float? = nil
+    ) -> CalibrationParameters {
+        CalibrationParameters(
+            paperWhiteNits: paperWhiteNits,
+            peakNits: paperWhiteNits * peakRatio,
+            highlightStrength: highlightStrength,
+            contrastStrength: contrastStrength,
+            saturationCompensation: saturationCompensation,
+            shadowProtection: shadowProtection,
+            temporalStability: temporalStability,
+            displayHeadroom: masteringHeadroom ?? peakRatio,
+            toneCurveRevision: HDRToneCurveRevision.sceneRelativeV4.rawValue,
+            sdrTransferInterpretation: decode == .default ? nil : decode.rawValue,
+            highlightAreaAwareness: areaAwareness,
+            skinHighlightProtection: skinProtection,
+            youtubeOutputLevel: outputLevel == 1 ? nil : outputLevel,
+            youtubeToneTrim: toneTrim.flatMap { $0 > 0 ? $0 : nil },
+            youtubeChromaTrim: chromaTrim.flatMap { $0 > 0 ? $0 : nil },
+            youtubeTrimTable: trimTable
+        )
+    }
+}
+
+public enum PresetStudy {
+    public static let decode: HDRSDRTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
+    /// v5's paper white: EDR 1.0 = SDR white = 203.3 nits for both yardsticks.
+    public static let scoringPaperWhiteNits: Float = HDRConfiguration.calibratedV5.paperWhiteNits
+
+    struct Bounds {
+        static let peakRatio: ClosedRange<Float> = 1.25...10
+        static let highlightStrength: ClosedRange<Float> = 0...1
+        static let contrastStrength: ClosedRange<Float> = 0...1
+        static let saturationCompensation: ClosedRange<Float> = 0...1
+        static let shadowProtection: ClosedRange<Float> = 0...1
+        static let temporalStability: ClosedRange<Float> = 0.20...0.98
+        static let outputLevel: ClosedRange<Float> = 1...8
+        static let trim: ClosedRange<Float> = 0...1
+        static var all: [ClosedRange<Float>] {
+            [peakRatio, highlightStrength, contrastStrength, saturationCompensation, shadowProtection,
+             temporalStability, outputLevel]
+        }
+    }
+
+    public struct Row: Codable, Sendable {
+        public var id: String
+        public var stage: String
+        public var split: String
+        public var shape: PresetStudyShape?
+        public var parameters: CalibrationParameters
+        /// Absolute at 203.3-nit white (the search objective).
+        public var metrics: V2MetricBreakdown
+        public var pairObjectives: [String: Double]
+        /// Shape-only (family-midtone-gain) at the same white.
+        public var shapeMetrics: V2MetricBreakdown
+        public var shapePairObjectives: [String: Double]
+        public var levelGain: Double?
+        public var constraintsPassed: Bool?
+        public var rejectionReasons: [String]
+        /// Per window: dark slope loss and black crush (calibrated-v8-youtube's
+        /// dark gate). Absent in results written before it.
+        public var pairDarkMetrics: [String: PairDarkMetrics]?
+    }
+
+    public struct SearchReport: Codable, Sendable {
+        public var generatedAt: String
+        public var manifest: String
+        public var decode: String
+        public var scoringPaperWhiteNits: Float
+        /// The anchor preset (`--anchor`); nil in reports of the first study (`calibrated-v5`).
+        public var anchor: String?
+        public var tunePairs: [String]
+        public var validationPairs: [String]
+        /// Pairs the preparation rejected (alignment policy), before any scoring.
+        public var excludedPairs: [String: String]
+        public var baselines: [Row]
+        public var candidates: [Row]
+        public var validated: [Row]
+        public var selectedID: String?
+        public var selected: PresetStudyShape?
+        public var selectionReason: String
+    }
+
+    public struct TestReport: Codable, Sendable {
+        public var generatedAt: String
+        public var manifest: String
+        public var candidateFile: String
+        public var candidate: PresetStudyShape
+        public var successCriterion: String
+        public var verdict: String
+        public var testPairs: [String]
+        public var excludedPairs: [String: String]
+        public var rows: [Row]
+        /// The anchor preset (`--anchor`); nil in the first study's report (`calibrated-v5`).
+        public var anchor: String?
+        /// Candidate / anchor per pair. The names date from the first study,
+        /// whose anchor was v5; with `anchor` set they are against that preset.
+        public var candidateOverV5ByPair: [String: Double]
+        public var shapeCandidateOverV5ByPair: [String: Double]
+        public var playerDefaultsCandidateOverV5ByPair: [String: Double]
+        /// `familySummary`; nil in the first study's report.
+        public var candidateOverAnchorByFamily: [String: [String: Double]]?
+        /// Per window, candidate / beat preset, absolute (calibrated-v8-youtube).
+        public var candidateOverBeatByPair: [String: Double]?
+    }
+
+    public static let defaultAnchor = "calibrated-v5"
+    public static let phases = ["search", "check", "test", "crosscheck", "dark-gate"]
+
+    public struct Options: Equatable, Sendable {
+        public var manifestPath: String?
+        public var outputDirectory: String?
+        public var phase: String?
+        public var candidatePath: String?
+        public var globalCount = 128
+        public var localCount = 64
+        /// 1 = the first study's local step; 2 adds a second round at half the radius.
+        public var localRounds = 1
+        /// A `HDRPresetResolver` name: the preset every gate and the verdict compare against.
+        public var anchor = PresetStudy.defaultAnchor
+        /// Search the two decode-trim strengths as well (nine values instead of seven).
+        public var searchTrim = false
+        public var v4ManifestPath: String?
+        public var excludedFamilies: [String] = []
+        /// `--grid tone-level`: calibrated-v8-youtube's fixed tone × level grid.
+        public var searchGrid = false
+        /// `--dark-gate FILE`: the frozen dark gate (`dark-gate` phase).
+        public var darkGatePath: String?
+        /// `--beat PRESET`: a second preset the candidate must also beat.
+        public var beat: String?
+        /// `--trim-table grid|lut`: the table the tone × level grid's trim reads.
+        public var trimTable: HDRYouTubeTrimTable = .grid
+
+        public init() {}
+    }
+
+    /// "calibrated-v5" -> "v5", "calibrated-v6-youtube" -> "v6".
+    static func anchorLabel(_ anchor: String) -> String {
+        var label = Substring(anchor)
+        if label.hasPrefix("calibrated-") { label = label.dropFirst("calibrated-".count) }
+        if label.hasSuffix("-youtube") { label = label.dropLast("-youtube".count) }
+        return String(label)
+    }
+
+    /// The anchor preset under the YouTube decode: row ID and shape.
+    static func anchorRow(_ anchor: String) throws -> (id: String, shape: PresetStudyShape) {
+        guard let configuration = HDRPresetResolver.configuration(for: anchor) else {
+            throw CalibrationError.invalidManifest("preset-study: unknown anchor preset \(anchor)")
+        }
+        return ("\(anchorLabel(anchor))-youtube", PresetStudyShape(preset: configuration))
+    }
+
+    static func verdict(anchor: String, wins: Bool) -> String {
+        (wins ? "CANDIDATE_BEATS_" : "CANDIDATE_DOES_NOT_BEAT_") + anchorLabel(anchor).uppercased()
+    }
+
+    /// With a beat preset the verdict names it: the candidate must beat both.
+    static func verdict(anchor: String, beat: String?, wins: Bool) -> String {
+        verdict(anchor: beat ?? anchor, wins: wins)
+    }
+
+    /// Below every row on both yardsticks.
+    static func beatsAll(_ candidate: Row, _ rows: [Row]) -> Bool {
+        rows.allSatisfy {
+            candidate.metrics.objective < $0.metrics.objective && candidate.shapeMetrics.objective < $0.shapeMetrics.objective
+        }
+    }
+
+    /// Preregistered before Test is read (calibrated-v8-youtube: anchor and beat).
+    public static func successCriterion(anchor: String, beat: String?) -> String {
+        guard let beat else { return successCriterion(anchor: anchor) }
+        return "On Test, the candidate's objective is below \(anchor)'s and below \(beat)'s on both yardsticks (absolute " +
+            "and shape, 203.3-nit white, preset settings: skin protection and area-aware highlights off, decode " +
+            "youtube-hlg-v2), pooled over all Test windows. Reported, not gated: per-family subsets, per-window ratios, " +
+            "the player's defaults (area-aware highlights on, skin protection off), the dark numbers, v5, and the " +
+            "reference-white decode with no expansion."
+    }
+
+    /// Preregistered before Test is read.
+    public static func successCriterion(anchor: String) -> String {
+        if anchor == defaultAnchor {
+            return "On Test, the candidate's objective is below v5-youtube's and below v5-plain's on both yardsticks " +
+                "(absolute and shape, 203.3-nit white, preset settings: skin protection and area-aware highlights off). " +
+                "Reported, not gated: the reference-white decode with no expansion, and the player-default rows."
+        }
+        return "On Test, the candidate's objective is below \(anchor)'s on both yardsticks (absolute and shape, " +
+            "203.3-nit white, preset settings: skin protection and area-aware highlights off, decode youtube-hlg-v2), " +
+            "pooled over all Test windows. Reported, not gated: per-family subsets, per-window ratios, v5, the " +
+            "reference-white decode with no expansion, and the player-default rows."
+    }
+
+    // MARK: - CLI
+
+    public static func parse(arguments: [String]) throws -> Options {
+        var options = Options()
+        var index = 0
+        func value() throws -> String {
+            guard index + 1 < arguments.count else { throw CalibrationError.invalidManifest("preset-study: \(arguments[index]) needs a value") }
+            index += 1
+            return arguments[index]
+        }
+        func count(atLeast minimum: Int, atMost maximum: Int = .max) throws -> Int {
+            let option = arguments[index]
+            let text = try value()
+            guard let number = Int(text), number >= minimum, number <= maximum else {
+                throw CalibrationError.invalidManifest("preset-study: \(option) \(text) is not a count in \(minimum)...\(maximum == .max ? "" : String(maximum))")
+            }
+            return number
+        }
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--manifest": options.manifestPath = try value()
+            case "--output-dir": options.outputDirectory = try value()
+            case "--phase": options.phase = try value()
+            case "--candidate": options.candidatePath = try value()
+            case "--global": options.globalCount = try count(atLeast: 0)
+            case "--local": options.localCount = try count(atLeast: 0)
+            case "--local-rounds": options.localRounds = try count(atLeast: 1, atMost: 2)
+            case "--anchor":
+                options.anchor = try value().trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                _ = try anchorRow(options.anchor)
+            case "--trim": options.searchTrim = true
+            case "--grid":
+                let grid = try value()
+                guard grid == "tone-level" else { throw CalibrationError.invalidManifest("preset-study: unknown grid \(grid)") }
+                options.searchGrid = true
+            case "--dark-gate": options.darkGatePath = try value()
+            case "--trim-table":
+                switch try value() {
+                case "grid": options.trimTable = .grid
+                case "lut": options.trimTable = .lut
+                case let other: throw CalibrationError.invalidManifest("preset-study: unknown trim table \(other)")
+                }
+            case "--beat":
+                options.beat = try value().trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                _ = try anchorRow(options.beat!)
+            case "--v4-manifest": options.v4ManifestPath = try value()
+            case "--exclude-families": options.excludedFamilies = try value().split(separator: ";").map(String.init)
+            default: throw CalibrationError.invalidManifest("preset-study: unknown option \(arguments[index])")
+            }
+            index += 1
+        }
+        return options
+    }
+
+    public static func runCLI(arguments: [String]) async throws {
+        let options = try parse(arguments: arguments)
+        guard let outputDirectory = options.outputDirectory, let phase = options.phase else {
+            throw CalibrationError.invalidManifest(
+                "usage: HDRCalibrate preset-study --manifest M --output-dir D --phase search|check|test|crosscheck|dark-gate " +
+                    "[--candidate selected.json] [--global 128 --local 64 --local-rounds 1] [--anchor calibrated-v5] [--trim] " +
+                    "[--v4-manifest M --exclude-families \"A;B\"]"
+            )
+        }
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        func url(_ path: String) -> URL { URL(fileURLWithPath: path, relativeTo: cwd).standardizedFileURL }
+        let output = url(outputDirectory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw CalibrationError.incompleteEvaluation("no Metal device")
+        }
+        func manifest() throws -> URL {
+            guard let manifestPath = options.manifestPath else { throw CalibrationError.invalidManifest("preset-study \(phase) needs --manifest") }
+            return url(manifestPath)
+        }
+        func candidate() throws -> URL {
+            guard let candidatePath = options.candidatePath else { throw CalibrationError.invalidManifest("preset-study \(phase) needs --candidate") }
+            return url(candidatePath)
+        }
+        guard phases.contains(phase) else { throw CalibrationError.invalidManifest("preset-study: unknown phase \(phase)") }
+        switch phase {
+        case "dark-gate":
+            try await darkGate(manifestURL: try manifest(), output: output, device: device, anchor: options.anchor)
+        case "search":
+            try await search(manifestURL: try manifest(), output: output, device: device, options: options)
+        case "check":
+            try await check(manifestURL: try manifest(), output: output, device: device,
+                            candidateURL: options.candidatePath.map(url), anchor: options.anchor)
+        case "test":
+            try await test(manifestURL: try manifest(), output: output, device: device, candidateURL: try candidate(),
+                           anchor: options.anchor, beat: options.beat)
+        case "crosscheck":
+            guard let v4ManifestPath = options.v4ManifestPath else { throw CalibrationError.invalidManifest("preset-study crosscheck needs --v4-manifest") }
+            try await crosscheck(
+                v4ManifestURL: url(v4ManifestPath), excludedFamilies: Set(options.excludedFamilies), output: output,
+                device: device, candidateURL: try candidate()
+            )
+        default:
+            throw CalibrationError.invalidManifest("preset-study: unknown phase \(phase)")
+        }
+    }
+
+    // MARK: - Engines
+
+    struct Engines {
+        let absolute: V2EvaluationEngine
+        let shape: V2EvaluationEngine
+
+        func releaseEvaluators() {
+            absolute.releaseEvaluators()
+            shape.releaseEvaluators()
+        }
+    }
+
+    static func makeEngines(device: MTLDevice, familyByPairID: [String: String], declaredPairIDs: Set<String>) -> Engines {
+        let weights = V4CalibrationConfiguration().weights
+        let absolute = V2EvaluationEngine(device: device, weights: weights)
+        let shape = V2EvaluationEngine(device: device, weights: weights)
+        shape.configureLevelNormalization(.familyMidtoneGainV1, familyByPairID: familyByPairID)
+        // Only the declared reference row carries a declared policy.
+        absolute.configureDeclaredSource(pairIDs: declaredPairIDs)
+        shape.configureDeclaredSource(pairIDs: declaredPairIDs)
+        return Engines(absolute: absolute, shape: shape)
+    }
+
+    static func makeEngines(device: MTLDevice, manifest: PresetStudyManifest) -> Engines {
+        makeEngines(
+            device: device,
+            familyByPairID: Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.contentFamily) }),
+            declaredPairIDs: Set(manifest.pairs.map(\.id))
+        )
+    }
+
+    static func evaluate(
+        _ engines: Engines, _ prepared: [PreparedPair], _ parameters: CalibrationParameters,
+        id: String, stage: String, split: DatasetSplit, shape: PresetStudyShape?
+    ) throws -> Row {
+        let threshold = V4CalibrationConfiguration().confidenceThreshold
+        let absolute = try engines.absolute.evaluate(
+            preparedPairs: prepared, parameters: parameters, label: id, split: split, confidenceThreshold: threshold
+        )
+        let shaped = try engines.shape.evaluate(
+            preparedPairs: prepared, parameters: parameters, label: id, split: split, confidenceThreshold: threshold
+        )
+        func objectives(_ evaluation: V2DatasetEvaluation) -> [String: Double] {
+            Dictionary(uniqueKeysWithValues: evaluation.videos.map { ($0.pairID, $0.metrics.objective) })
+        }
+        return Row(
+            id: id, stage: stage, split: split == .frozen ? "test" : split.rawValue, shape: shape,
+            parameters: parameters,
+            metrics: absolute.metrics, pairObjectives: objectives(absolute),
+            shapeMetrics: shaped.metrics, shapePairObjectives: objectives(shaped),
+            levelGain: shaped.videos.first?.levelGain,
+            constraintsPassed: nil, rejectionReasons: [],
+            pairDarkMetrics: Dictionary(uniqueKeysWithValues: absolute.videos.map {
+                ($0.pairID, PairDarkMetrics(darkSlopeLoss: $0.metrics.darkSlopeLoss,
+                                            darkSlopeScoredShare: $0.metrics.darkSlopeScoredShare,
+                                            blackCrushRatio: $0.metrics.blackCrushRatio))
+            })
+        )
+    }
+
+    // MARK: - Phases
+
+    static func search(manifestURL: URL, output: URL, device: MTLDevice, options: Options) async throws {
+        let manifest = try PresetStudyManifest.load(from: manifestURL)
+        let (anchorID, anchor) = try anchorRow(options.anchor)
+        let label = anchorLabel(options.anchor)
+        let tuneRecords = records(manifest, split: "tune", manifestURL: manifestURL)
+        let validationRecords = records(manifest, split: "validation", manifestURL: manifestURL)
+        guard !tuneRecords.isEmpty, !validationRecords.isEmpty else {
+            throw CalibrationError.invalidManifest("preset-study search needs Tune and Validation pairs")
+        }
+        let darkGate = try options.darkGatePath.map { try loadDarkGate(URL(fileURLWithPath: $0), manifestURL: manifestURL) }
+        if options.searchGrid, darkGate == nil {
+            throw CalibrationError.invalidManifest("preset-study search --grid needs --dark-gate (run --phase dark-gate first)")
+        }
+        let repository = V2PreparedRepository(
+            manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
+        )
+        log("prepare Tune \(tuneRecords.count), then Validation \(validationRecords.count); Test is not read")
+        var excluded: [String: String] = [:]
+        let engines = makeEngines(device: device, manifest: manifest)
+        let pw = scoringPaperWhiteNits
+
+        let v5 = PresetStudyShape(preset: .calibratedV5)
+        var baselinePlan: [(id: String, parameters: CalibrationParameters, shape: PresetStudyShape?)] = [
+            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
+            ("decode-at-reference-white", declaredParameters(), nil),
+            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil),
+            ("v2-plain", historicalParameters(.calibratedV2, revision: .legacyV2), nil)
+        ]
+        if anchorID != "v5-youtube" {
+            // Reported, not gated.
+            baselinePlan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
+        }
+        var beatID: String?
+        if let beatName = options.beat {
+            let (id, beatShape) = try anchorRow(beatName)
+            beatID = id
+            baselinePlan.append((id, beatShape.parameters(paperWhiteNits: pw, decode: decode), beatShape))
+        }
+        var baselines: [Row] = []
+        /// The baseline rows of one split, by ID.
+        func baselineRows(_ prepared: [PreparedPair], split: DatasetSplit) throws -> [String: Row] {
+            var rows: [String: Row] = [:]
+            for item in baselinePlan {
+                let row = try evaluate(engines, prepared, item.parameters, id: item.id, stage: "baseline", split: split, shape: item.shape)
+                rows[item.id] = row
+                baselines.append(row)
+                log(String(format: "%@ %@: absolute %.5f | shape %.5f", item.id, split.rawValue, row.metrics.objective,
+                           row.shapeMetrics.objective))
+            }
+            return rows
+        }
+
+        var candidates: [Row] = []
+        var validated: [Row] = []
+        var tunePairIDs: [String] = []
+        var validationPairIDs: [String] = []
+        var anchorValidationRow: Row?
+
+        /// Tune: baselines, then every candidate against the Tune gates.
+        func tunePhase(_ tune: [PreparedPair]) throws {
+            tunePairIDs = tune.map(\.record.id)
+            let rows = try baselineRows(tune, split: .tune)
+            let anchorTune = rows[anchorID]!, liftTune = rows["decode-at-reference-white"]!
+            let beatTune = beatID.map { (row: rows[$0]!, label: anchorLabel(options.beat!)) }
+            let started = Date()
+            func run(_ shape: PresetStudyShape, id: String, stage: String) throws {
+                var row = try evaluate(engines, tune, shape.parameters(paperWhiteNits: pw, decode: decode),
+                                       id: id, stage: stage, split: .tune, shape: shape)
+                row.rejectionReasons = tuneRejections(row, baseline: anchorTune, liftBaseline: liftTune, label: label,
+                                                      darkGate: darkGate, beat: beatTune)
+                row.constraintsPassed = row.rejectionReasons.isEmpty
+                candidates.append(row)
+            }
+            func best() -> Row? {
+                candidates.filter { $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
+            }
+            if options.searchGrid {
+                for (index, point) in toneLevelGrid(anchor: anchor, table: options.trimTable).enumerated() {
+                    try run(point.shape, id: point.id, stage: "grid")
+                    if index == 0 || (index + 1) % 16 == 0 {
+                        log(String(format: "grid %d/208  %.1f s/candidate  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)",
+                                   index + 1, Date().timeIntervalSince(started) / Double(candidates.count),
+                                   best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
+                                   anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
+                    }
+                }
+            } else if options.searchTrim {
+                // The anchor's values with the trim on (and the level it darkens raised):
+                // the hypothesis the grids were fitted for.
+                for (i, seed) in seedShapes(anchor: anchor).enumerated() {
+                    try run(seed, id: String(format: "seed_%02d", i), stage: "seed")
+                }
+                log(String(format: "seed %d  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)", candidates.count,
+                           best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
+                           anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
+            }
+            for i in 0..<(options.searchGrid ? 0 : options.globalCount) {
+                try run(globalShape(index: i, trim: options.searchTrim), id: String(format: "global_%03d", i), stage: "global")
+                if i == 0 || (i + 1) % 16 == 0 {
+                    log(String(format: "global %d/%d  %.1f s/candidate  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)",
+                               i + 1, options.globalCount, Date().timeIntervalSince(started) / Double(candidates.count),
+                               best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
+                               anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
+                }
+            }
+            var center = best()?.shape ?? anchor
+            for round in 1...options.localRounds where !options.searchGrid {
+                // The second round halves the radius around the best passing candidate so far.
+                let stage = round == 1 ? "local" : "local\(round)"
+                let radius: Float = round == 1 ? 0.10 : 0.05
+                if round > 1 { center = best()?.shape ?? center }
+                for i in 0..<options.localCount {
+                    try run(localShape(center: center, index: i, radius: radius, trim: options.searchTrim),
+                            id: String(format: "%@_%03d", stage, i), stage: stage)
+                    if (i + 1) % 16 == 0 {
+                        log(String(format: "%@ %d/%d  best passing absolute %.5f shape %.5f", stage, i + 1, options.localCount,
+                                   best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan))
+                    }
+                }
+            }
+        }
+
+        /// Validation: baselines, then the shortlist against the Validation gates.
+        func validationPhase(_ validation: [PreparedPair]) throws {
+            validationPairIDs = validation.map(\.record.id)
+            let rows = try baselineRows(validation, split: .validation)
+            let anchorValidation = rows[anchorID]!, liftValidation = rows["decode-at-reference-white"]!
+            anchorValidationRow = anchorValidation
+            let beatValidation = beatID.map { (row: rows[$0]!, label: anchorLabel(options.beat!)) }
+            let passing = candidates.filter { $0.constraintsPassed == true }
+            let top = options.searchGrid
+                ? validationShortlist(passing)
+                : Array(passing.sorted { $0.metrics.objective < $1.metrics.objective }.prefix(8))
+            for candidate in top {
+                guard let shape = candidate.shape else { continue }
+                var row = try evaluate(engines, validation, shape.parameters(paperWhiteNits: pw, decode: decode),
+                                       id: candidate.id, stage: candidate.stage, split: .validation, shape: shape)
+                row.rejectionReasons = validationRejections(row, baseline: anchorValidation, liftBaseline: liftValidation, label: label,
+                                                            darkGate: darkGate, beat: beatValidation)
+                row.constraintsPassed = row.rejectionReasons.isEmpty
+                validated.append(row)
+                log(String(format: "validate %@: absolute Tune %.5f Validation %.5f | shape Validation %.5f  %@",
+                           candidate.id, candidate.metrics.objective, row.metrics.objective, row.shapeMetrics.objective,
+                           row.rejectionReasons.isEmpty ? "PASS" : row.rejectionReasons.joined(separator: "; ")))
+            }
+        }
+
+        try await eachSplit(["tune", "validation"], prepare: { split in
+            let prepared = try await prepareTolerant(repository, split == "tune" ? tuneRecords : validationRecords, excluded: &excluded)
+            repository.releaseCache()
+            return prepared
+        }, use: { split, prepared in
+            if split == "tune" { try tunePhase(prepared) } else { try validationPhase(prepared) }
+        }, release: engines.releaseEvaluators)
+        let anchorValidation = anchorValidationRow!
+        if options.searchGrid {
+            // A window lost to anything but the alignment policy (for example
+            // an IOSurface allocation failure) would silently change the splits.
+            let failedToPrepare = excluded.filter { !$0.value.hasPrefix("alignmentFailed") }
+            guard failedToPrepare.isEmpty else {
+                throw CalibrationError.incompleteEvaluation("search: windows failed to prepare for a reason other than alignment: " +
+                                                            failedToPrepare.keys.sorted().joined(separator: ", "))
+            }
+        }
+        let winner = validated.filter { $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
+        let reason = winner.map {
+            String(format: "lowest Validation absolute objective among the " +
+                   (options.searchGrid ? "per-tone Tune shortlist (best two per tone)" : "Tune top 8") +
+                   " that pass every gate against %@" + (options.beat.map { " and \($0)" } ?? "") + ": " +
+                   "absolute %.5f vs %.5f, shape %.5f vs %.5f", anchorID,
+                   $0.metrics.objective, anchorValidation.metrics.objective, $0.shapeMetrics.objective, anchorValidation.shapeMetrics.objective)
+        } ?? "no \(options.searchGrid ? "shortlisted" : "Tune-top-8") candidate passed the Validation gates against \(anchorID)"
+        let report = SearchReport(
+            generatedAt: ISO8601DateFormatter().string(from: Date()),
+            manifest: manifestURL.path, decode: decode.rawValue, scoringPaperWhiteNits: pw,
+            anchor: options.anchor == defaultAnchor ? nil : options.anchor,
+            tunePairs: tunePairIDs, validationPairs: validationPairIDs,
+            excludedPairs: excluded, baselines: baselines, candidates: candidates, validated: validated,
+            selectedID: winner?.id, selected: winner?.shape, selectionReason: reason
+        )
+        try write(report, to: output.appendingPathComponent("search.json"))
+        if let shape = winner?.shape {
+            try write(shape, to: output.appendingPathComponent("selected.json"))
+        }
+        log("selected: \(winner?.id ?? "none") (\(reason))")
+    }
+
+    /// Both yardsticks for fixed rows on Tune/Validation (no search).
+    static func check(manifestURL: URL, output: URL, device: MTLDevice, candidateURL: URL?, anchor anchorName: String = defaultAnchor) async throws {
+        let manifest = try PresetStudyManifest.load(from: manifestURL)
+        let (anchorID, anchor) = try anchorRow(anchorName)
+        let repository = V2PreparedRepository(
+            manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
+        )
+        var excluded: [String: String] = [:]
+        let engines = makeEngines(device: device, manifest: manifest)
+        let pw = scoringPaperWhiteNits
+        let v5 = PresetStudyShape(preset: .calibratedV5)
+        var plan: [(String, CalibrationParameters, PresetStudyShape?)] = [
+            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
+            ("decode-at-reference-white", declaredParameters(), nil),
+            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil)
+        ]
+        if anchorID != "v5-youtube" {
+            plan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
+        }
+        if let candidateURL {
+            let candidate = try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: candidateURL))
+            plan.append(("candidate", candidate.parameters(paperWhiteNits: pw, decode: decode), candidate))
+            var tight = candidate
+            tight.masteringHeadroom = candidate.curveMaximum
+            plan.append(("candidate-headroom-at-curve-maximum", tight.parameters(paperWhiteNits: pw, decode: decode), tight))
+            plan.append(("\(anchorID)-player", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), anchor))
+            plan.append(("candidate-player", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), candidate))
+            plan.append(("candidate-skin-only", candidate.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), candidate))
+            plan.append(("candidate-area-only", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), candidate))
+            if candidate.hasTrim {
+                // What each trim contributes.
+                var noTrim = candidate, toneOnly = candidate, chromaOnly = candidate
+                noTrim.toneTrim = nil
+                noTrim.chromaTrim = nil
+                toneOnly.chromaTrim = nil
+                chromaOnly.toneTrim = nil
+                plan.append(("candidate-no-trim", noTrim.parameters(paperWhiteNits: pw, decode: decode), noTrim))
+                plan.append(("candidate-tone-only", toneOnly.parameters(paperWhiteNits: pw, decode: decode), toneOnly))
+                plan.append(("candidate-chroma-only", chromaOnly.parameters(paperWhiteNits: pw, decode: decode), chromaOnly))
+            }
+        }
+        var rows: [Row] = []
+        try await eachSplit(["tune", "validation"], prepare: { split in
+            let prepared = try await prepareTolerant(repository, records(manifest, split: split, manifestURL: manifestURL), excluded: &excluded)
+            repository.releaseCache()
+            return prepared
+        }, use: { name, prepared in
+            let split: DatasetSplit = name == "tune" ? .tune : .validation
+            for (id, parameters, shape) in plan {
+                let row = try evaluate(engines, prepared, parameters, id: id, stage: "check", split: split, shape: shape)
+                rows.append(row)
+                log(String(format: "%@ %@: absolute %.5f shape %.5f", id, split.rawValue, row.metrics.objective, row.shapeMetrics.objective))
+            }
+        }, release: engines.releaseEvaluators)
+        try write(rows, to: output.appendingPathComponent("check.json"))
+    }
+
+    static func test(
+        manifestURL: URL, output: URL, device: MTLDevice, candidateURL: URL, anchor anchorName: String = defaultAnchor,
+        beat beatName: String? = nil
+    ) async throws {
+        let reportURL = output.appendingPathComponent("test.json")
+        // Test is opened once, for the candidate fixed by `search`.
+        try requireUnopenedTest(manifestURL: manifestURL, output: output)
+        let (anchorID, anchor) = try anchorRow(anchorName)
+        let candidate = try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: candidateURL))
+        let manifest = try PresetStudyManifest.load(from: manifestURL)
+        let testRecords = records(manifest, split: "test", manifestURL: manifestURL)
+        guard !testRecords.isEmpty else { throw CalibrationError.invalidManifest("no Test pairs") }
+        let repository = V2PreparedRepository(
+            manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
+        )
+        log("prepare Test \(testRecords.count) (one-time)")
+        var excluded: [String: String] = [:]
+        let prepared = try await prepareTolerant(repository, testRecords, excluded: &excluded)
+        repository.releaseCache()
+        try requireOnlyAlignmentExclusions(excluded)
+        // Nothing of Test has been scored or printed yet. From here on it is
+        // spent, whether or not this run reaches its report.
+        try sealTest(manifestURL: manifestURL, output: output, candidateURL: candidateURL)
+        let engines = makeEngines(device: device, manifest: manifest)
+        let v5 = PresetStudyShape(preset: .calibratedV5)
+        let pw = scoringPaperWhiteNits
+        var plan: [(String, CalibrationParameters, PresetStudyShape?)] = [
+            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
+            ("candidate-youtube", candidate.parameters(paperWhiteNits: pw, decode: decode), candidate),
+            ("decode-at-reference-white", declaredParameters(), nil),
+            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil),
+            ("v2-plain", historicalParameters(.calibratedV2, revision: .legacyV2), nil),
+            // Skin protection and area-aware highlights on: the player's defaults
+            // until 2026-11-11. Its default since is skin protection off, so
+            // these rows are not what the player shows by default.
+            ("\(anchorID)-player", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), anchor),
+            ("candidate-youtube-player", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), candidate),
+            ("\(anchorID)-skin-only", anchor.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), anchor),
+            ("candidate-youtube-skin-only", candidate.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), candidate),
+            // The player's "약하게" (weak) skin setting with area-aware highlights on.
+            ("candidate-youtube-player-skin-weak", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 0.5), candidate),
+        ]
+        if anchorID != "v5-youtube" {
+            // Reported, not gated.
+            plan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
+        }
+        var beatID: String?
+        if let beatName {
+            let (id, beatShape) = try anchorRow(beatName)
+            beatID = id
+            plan.append((id, beatShape.parameters(paperWhiteNits: pw, decode: decode), beatShape))
+            // The player's defaults since 2026-11-11: area-aware highlights on, skin protection off.
+            plan.append(("\(anchorID)-area", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), anchor))
+            plan.append(("\(id)-area", beatShape.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), beatShape))
+            plan.append(("candidate-youtube-area", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), candidate))
+        }
+        var rows: [Row] = []
+        for (id, parameters, shape) in plan {
+            let row = try evaluate(engines, prepared, parameters, id: id, stage: "test", split: .frozen, shape: shape)
+            rows.append(row)
+            log(String(format: "%@: Test absolute %.5f shape %.5f", id, row.metrics.objective, row.shapeMetrics.objective))
+        }
+        func row(_ id: String) -> Row? { rows.first { $0.id == id } }
+        func ratios(_ a: String, _ b: String, shape: Bool = false) -> [String: Double] {
+            guard let x = row(a), let y = row(b) else { return [:] }
+            let numerator = shape ? x.shapePairObjectives : x.pairObjectives
+            let denominator = shape ? y.shapePairObjectives : y.pairObjectives
+            return numerator.reduce(into: [:]) { result, item in
+                if let base = denominator[item.key], base > 0 { result[item.key] = item.value / base }
+            }
+        }
+        var verdict = "INCOMPLETE"
+        if let beatName, let beatID {
+            if let c = row("candidate-youtube"), let a = row(anchorID), let b = row(beatID) {
+                verdict = Self.verdict(anchor: anchorName, beat: beatName, wins: beatsAll(c, [a, b]))
+                log(String(format: "verdict %@: absolute %.5f vs %@ %.5f / %@ %.5f; shape %.5f vs %.5f / %.5f", verdict,
+                           c.metrics.objective, anchorID, a.metrics.objective, beatID, b.metrics.objective,
+                           c.shapeMetrics.objective, a.shapeMetrics.objective, b.shapeMetrics.objective))
+            }
+        } else if anchorName == defaultAnchor {
+            if let c = row("candidate-youtube"), let b = row(anchorID), let p = row("v5-plain") {
+                let wins = [b, p].allSatisfy {
+                    c.metrics.objective < $0.metrics.objective && c.shapeMetrics.objective < $0.shapeMetrics.objective
+                }
+                verdict = Self.verdict(anchor: anchorName, wins: wins)
+                log(String(format: "verdict %@: absolute %.5f vs v5-youtube %.5f / v5-plain %.5f; shape %.5f vs %.5f / %.5f", verdict,
+                           c.metrics.objective, b.metrics.objective, p.metrics.objective,
+                           c.shapeMetrics.objective, b.shapeMetrics.objective, p.shapeMetrics.objective))
+            }
+        } else if let c = row("candidate-youtube"), let b = row(anchorID) {
+            let wins = c.metrics.objective < b.metrics.objective && c.shapeMetrics.objective < b.shapeMetrics.objective
+            verdict = Self.verdict(anchor: anchorName, wins: wins)
+            log(String(format: "verdict %@: absolute %.5f vs %@ %.5f; shape %.5f vs %.5f", verdict,
+                       c.metrics.objective, anchorID, b.metrics.objective, c.shapeMetrics.objective, b.shapeMetrics.objective))
+        }
+        let overAnchor = ratios("candidate-youtube", anchorID)
+        let shapeOverAnchor = ratios("candidate-youtube", anchorID, shape: true)
+        var families: [String: [String: Double]]?
+        if anchorName != defaultAnchor {
+            let familyByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.contentFamily) })
+            families = familySummary(absolute: overAnchor, shape: shapeOverAnchor, familyByPairID: familyByID)
+            for (family, summary) in (families ?? [:]).sorted(by: { $0.key < $1.key }) {
+                log(String(format: "%@: %d windows, absolute improves on %.0f%% (median ratio %.3f), shape improves on %.0f%% (median ratio %.3f)",
+                           family, Int(summary["windows"] ?? 0),
+                           (summary["absoluteImprovedShare"] ?? .nan) * 100, summary["absoluteMedianRatio"] ?? .nan,
+                           (summary["shapeImprovedShare"] ?? .nan) * 100, summary["shapeMedianRatio"] ?? .nan))
+            }
+        }
+        let report = TestReport(
+            generatedAt: ISO8601DateFormatter().string(from: Date()),
+            manifest: manifestURL.path, candidateFile: candidateURL.path, candidate: candidate,
+            successCriterion: successCriterion(anchor: anchorName, beat: beatName), verdict: verdict,
+            testPairs: prepared.map(\.record.id), excludedPairs: excluded, rows: rows,
+            anchor: anchorName == defaultAnchor ? nil : anchorName,
+            candidateOverV5ByPair: overAnchor,
+            shapeCandidateOverV5ByPair: shapeOverAnchor,
+            playerDefaultsCandidateOverV5ByPair: ratios("candidate-youtube-player", "\(anchorID)-player"),
+            candidateOverAnchorByFamily: families,
+            candidateOverBeatByPair: beatID.map { ratios("candidate-youtube", $0) }
+        )
+        try write(report, to: reportURL)
+    }
+
+    /// The record that a manifest's Test split was opened: beside the
+    /// manifest, so it holds for every output directory.
+    static func testSealURL(manifestURL: URL) -> URL {
+        manifestURL.deletingLastPathComponent().appendingPathComponent("test-opened.json")
+    }
+
+    /// Throws when Test of this manifest was opened before (its seal exists),
+    /// or when the output directory already holds a Test report.
+    static func requireUnopenedTest(manifestURL: URL, output: URL) throws {
+        let reportURL = output.appendingPathComponent("test.json")
+        let sealURL = testSealURL(manifestURL: manifestURL)
+        for url in [reportURL, sealURL] where FileManager.default.fileExists(atPath: url.path) {
+            throw CalibrationError.incompleteEvaluation("Test was already evaluated: \(url.path)")
+        }
+    }
+
+    /// Writes the seal; fails if one exists, leaving it as it is.
+    static func sealTest(manifestURL: URL, output: URL, candidateURL: URL) throws {
+        struct Seal: Encodable {
+            let openedAt: String, candidateFile: String, outputDirectory: String, note: String
+        }
+        let seal = Seal(
+            openedAt: ISO8601DateFormatter().string(from: Date()), candidateFile: candidateURL.path,
+            outputDirectory: output.path,
+            note: "The Test split of the manifest in this directory has been read for this candidate. preset-study refuses to read it again."
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(seal).write(to: testSealURL(manifestURL: manifestURL), options: .withoutOverwriting)
+    }
+
+    /// A Test pair may be left out by the alignment policy only.
+    static func requireOnlyAlignmentExclusions(_ excluded: [String: String]) throws {
+        let others = excluded.filter { !$0.value.hasPrefix("alignmentFailed") }
+        guard others.isEmpty else {
+            let list = others.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; ")
+            throw CalibrationError.incompleteEvaluation("Test not scored: pairs failed to prepare for a reason other than alignment (\(list))")
+        }
+    }
+
+    /// Reported, not gated: per content family and over all windows ("all"),
+    /// the number of windows, the share whose candidate / anchor ratio is
+    /// below 1, and the median ratio, on each yardstick.
+    static func familySummary(
+        absolute: [String: Double], shape: [String: Double], familyByPairID: [String: String]
+    ) -> [String: [String: Double]] {
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            guard !sorted.isEmpty else { return .nan }
+            return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+        }
+        var groups: [String: [String]] = ["all": Array(absolute.keys)]
+        for id in absolute.keys { groups[familyByPairID[id] ?? "?", default: []].append(id) }
+        return groups.mapValues { ids in
+            let a = ids.compactMap { absolute[$0] }
+            let s = ids.compactMap { shape[$0] }
+            return [
+                "windows": Double(ids.count),
+                "absoluteImprovedShare": a.isEmpty ? .nan : Double(a.filter { $0 < 1 }.count) / Double(a.count),
+                "absoluteMedianRatio": median(a),
+                "shapeImprovedShare": s.isEmpty ? .nan : Double(s.filter { $0 < 1 }.count) / Double(s.count),
+                "shapeMedianRatio": median(s)
+            ]
+        }
+    }
+
+    public struct CrosscheckReport: Codable, Sendable {
+        public var generatedAt: String
+        public var manifest: String
+        public var excludedFamilies: [String]
+        public var candidate: PresetStudyShape
+        public var pairs: [String: String]
+        public var excludedPairs: [String: String]
+        public var rows: [Row]
+        public var candidateOverV5ByFamily: [String: [String: Double]]
+    }
+
+    /// The candidate against v5 on another dataset's Tune/Validation pairs
+    /// under the plain BT.709 decode and the film decode, at v5's paper white.
+    /// The output level does not apply to those decodes. Frozen pairs are
+    /// dropped before any media path is resolved; the manifest is decoded
+    /// without its file checks.
+    static func crosscheck(
+        v4ManifestURL: URL, excludedFamilies: Set<String>, output: URL, device: MTLDevice, candidateURL: URL
+    ) async throws {
+        let candidate = try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: candidateURL))
+        let manifest = try JSONDecoder().decode(V4Manifest.self, from: Data(contentsOf: v4ManifestURL))
+        let kept = manifest.pairs.filter {
+            $0.split != .frozen && !$0.virginFrozen && !excludedFamilies.contains($0.contentFamily ?? "UNCLASSIFIED")
+        }
+        let records = kept.map { pair -> PairRecord in
+            let urls = pair.resolvedURLs(relativeTo: v4ManifestURL, roots: manifest.roots)
+            return PairRecord(
+                id: pair.id, sdr: urls.sdr.path, hdr: urls.hdr.path, license: pair.license, source: pair.source,
+                expectedRelation: pair.expectedRelation.legacyRelation(), notes: pair.notes, split: pair.split
+            )
+        }
+        let repository = V2PreparedRepository(
+            manifestURL: v4ManifestURL, device: device, configuration: preparationConfiguration()
+        )
+        log("crosscheck: prepare \(records.count) Tune/Validation pairs of \(Set(kept.map { $0.contentFamily ?? "UNCLASSIFIED" }).sorted())")
+        var excluded: [String: String] = [:]
+        let prepared = try await prepareTolerant(repository, records, excluded: &excluded)
+        repository.releaseCache()
+        let familyByID = [String: String](uniqueKeysWithValues: kept.map { ($0.id, $0.contentFamily ?? "UNCLASSIFIED") })
+        let engines = makeEngines(device: device, familyByPairID: familyByID, declaredPairIDs: [])
+        let v5 = PresetStudyShape(preset: .calibratedV5)
+        var rows: [Row] = []
+        var ratios: [String: [String: Double]] = [:]
+        for (split, label) in [(DatasetSplit.tune, "tune"), (.validation, "validation")] {
+            let subset = prepared.filter { $0.record.split == split }
+            guard !subset.isEmpty else { continue }
+            for (id, policy) in [("plain", HDRSDRTransferInterpretation.default), ("toe", .bt709InverseOETFShadowToe)] {
+                var pair: [String: Row] = [:]
+                for (name, shape) in [("v5", v5), ("candidate", candidate)] {
+                    let row = try evaluate(engines, subset, shape.parameters(paperWhiteNits: scoringPaperWhiteNits, decode: policy),
+                                           id: "\(name)-\(id)", stage: "crosscheck", split: split, shape: shape)
+                    rows.append(row)
+                    pair[name] = row
+                    log(String(format: "%@ %@ (%@): absolute %.5f shape %.5f", label, name, id, row.metrics.objective, row.shapeMetrics.objective))
+                }
+                guard let a = pair["candidate"], let b = pair["v5"] else { continue }
+                for (yardstick, numerator, denominator) in [("shape", a.shapePairObjectives, b.shapePairObjectives),
+                                                            ("absolute", a.pairObjectives, b.pairObjectives)] {
+                    let key = "\(label)/\(id)/\(yardstick)"
+                    for (family, ids) in Dictionary(grouping: numerator.keys, by: { familyByID[$0] ?? "?" }) {
+                        let num = ids.compactMap { numerator[$0] }.reduce(0, +)
+                        let den = ids.compactMap { denominator[$0] }.reduce(0, +)
+                        if den > 0 { ratios[key, default: [:]][family] = num / den }
+                    }
+                }
+            }
+        }
+        let report = CrosscheckReport(
+            generatedAt: ISO8601DateFormatter().string(from: Date()), manifest: v4ManifestURL.path,
+            excludedFamilies: excludedFamilies.sorted(), candidate: candidate,
+            pairs: familyByID, excludedPairs: excluded, rows: rows, candidateOverV5ByFamily: ratios
+        )
+        try write(report, to: output.appendingPathComponent("crosscheck.json"))
+    }
+
+    // MARK: - Pieces
+
+    static func records(_ manifest: PresetStudyManifest, split: String, manifestURL: URL) -> [PairRecord] {
+        let base = manifestURL.deletingLastPathComponent()
+        let datasetSplit: DatasetSplit = split == "tune" ? .tune : (split == "validation" ? .validation : .frozen)
+        return manifest.pairs.filter { $0.split == split }.map { pair in
+            PairRecord(
+                id: pair.id,
+                sdr: base.appendingPathComponent(pair.sdr).standardizedFileURL.path,
+                hdr: base.appendingPathComponent(pair.hdr).standardizedFileURL.path,
+                license: "Standard YouTube License; user-provided for private research",
+                source: "YouTube upload \(pair.video)",
+                expectedRelation: .sameSource,
+                notes: nil,
+                split: datasetSplit
+            )
+        }
+    }
+
+    /// Prepares in groups of three (the repository decodes a group
+    /// concurrently). A group that fails is retried pair by pair, and a pair
+    /// the preparation rejects (alignment policy) is left out and recorded.
+    /// Successful pairs are cached by the repository until their group is
+    /// done, so a retry re-reads nothing. No objective exists at this point.
+    static func prepareTolerant(
+        _ repository: V2PreparedRepository, _ records: [PairRecord], excluded: inout [String: String]
+    ) async throws -> [PreparedPair] {
+        try await prepareInGroups(
+            records, excluded: &excluded,
+            prepare: { try await repository.prepare(records: $0).map { $0.releasingDecodedSequences() } },
+            releaseCache: { repository.releaseCache() }
+        )
+    }
+
+    static func prepareInGroups<Pair>(
+        _ records: [PairRecord], excluded: inout [String: String],
+        prepare: ([PairRecord]) async throws -> [Pair],
+        releaseCache: () -> Void
+    ) async throws -> [Pair] {
+        var result: [Pair] = []
+        var index = 0
+        while index < records.count {
+            let chunk = Array(records[index..<min(index + 3, records.count)])
+            index += chunk.count
+            // The repository's cache keeps every decoded frame of the group;
+            // the caller's copies are slimmed. Drop it once the group (and its
+            // retry) is done: a process can create only 16,384 IOSurfaces.
+            defer { releaseCache() }
+            if let prepared = try? await prepare(chunk) {
+                result += prepared
+                continue
+            }
+            for record in chunk {
+                do {
+                    result += try await prepare([record])
+                } catch {
+                    excluded[record.id] = "\(error)"
+                    log("excluded \(record.id): \(error)")
+                }
+            }
+        }
+        return result
+    }
+
+    /// The V4 runner's preparation (`V4CalibrationRunner.preparationConfiguration`).
+    /// Prepares one split, hands it to `use`, and drops it before preparing
+    /// the next. A prepared window keeps its frames in IOSurface-backed
+    /// buffers and a process can create only 16,384: Tune and Validation
+    /// together do not fit (youtube-4k-v3: 183 windows; about 162 fit).
+    ///
+    /// `release` runs after each split: the engines' per-window evaluators
+    /// keep that window's frame buffers alive through their processors, so
+    /// dropping the prepared pairs alone is not enough (dark-gate run,
+    /// 2026-11-15). Tune and Validation windows never share an evaluator.
+    static func eachSplit<Pair>(
+        _ splits: [String], prepare: (String) async throws -> [Pair], use: (String, [Pair]) async throws -> Void,
+        release: () -> Void
+    ) async throws {
+        for split in splits {
+            do {
+                let prepared = try await prepare(split)
+                try await use(split, prepared)
+            }
+            release()
+        }
+    }
+
+    static func preparationConfiguration() -> V2SearchConfiguration {
+        let v4 = V4CalibrationConfiguration()
+        var value = V2SearchConfiguration()
+        value.searchSeed = v4.searchSeed
+        value.maxFramesPerScene = v4.maxFramesPerScene
+        value.referenceTargetPeakNits = v4.referenceTargetPeakNits
+        value.weights = v4.weights
+        value.alignmentSearchThreshold = 0
+        return value
+    }
+
+    /// The YouTube decode with no expansion at the 1000-nit HLG nominal white:
+    /// the V4 runner's declared-source reconstruction. At the 203.3-nit
+    /// scoring white it is the same picture as the decode alone with output
+    /// level 1000 / 203.3, i.e. HLG reference white at SDR white.
+    static func declaredParameters() -> CalibrationParameters {
+        var value = CalibrationParameters(configuration: .calibratedV5)
+        value.declaredSourceSDRTransferInterpretation = decode.rawValue
+        return value
+    }
+
+    /// A preset on its historical decode (the V4 runner's `parameters`).
+    static func historicalParameters(_ preset: HDRConfiguration, revision: HDRToneCurveRevision) -> CalibrationParameters {
+        var value = CalibrationParameters(configuration: preset)
+        value.displayHeadroom = value.peakNits / value.paperWhiteNits
+        value.toneCurveRevision = revision.rawValue
+        return value
+    }
+
+    /// The V4 runner's Tune constraints on the absolute yardstick, anchored as
+    /// in the type comment; the candidate must also beat v5 on shape.
+    static func objectiveReason(label: String, split: String) -> String { "\(split) objective is not better than \(label)" }
+    static func shapeReason(label: String) -> String { "shape objective not better than \(label)" }
+
+    static func tuneRejections(
+        _ row: Row, baseline: Row, liftBaseline: Row, label: String = "v5",
+        darkGate: DarkGate? = nil, beat: (row: Row, label: String)? = nil
+    ) -> [String] {
+        let s = V4SafetyThresholds()
+        let m = row.metrics
+        let b = baseline.metrics
+        var reasons: [String] = []
+        if !m.objective.isFinite || m.invalidSampleCount != 0 { reasons.append("invalid/non-finite") }
+        if m.clippingRatio > b.clippingRatio + s.zeroTolerance { reasons.append("clipping") }
+        if let darkGate {
+            reasons += darkReasons(row, darkGate)
+        } else if m.blackCrushRatio > b.blackCrushRatio + s.zeroTolerance {
+            reasons.append("black crush")
+        }
+        if m.shadowError > b.shadowError + s.shadowErrorTolerance { reasons.append("shadow safety") }
+        if m.shadowLiftRatio > liftBaseline.metrics.shadowLiftRatio + s.shadowLiftTolerance { reasons.append("shadow lift safety") }
+        if m.temporalFlicker > b.temporalFlicker * (1 + s.temporalFlickerRelativeTolerance) + s.temporalFlickerAbsoluteTolerance {
+            reasons.append("temporal flicker")
+        }
+        if catastrophic(row.pairObjectives, baseline.pairObjectives) { reasons.append("catastrophic per-pair regression") }
+        if !(row.shapeMetrics.objective < baseline.shapeMetrics.objective) { reasons.append(shapeReason(label: label)) }
+        if let beat, !(row.shapeMetrics.objective < beat.row.shapeMetrics.objective) { reasons.append(shapeReason(label: beat.label)) }
+        return reasons
+    }
+
+    /// calibrated-v8-youtube's dark gate in place of black crush against the
+    /// anchor: the pooled dark slope loss within the frozen limit (a row with
+    /// no value fails), and no window above the absolute crush backstop.
+    static func darkReasons(_ row: Row, _ gate: DarkGate) -> [String] {
+        var reasons: [String] = []
+        if let loss = row.metrics.darkSlopeLoss, loss <= gate.limit(split: row.split) {} else { reasons.append("dark slope") }
+        if (row.pairDarkMetrics ?? [:]).values.contains(where: { $0.blackCrushRatio > gate.crushBackstop }) {
+            reasons.append("black crush backstop")
+        }
+        return reasons
+    }
+
+    /// The V4 runner's Validation rejections on the absolute yardstick,
+    /// anchored as in the type comment; plus a win over v5 on shape.
+    static func validationRejections(
+        _ row: Row, baseline: Row, liftBaseline: Row, label: String = "v5",
+        darkGate: DarkGate? = nil, beat: (row: Row, label: String)? = nil
+    ) -> [String] {
+        let s = V4SafetyThresholds()
+        let m = row.metrics
+        let b = baseline.metrics
+        var reasons: [String] = []
+        if m.objective >= b.objective { reasons.append(objectiveReason(label: label, split: "Validation")) }
+        if m.shadowError > b.shadowError + s.shadowErrorTolerance { reasons.append("shadow error regression") }
+        if m.shadowLiftRatio > liftBaseline.metrics.shadowLiftRatio + s.shadowLiftTolerance { reasons.append("shadow lift regression") }
+        if m.temporalFlicker > b.temporalFlicker * (1 + s.temporalFlickerRelativeTolerance) + s.temporalFlickerAbsoluteTolerance {
+            reasons.append("temporal flicker regression")
+        }
+        if m.highlightError > b.highlightError * (1 + s.highlightRelativeTolerance) + 0.005 { reasons.append("highlight regression") }
+        if m.midtoneError > b.midtoneError * (1 + s.midtoneRelativeTolerance) + 0.005 { reasons.append("midtone regression") }
+        if m.hueP95Error > b.hueP95Error * (1 + s.hueRelativeTolerance) + 0.002 { reasons.append("hue regression") }
+        let crushFails = darkGate == nil && m.blackCrushRatio > b.blackCrushRatio + s.zeroTolerance
+        if m.clippingRatio > b.clippingRatio + s.zeroTolerance || crushFails || m.invalidSampleCount != 0 {
+            reasons.append("hard safety gate")
+        }
+        if let darkGate { reasons += darkReasons(row, darkGate) }
+        if catastrophic(row.pairObjectives, baseline.pairObjectives) { reasons.append("catastrophic per-pair regression") }
+        if !(row.shapeMetrics.objective < baseline.shapeMetrics.objective) { reasons.append(shapeReason(label: label)) }
+        if let beat {
+            if !(m.objective < beat.row.metrics.objective) { reasons.append(objectiveReason(label: beat.label, split: "Validation")) }
+            if !(row.shapeMetrics.objective < beat.row.shapeMetrics.objective) { reasons.append(shapeReason(label: beat.label)) }
+        }
+        return reasons
+    }
+
+    static func catastrophic(_ objectives: [String: Double], _ baseline: [String: Double]) -> Bool {
+        let tolerance = V4SafetyThresholds().catastrophicSceneRegression
+        return objectives.contains { id, objective in
+            guard let reference = baseline[id] else { return false }
+            return objective > reference * (1 + tolerance)
+        }
+    }
+
+    /// The anchor's values with the tone trim at 0.25, 0.5, 0.75 and 1, the
+    /// chroma trim at 0.5 and 1, and the output level raised by 1, 1.1, 1.2
+    /// and 1.3 (32 shapes). The tone trim darkens, most of all near black;
+    /// at the anchor's own level every trimmed seed failed the black-crush
+    /// gate on Tune, and black crush falls as the level rises.
+    static func seedShapes(anchor: PresetStudyShape) -> [PresetStudyShape] {
+        var seeds: [PresetStudyShape] = []
+        for tone: Float in [0.25, 0.5, 0.75, 1] {
+            for chroma: Float in [0.5, 1] {
+                for level: Float in [1, 1.1, 1.2, 1.3] {
+                    var shape = anchor
+                    shape.toneTrim = tone
+                    shape.chromaTrim = chroma
+                    shape.outputLevel = min(anchor.outputLevel * level, Bounds.outputLevel.upperBound)
+                    seeds.append(shape)
+                }
+            }
+        }
+        return seeds
+    }
+
+    /// calibrated-v8-youtube's grid: the anchor's seven curve values and
+    /// headroom, chroma trim 1, tone trim 0.25...1 in steps of 0.05 (16) ×
+    /// output level × 1.000...1.300 in steps of 0.025 (13) = 208 shapes, with
+    /// IDs such as `grid_t075_l1100` (tone 0.75, level × 1.1 = v7's `seed_21`).
+    ///
+    /// With `table: .lut` (youtube-hlg-lut-v1) the shapes read the LUT, IDs
+    /// start `lut_`, and each level is also multiplied by
+    /// exp2(`youtubeTrimLUTLuminanceShift` x tone), which undoes the shift the
+    /// table took to never brighten.
+    static func toneLevelGrid(
+        anchor: PresetStudyShape, table: HDRYouTubeTrimTable = .grid
+    ) -> [(id: String, shape: PresetStudyShape)] {
+        var grid: [(id: String, shape: PresetStudyShape)] = []
+        for tone in stride(from: 25, through: 100, by: 5) {
+            for level in stride(from: 1000, through: 1300, by: 25) {
+                var shape = anchor
+                shape.toneTrim = Float(tone) / 100
+                shape.chromaTrim = 1
+                let shift = table == .lut ? exp2(HDRColorMath.youtubeTrimLUTLuminanceShift * Float(tone) / 100) : 1
+                shape.outputLevel = min(anchor.outputLevel * (Float(level) / 1000) * shift, Bounds.outputLevel.upperBound)
+                shape.trimTable = table == .lut ? "lut" : nil
+                grid.append((String(format: "%@_t%03d_l%04d", table == .lut ? "lut" : "grid", tone, level), shape))
+            }
+        }
+        return grid
+    }
+
+    /// The best two by Tune absolute objective per tone trim. Tune is
+    /// in-sample for the trim grids and that optimism grows with tone, so an
+    /// overall top 8 would be neighbours at high tone.
+    static func validationShortlist(_ passing: [Row]) -> [Row] {
+        Dictionary(grouping: passing) { $0.shape?.toneTrim ?? -1 }.values
+            .flatMap { $0.sorted { $0.metrics.objective < $1.metrics.objective }.prefix(2) }
+            .sorted { $0.metrics.objective < $1.metrics.objective }
+    }
+
+    static func globalShape(index: Int, trim: Bool = false) -> PresetStudyShape {
+        let bases = [2, 3, 5, 7, 11, 13, 17]
+        let values = Bounds.all.enumerated().map { dimension, range in
+            range.lowerBound + Float(halton(index + 1, base: bases[dimension])) * (range.upperBound - range.lowerBound)
+        }
+        var result = shape(values)
+        if trim {
+            let range = Bounds.trim
+            result.toneTrim = range.lowerBound + Float(halton(index + 1, base: 19)) * (range.upperBound - range.lowerBound)
+            result.chromaTrim = range.lowerBound + Float(halton(index + 1, base: 23)) * (range.upperBound - range.lowerBound)
+        }
+        return result
+    }
+
+    /// `radius` is a fraction of each value's range.
+    static func localShape(center: PresetStudyShape, index: Int, radius: Float = 0.10, trim: Bool = false) -> PresetStudyShape {
+        let bases = [19, 23, 29, 31, 37, 41, 43]
+        let centers = [center.peakRatio, center.highlightStrength, center.contrastStrength,
+                       center.saturationCompensation, center.shadowProtection, center.temporalStability,
+                       center.outputLevel]
+        func near(_ value: Float, _ range: ClosedRange<Float>, base: Int) -> Float {
+            let reach = (range.upperBound - range.lowerBound) * radius
+            let offset = Float(halton(index + 1, base: base) - 0.5) * 2 * reach
+            return min(max(value + offset, range.lowerBound), range.upperBound)
+        }
+        var result = shape(Bounds.all.enumerated().map { dimension, range in
+            near(centers[dimension], range, base: bases[dimension])
+        })
+        if trim {
+            result.toneTrim = near(center.toneTrim ?? 0, Bounds.trim, base: 47)
+            result.chromaTrim = near(center.chromaTrim ?? 0, Bounds.trim, base: 53)
+        }
+        return result
+    }
+
+    static func shape(_ values: [Float]) -> PresetStudyShape {
+        PresetStudyShape(
+            peakRatio: values[0], highlightStrength: values[1], contrastStrength: values[2],
+            saturationCompensation: values[3], shadowProtection: values[4], temporalStability: values[5],
+            outputLevel: values[6]
+        )
+    }
+
+    static func halton(_ index: Int, base: Int) -> Double {
+        var result = 0.0
+        var fraction = 1.0
+        var value = index
+        while value > 0 {
+            fraction /= Double(base)
+            result += fraction * Double(value % base)
+            value /= base
+        }
+        return result
+    }
+
+    static func write<T: Encodable>(_ value: T, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        try encoder.encode(value).write(to: url, options: .atomic)
+    }
+
+    static func log(_ message: String) {
+        FileHandle.standardError.write(Data(("[HDRCalibrate preset-study] " + message + "\n").utf8))
+    }
+}

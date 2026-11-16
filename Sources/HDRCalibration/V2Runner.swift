@@ -317,6 +317,14 @@ final class V2EvaluationEngine {
     /// reset its causal state before the first frame of the new configuration.
     private var evaluatorConfigurationKeys: [String: String] = [:]
     private var preparedEvaluationPlan: PreparedEvaluationPlan?
+
+    /// Drops the per-pair evaluators, and with them the frame buffers their
+    /// processors still reference. The next evaluation of a pair creates a
+    /// fresh evaluator (temporal history starts empty, as after a reset).
+    func releaseEvaluators() {
+        evaluators.removeAll()
+        evaluatorConfigurationKeys.removeAll()
+    }
     /// Shape-only scoring; nil keeps the historical absolute objective.
     private var levelNormalization: V2LevelNormalization?
     private var familyByPairID: [String: String] = [:]

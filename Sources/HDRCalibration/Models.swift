@@ -643,6 +643,32 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// `nil` (every baseline and historical artifact) means 1 and is omitted
     /// from the encoding. Declared-source pairs never get it.
     public var chromaExpansion: Float?
+    /// `HDRConfiguration.skinHighlightProtection` for a player-default
+    /// re-score (`preset-study`). `nil` (every search, baseline and historical
+    /// artifact) means 0 and is omitted from the encoding.
+    public var skinHighlightProtection: Float?
+    /// `HDRConfiguration.youtubeOutputLevel` (`preset-study`). `nil` (every
+    /// historical artifact) means 1 and is omitted from the encoding.
+    public var youtubeOutputLevel: Float?
+    /// `HDRConfiguration.youtubeToneTrim` / `youtubeChromaTrim`
+    /// (`preset-study`). `nil` (every historical artifact) means 0 and is
+    /// omitted from the encoding. Declared-source pairs never get them.
+    public var youtubeToneTrim: Float?
+    public var youtubeChromaTrim: Float?
+    /// `HDRConfiguration.youtubeTrimTable`: "lut" for youtube-hlg-lut-v1.
+    /// `nil` (every historical artifact) is the 13x3 grid and is omitted.
+    public var youtubeTrimTable: String?
+
+    /// The peak the output can reach: `peakNits`, times the output level when
+    /// the decode is a YouTube HLG-derived one (BT.709-tagged sources).
+    public var effectiveOutputPeakNits: Float {
+        guard let youtubeOutputLevel, let sdrTransferInterpretation,
+              let policy = HDRSDRTransferInterpretation(rawValue: sdrTransferInterpretation),
+              policy == .youtubeHLGDerivedInverse || policy == .youtubeHLGDerivedInverseLuminanceGain else {
+            return peakNits
+        }
+        return peakNits * youtubeOutputLevel
+    }
 
     public init(
         paperWhiteNits: Float,
@@ -659,7 +685,12 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         sdrTransferInterpretation: String? = nil,
         declaredSourceSDRTransferInterpretation: String? = nil,
         highlightAreaAwareness: Float? = nil,
-        chromaExpansion: Float? = nil
+        chromaExpansion: Float? = nil,
+        skinHighlightProtection: Float? = nil,
+        youtubeOutputLevel: Float? = nil,
+        youtubeToneTrim: Float? = nil,
+        youtubeChromaTrim: Float? = nil,
+        youtubeTrimTable: String? = nil
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -676,6 +707,11 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         self.declaredSourceSDRTransferInterpretation = declaredSourceSDRTransferInterpretation
         self.highlightAreaAwareness = highlightAreaAwareness
         self.chromaExpansion = chromaExpansion
+        self.skinHighlightProtection = skinHighlightProtection
+        self.youtubeOutputLevel = youtubeOutputLevel
+        self.youtubeToneTrim = youtubeToneTrim
+        self.youtubeChromaTrim = youtubeChromaTrim
+        self.youtubeTrimTable = youtubeTrimTable
     }
 
     public init(configuration: HDRConfiguration) {
@@ -727,6 +763,16 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         }
         if let highlightAreaAwareness { value.highlightAreaAwareness = highlightAreaAwareness }
         if let chromaExpansion { value.chromaExpansion = chromaExpansion }
+        if let skinHighlightProtection { value.skinHighlightProtection = skinHighlightProtection }
+        if let youtubeOutputLevel { value.youtubeOutputLevel = youtubeOutputLevel }
+        if let youtubeToneTrim { value.youtubeToneTrim = youtubeToneTrim }
+        if let youtubeChromaTrim { value.youtubeChromaTrim = youtubeChromaTrim }
+        if let youtubeTrimTable {
+            guard youtubeTrimTable == "lut" else {
+                throw CalibrationError.invalidManifest("unknown youtubeTrimTable: \(youtubeTrimTable)")
+            }
+            value.youtubeTrimTable = .lut
+        }
         return try value.validated()
     }
 
@@ -738,7 +784,8 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// interpretation gets the fixed HLG reconstruction:
     /// - decode through that interpretation;
     /// - highlight strength 0 and saturation compensation 0, so no expansion;
-    /// - no chroma expansion (that is a film-content setting);
+    /// - no chroma expansion (that is a film-content setting) and no decode
+    ///   trim (the reconstruction is the decode alone);
     /// - 1000-nit white with a 1001-nit peak, because validation needs peak
     ///   above white.
     /// Every other pair gets `configuration()`.
@@ -760,6 +807,10 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         fixed.sdrTransferInterpretation = policy.rawValue
         fixed.declaredSourceSDRTransferInterpretation = nil
         fixed.chromaExpansion = nil
+        fixed.youtubeOutputLevel = nil
+        fixed.youtubeToneTrim = nil
+        fixed.youtubeChromaTrim = nil
+        fixed.youtubeTrimTable = nil
         return try fixed.configuration()
     }
 }

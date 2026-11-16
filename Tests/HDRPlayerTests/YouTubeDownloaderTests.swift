@@ -73,7 +73,7 @@ final class YouTubeDownloaderTests: XCTestCase {
         XCTAssertEqual(YouTubeDownloader.defaultCacheDirectory(executable: checkout).path, "/repo/.build/youtube")
     }
 
-    func testArgumentsNeverReadCookiesAndPreferH264() throws {
+    func testArgumentsNeverReadCookies() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("hdr-yt-\(UUID().uuidString)")
         guard let downloader = YouTubeDownloader(cacheDirectory: root) else {
             throw XCTSkip("yt-dlp or ffmpeg is not installed")
@@ -84,8 +84,30 @@ final class YouTubeDownloaderTests: XCTestCase {
         XCTAssertFalse(arguments.contains { $0.contains("cookies-from-browser") && $0 != "--no-cookies-from-browser" })
         XCTAssertTrue(arguments.contains("--no-playlist"))
         XCTAssertEqual(arguments.last, "https://www.youtube.com/watch?v=jNQXAC9IVRw")
-        XCTAssertTrue(YouTubeDownloader.formatSelector.hasPrefix("bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]"))
         XCTAssertEqual(arguments[arguments.firstIndex(of: "--ffmpeg-location")! + 1], downloader.ffmpegDirectory)
+        XCTAssertEqual(arguments[arguments.firstIndex(of: "-f")! + 1], YouTubeDownloader.formatSelector)
+        XCTAssertEqual(arguments[arguments.firstIndex(of: "-S")! + 1],
+                       YouTubeDownloader.formatSort(vp9Decodable: downloader.vp9Decodable))
+    }
+
+    /// A portrait video is 1080x1920 or 1440x2560: a limit on the height
+    /// (the first rule) left only 480x854 for it. The limit is on the short
+    /// side, which is what yt-dlp's `res` sorts by.
+    func testFormatChoiceLimitsTheShortSideNotTheHeight() {
+        XCTAssertFalse(YouTubeDownloader.formatSelector.contains("height"))
+        XCTAssertTrue(YouTubeDownloader.formatSort(vp9Decodable: true).hasPrefix("res:1440,"))
+        XCTAssertTrue(YouTubeDownloader.formatSort(vp9Decodable: false).hasPrefix("res:1080,"))
+    }
+
+    /// VP9 where this Mac decodes it (YouTube has no H.264 above 1080p),
+    /// H.264 otherwise; always the SDR rendition, never AV1 by choice, and a
+    /// direct download before a segmented one of the same quality.
+    func testFormatChoicePrefersWhatThisMacDecodes() {
+        XCTAssertEqual(YouTubeDownloader.formatSort(vp9Decodable: true), "res:1440,fps:60,vcodec:vp9,proto")
+        XCTAssertEqual(YouTubeDownloader.formatSort(vp9Decodable: false), "res:1080,fps:60,vcodec:h264,proto")
+        let alternatives = YouTubeDownloader.formatSelector.split(separator: "/").map(String.init)
+        XCTAssertEqual(alternatives.first, "bv*[dynamic_range=SDR][vcodec!^=av01]+ba[ext=m4a]")
+        XCTAssertEqual(alternatives.last, "b", "anything rather than nothing")
     }
 
     func testAFinishedDownloadIsReusedWithoutTheNetwork() async throws {
@@ -95,11 +117,11 @@ final class YouTubeDownloaderTests: XCTestCase {
             throw XCTSkip("yt-dlp or ffmpeg is not installed")
         }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data("x".utf8).write(to: root.appendingPathComponent("jNQXAC9IVRw.mp4"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("jNQXAC9IVRw-q2.mp4"))
         try "Me at the zoo\n".write(to: root.appendingPathComponent("jNQXAC9IVRw.title.txt"), atomically: true, encoding: .utf8)
         let download = try await downloader.download(id: "jNQXAC9IVRw")
         XCTAssertEqual(download.title, "Me at the zoo")
-        XCTAssertEqual(download.url.lastPathComponent, "jNQXAC9IVRw.mp4")
+        XCTAssertEqual(download.url.lastPathComponent, "jNQXAC9IVRw-q2.mp4")
         do {
             _ = try await downloader.download(id: "bad")
             XCTFail("an invalid ID must not reach yt-dlp")
@@ -108,8 +130,55 @@ final class YouTubeDownloaderTests: XCTestCase {
         }
     }
 
+    /// A file the first rule downloaded (`<id>.mp4`, H.264 capped by height,
+    /// 480x854 for a portrait video) is not served as the new download.
+    func testADownloadFromTheFirstRuleIsNotReused() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hdr-yt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        guard let downloader = YouTubeDownloader(cacheDirectory: root) else {
+            throw XCTSkip("yt-dlp or ffmpeg is not installed")
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let old = root.appendingPathComponent("jNQXAC9IVRw.mp4")
+        try Data("x".utf8).write(to: old)
+        XCTAssertNil(downloader.cachedDownload(id: "jNQXAC9IVRw"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path), "the old file is left alone")
+    }
+
+    /// Opt-in (network): HDR_YOUTUBE_NETWORK_TEST=1. What yt-dlp picks for a
+    /// portrait 4K60 upload and a landscape HDR upload, without downloading.
+    func testRealFormatChoice() throws {
+        guard ProcessInfo.processInfo.environment["HDR_YOUTUBE_NETWORK_TEST"] == "1" else {
+            throw XCTSkip("set HDR_YOUTUBE_NETWORK_TEST=1 to query YouTube")
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hdr-yt-\(UUID().uuidString)")
+        let downloader = try XCTUnwrap(YouTubeDownloader(cacheDirectory: root))
+        func choice(_ id: String, vp9: Bool) throws -> [String] {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: downloader.ytDLP)
+            process.arguments = ["--no-playlist", "--no-cookies", "--no-warnings", "-f", YouTubeDownloader.formatSelector,
+                                 "-S", YouTubeDownloader.formatSort(vp9Decodable: vp9),
+                                 "--print", "%(width)s %(height)s %(vcodec)s %(dynamic_range)s",
+                                 "--", "https://www.youtube.com/watch?v=\(id)"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            return text.split(separator: "\n").last.map { $0.split(separator: " ").map(String.init) } ?? []
+        }
+        // Portrait fancam, renditions up to 2160x3840; the first rule gave 480x854.
+        XCTAssertEqual(try choice("-o6iP4b9BkA", vp9: true), ["1440", "2560", "vp9", "SDR"])
+        let h264 = try choice("-o6iP4b9BkA", vp9: false)
+        XCTAssertEqual(Array(h264.prefix(2)), ["1080", "1920"])
+        XCTAssertTrue(h264.dropFirst(2).first?.hasPrefix("avc1") == true, "\(h264)")
+        // Landscape K-Choreo HLG upload: the SDR rendition, not the HDR one.
+        XCTAssertEqual(try choice("xWyeg5qYL2I", vp9: true), ["2560", "1350", "vp9", "SDR"])
+    }
+
     /// Opt-in (network): HDR_YOUTUBE_NETWORK_TEST=1.
-    func testRealDownloadIsPlayableH264() async throws {
+    func testRealDownloadIsPlayable() async throws {
         guard ProcessInfo.processInfo.environment["HDR_YOUTUBE_NETWORK_TEST"] == "1" else {
             throw XCTSkip("set HDR_YOUTUBE_NETWORK_TEST=1 to download from YouTube")
         }
@@ -123,7 +192,7 @@ final class YouTubeDownloaderTests: XCTestCase {
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix(".partial") }
         XCTAssertEqual(leftovers, [])
         let decodable = try await PlayableInputConverter.isDecodable(download.url)
-        XCTAssertEqual(decodable, true, "H.264 plays without conversion")
+        XCTAssertEqual(decodable, true, "plays without conversion")
     }
 }
 

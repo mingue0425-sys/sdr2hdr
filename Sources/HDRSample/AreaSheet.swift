@@ -20,6 +20,10 @@ import UniformTypeIdentifiers
 ///
 ///     --sdr-transfer | compare decode | reduction
 ///
+/// With `comparePreset` they are the given options and the same options with
+/// that preset (`--preset | --compare-preset | reduction`). Each panel is mapped
+/// from its own real peak (`HDRConfiguration.effectivePresentationPeak`).
+///
 /// Both pictures are mapped for a 2.0x EDR display the way
 /// `Presentation.metal` does and then shown at half scale (SDR white is 50%
 /// linear), so highlights above SDR white stay distinguishable in an SDR
@@ -41,13 +45,16 @@ enum AreaSheet {
     static func write(
         input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0,
         compareTransfer: HDRSDRTransferInterpretation? = nil,
+        comparePreset: String? = nil,
         chromaExpansion: (off: Float?, on: Float?) = (nil, nil)
     ) async throws -> Summary {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
         }
         var offOptions = baseOptions, onOptions = baseOptions
-        if let compareTransfer {
+        if let comparePreset {
+            onOptions.preset = comparePreset
+        } else if let compareTransfer {
             onOptions.sdrTransferInterpretation = compareTransfer
         } else {
             offOptions.areaHighlights = .off
@@ -131,11 +138,15 @@ enum AreaSheet {
         let sheetWidth = panelWidth * 3 + gap * 2
         var bytes = [UInt8](repeating: 0, count: sheetWidth * panelHeight * 4)
         let toBT709 = simd_inverse(HDRColorMath.bt709ToBT2020)
-        let mastering = onConfiguration.effectiveOutputHeadroom
+        // Video frames are BT.709-tagged; each panel maps from its own real peak.
+        func ceiling(_ configuration: HDRConfiguration) -> Float {
+            configuration.effectivePresentationPeak(for: HDRTransferFunction.bt709.interpreted(by: configuration.sdrTransferInterpretation))
+        }
+        let offMastering = ceiling(offConfiguration), onMastering = ceiling(onConfiguration)
         var summary = Summary(frameSeconds: frame.seconds, width: frame.width, height: frame.height, changedShare: 0,
                               offMean: 0, onMean: 0, offMax: 0, onMax: 0, offBrightShare: 0, onBrightShare: 0)
 
-        func display(_ pixels: [Float], _ index: Int) -> (rgb: SIMD3<Float>, luminance: Float, sourceLuminance: Float) {
+        func display(_ pixels: [Float], _ index: Int, _ mastering: Float) -> (rgb: SIMD3<Float>, luminance: Float, sourceLuminance: Float) {
             let rgb = SIMD3(pixels[index], pixels[index + 1], pixels[index + 2])
             let source = max(simd_dot(rgb, HDRColorMath.bt2020Luminance), 0)
             let mapped = EDRDisplayMapper.mapLuminance(source, masteringHeadroom: mastering, displayHeadroom: displayHeadroom)
@@ -162,7 +173,7 @@ enum AreaSheet {
         for py in 0..<panelHeight {
             for px in 0..<panelWidth {
                 let index = ((py * step) * frame.width + px * step) * 4
-                let off = display(frame.off, index), on = display(frame.on, index)
+                let off = display(frame.off, index, offMastering), on = display(frame.on, index, onMastering)
                 put(px, py, simd_max(toBT709 * off.rgb, .zero) / displayHeadroom)
                 put(panelWidth + gap + px, py, simd_max(toBT709 * on.rgb, .zero) / displayHeadroom)
                 let reduction = off.sourceLuminance > 1e-4 ? max(1 - on.sourceLuminance / off.sourceLuminance, 0) : 0

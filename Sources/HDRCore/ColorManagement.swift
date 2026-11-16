@@ -310,6 +310,125 @@ public enum HDRColorMath {
         return perChannel * (target / current)
     }
 
+    // MARK: - YouTube decode trim (youtube-hlg-trim-v1, youtube-hlg-lut-v1)
+
+    /// Grid size of the YouTube decode trim: 13 knots over code luma (k/12),
+    /// 3 over saturation (0, 0.5, 1). Twins: kYouTubeTrim* (SDRToHDR.metal).
+    public static let youtubeTrimLumaKnots = 13
+    public static let youtubeTrimSaturationKnots = 3
+    /// Below this code value the saturation denominator is fixed, so noise in
+    /// dark pixels reads as near neutral, not as strong colour.
+    public static let youtubeTrimSaturationFloor: Float = 0.10
+
+    /// log2 luminance correction of the `youtube-hlg-v2` decode, never above
+    /// 0. Index = lumaKnot * 3 + saturationKnot. Fitted on Tune uploads only
+    /// (`dataset/analysis/youtube-hlg-trim-v1.json`, `fit_youtube_trim.py`).
+    public static let youtubeTrimLuminanceGrid: [Float] = [
+        -0.7500, -0.7457, -0.2140,
+        -0.7500, -0.7457, -0.2140,
+        -0.5366, -0.3388, -0.0001,
+        -0.4042, -0.1884, -0.1774,
+        -0.2512, -0.1360, -0.1958,
+        -0.1417, -0.1089, -0.2335,
+        -0.1272, -0.1404, -0.3594,
+        -0.1124, -0.2256, -0.3690,
+        -0.1514, -0.2911, -0.3848,
+        -0.2126, -0.2995, -0.4991,
+        -0.1881, -0.1857, -0.3213,
+        -0.0967, 0.0000, -0.1267,
+        0.0000, 0.0000, 0.0000
+    ]
+
+    /// log2 chroma scale of the `youtube-hlg-v2` decode, same layout and source.
+    public static let youtubeTrimChromaGrid: [Float] = [
+        0.5000, 0.2406, 0.2575,
+        0.5000, 0.2406, 0.2575,
+        0.2612, 0.1054, 0.1713,
+        0.2771, 0.0895, 0.0930,
+        0.3261, -0.0058, 0.1082,
+        0.1081, -0.0943, 0.1085,
+        -0.0057, -0.1734, 0.2270,
+        -0.0351, -0.2513, 0.3868,
+        -0.1694, -0.2862, 0.3377,
+        -0.4944, -0.2968, 0.0774,
+        -0.9807, -0.2160, 0.0437,
+        -1.0000, -0.0377, 0.0303,
+        -0.9516, 0.0690, 0.0135
+    ]
+
+    /// (code luma, saturation), both 0...1, of a clamped R'G'B' signal:
+    /// BT.709 luma of the codes, and (max - min) / max(max, floor).
+    public static func youtubeTrimCoordinates(_ signal: SIMD3<Float>) -> SIMD2<Float> {
+        let s = simd_clamp(signal, .zero, SIMD3(repeating: 1))
+        let high = s.max()
+        return SIMD2(min(max(simd_dot(s, bt709Luminance), 0), 1), (high - s.min()) / max(high, youtubeTrimSaturationFloor))
+    }
+
+    /// (L, C) in log2 at a signal from the given table.
+    public static func youtubeTrimCorrection(_ signal: SIMD3<Float>, table: HDRYouTubeTrimTable) -> SIMD2<Float> {
+        table == .lut ? youtubeTrimLUTCorrection(signal) : youtubeTrimCorrection(signal)
+    }
+
+    /// (L, C) in log2 at a signal: trilinear over youtube-hlg-lut-v1
+    /// (`youtubeTrimLUT`) at the clamped R'G'B' codes. Mirrors the Metal
+    /// `youtubeTrimLUTSample`.
+    public static func youtubeTrimLUTCorrection(_ signal: SIMD3<Float>) -> SIMD2<Float> {
+        let n = youtubeTrimLUTKnots
+        let p = simd_clamp(signal, .zero, SIMD3(repeating: 1)) * Float(n - 1)
+        let i = SIMD3<Int>(min(Int(p.x), n - 2), min(Int(p.y), n - 2), min(Int(p.z), n - 2))
+        let t = p - SIMD3<Float>(Float(i.x), Float(i.y), Float(i.z))
+        func at(_ r: Int, _ g: Int, _ b: Int) -> SIMD2<Float> { youtubeTrimLUT[(r * n + g) * n + b] }
+        func alongB(_ r: Int, _ g: Int) -> SIMD2<Float> {
+            let low = at(r, g, i.z)
+            return low + (at(r, g, i.z + 1) - low) * t.z
+        }
+        func alongG(_ r: Int) -> SIMD2<Float> {
+            let low = alongB(r, i.y)
+            return low + (alongB(r, i.y + 1) - low) * t.y
+        }
+        let low = alongG(i.x)
+        return low + (alongG(i.x + 1) - low) * t.x
+    }
+
+    /// (L, C) in log2 at a signal: bilinear over the two grids.
+    public static func youtubeTrimCorrection(_ signal: SIMD3<Float>) -> SIMD2<Float> {
+        let coordinates = youtubeTrimCoordinates(signal)
+        let x = coordinates.x * Float(youtubeTrimLumaKnots - 1)
+        let i = min(Int(x), youtubeTrimLumaKnots - 2)
+        let tx = x - Float(i)
+        let s = coordinates.y * Float(youtubeTrimSaturationKnots - 1)
+        let j = min(Int(s), youtubeTrimSaturationKnots - 2)
+        let ts = s - Float(j)
+        func sample(_ grid: [Float]) -> Float {
+            let base = i * youtubeTrimSaturationKnots + j
+            let low = grid[base] + (grid[base + 1] - grid[base]) * ts
+            let next = base + youtubeTrimSaturationKnots
+            let high = grid[next] + (grid[next + 1] - grid[next]) * ts
+            return low + (high - low) * tx
+        }
+        return SIMD2(sample(youtubeTrimLuminanceGrid), sample(youtubeTrimChromaGrid))
+    }
+
+    /// The YouTube decode trim of one pixel. `linear` is the decoded BT.709
+    /// light, `signal` the R'G'B' it was decoded from. Luminance is scaled by
+    /// exp2(tone x L); then colour moves toward or away from neutral at that
+    /// luminance by exp2(chroma x C), capped so no channel goes below 0.
+    /// Mirrors the Metal `youtubeTrim`.
+    public static func youtubeTrim(
+        _ linear: SIMD3<Float>, signal: SIMD3<Float>, tone: Float, chroma: Float, table: HDRYouTubeTrimTable = .grid
+    ) -> SIMD3<Float> {
+        guard tone > 0 || chroma > 0 else { return linear }
+        let correction = youtubeTrimCorrection(signal, table: table)
+        let toned = linear * exp2(tone * correction.x)
+        guard chroma > 0 else { return toned }
+        let luminance = simd_dot(toned, bt709Luminance)
+        guard luminance > 0 else { return toned }
+        let reach = luminance - toned.min()
+        let scale = min(exp2(chroma * correction.y), luminance / max(reach, luminance * 1e-6))
+        let neutral = SIMD3<Float>(repeating: luminance)
+        return simd_max(neutral + (toned - neutral) * scale, .zero)
+    }
+
     public static func inverseSRGB(_ signal: Float) -> Float {
         let value = max(signal, 0)
         return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)

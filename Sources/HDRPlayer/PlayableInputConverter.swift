@@ -3,19 +3,25 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Makes an input AVFoundation can decode, converting it once if needed.
+/// Makes an input AVFoundation can decode, preparing a copy once if needed.
 ///
-/// YouTube serves VP9 and AV1. AVFoundation cannot decode VP9 here, and AV1 may
-/// fail too. Such an input is converted once with VideoToolbox HEVC into
-/// `cacheDirectory`; colour tags are kept, and 10-bit sources stay 10-bit
-/// (Main10, P010) so HDR renditions keep their precision. The converted file
-/// is reused while the source's path, size and modification time are unchanged.
+/// YouTube serves VP9 and AV1, usually in WebM, which AVFoundation does not
+/// open.
+/// - VP9 on a Mac that decodes it (`SupplementalVideoDecoders`) is repackaged
+///   into MP4: the same video packets, so no quality is lost and there is no
+///   encode to wait for.
+/// - Anything else (AV1 on this Mac, VP9 without a decoder) is converted once
+///   with VideoToolbox HEVC; 10-bit sources stay 10-bit (Main10, P010).
+/// Colour tags are kept either way. The copy goes into `cacheDirectory` and is
+/// reused while the source's path, size and modification time are unchanged.
 public struct PlayableInputConverter: Sendable {
     public let cacheDirectory: URL
     public let ffmpeg: String
     public let ffprobe: String
+    /// Whether VP9 is repackaged instead of converted.
+    public let vp9Decodable: Bool
 
-    public init?(cacheDirectory: URL) {
+    public init?(cacheDirectory: URL, vp9Decodable: Bool = SupplementalVideoDecoders.vp9IsDecodable) {
         guard let directory = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].first(where: {
             FileManager.default.isExecutableFile(atPath: $0 + "/ffmpeg") &&
                 FileManager.default.isExecutableFile(atPath: $0 + "/ffprobe")
@@ -23,6 +29,7 @@ public struct PlayableInputConverter: Sendable {
         self.cacheDirectory = cacheDirectory
         self.ffmpeg = directory + "/ffmpeg"
         self.ffprobe = directory + "/ffprobe"
+        self.vp9Decodable = vp9Decodable
     }
 
     /// `<directory of the executable>/../converted`, so a checkout's
@@ -65,22 +72,48 @@ public struct PlayableInputConverter: Sendable {
         // Images go to the engine directly (StillImageSource), never to ffmpeg.
         if StillImageSource.isImage(url) { return .decodable }
         guard try await Self.isDecodable(url) == false else { return .decodable }
-        let output = try convertedURL(for: url)
-        if FileManager.default.fileExists(atPath: output.path), try await Self.isDecodable(output) == true {
-            return .reused(output)
+        let repackage = vp9Decodable && videoCodec(url) == "vp9"
+        let converted = try convertedURL(for: url)
+        let repackaged = try repackagedURL(for: url)
+        // An HEVC copy made before VP9 was played directly is as good; use it.
+        for existing in (repackage ? [repackaged, converted] : [converted])
+        where FileManager.default.fileExists(atPath: existing.path) {
+            if try await Self.isDecodable(existing) == true { return .reused(existing) }
         }
         try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        let partial = cacheDirectory.appendingPathComponent(".\(output.lastPathComponent).\(UUID().uuidString).partial.mov")
-        defer { try? FileManager.default.removeItem(at: partial) }
         let duration = probeDuration(url)
+        if repackage {
+            let partial = cacheDirectory.appendingPathComponent(".\(repackaged.lastPathComponent).\(UUID().uuidString).partial.mp4")
+            defer { try? FileManager.default.removeItem(at: partial) }
+            // A stream ffmpeg cannot copy into MP4, or one the decoder
+            // refuses, falls through to the conversion.
+            let copied: Bool
+            do {
+                try run(repackageArguments(input: url, output: partial), duration: duration, progress: progress)
+                copied = true
+            } catch PlayableInputError.conversionFailed(let reason) {
+                fputs("\nHDRPlayer: repackaging failed (\(reason)); converting instead\n", stderr)
+                copied = false
+            }
+            if copied, try await Self.isDecodable(partial) == true {
+                try move(partial, to: repackaged)
+                return .converted(repackaged)
+            }
+        }
+        let partial = cacheDirectory.appendingPathComponent(".\(converted.lastPathComponent).\(UUID().uuidString).partial.mov")
+        defer { try? FileManager.default.removeItem(at: partial) }
         try run(arguments(input: url, output: partial, tenBit: isTenBit(url)), duration: duration, progress: progress)
         guard try await Self.isDecodable(partial) == true else {
             throw PlayableInputError.conversionFailed("the converted file is still not decodable")
         }
+        try move(partial, to: converted)
+        return .converted(converted)
+    }
+
+    private func move(_ partial: URL, to output: URL) throws {
         guard rename(partial.path, output.path) == 0 else {
-            throw PlayableInputError.conversionFailed("could not move the converted file into \(cacheDirectory.path)")
+            throw PlayableInputError.conversionFailed("could not move the prepared file into \(cacheDirectory.path)")
         }
-        return .converted(output)
     }
 
     /// Blocking form for the command-line entry point, before the app runs.
@@ -103,18 +136,19 @@ public struct PlayableInputConverter: Sendable {
         case .decodable:
             return url
         case .reused(let converted):
-            fputs("HDRPlayer: using the converted copy \(converted.path)\n", stderr)
+            fputs("HDRPlayer: using the prepared copy \(converted.path)\n", stderr)
             return converted
         case .converted(let converted):
-            fputs("\nHDRPlayer: converted to \(converted.path)\n", stderr)
+            fputs("\nHDRPlayer: prepared \(converted.path)\n", stderr)
             return converted
         }
     }
 
     /// False when AVFoundation cannot open the container (WebM, the yt-dlp
     /// default) or cannot decode its video; nil when it opens a file without
-    /// video.
+    /// video. VP9 counts as decodable where the system decoder exists.
     static func isDecodable(_ url: URL) async throws -> Bool? {
+        _ = SupplementalVideoDecoders.vp9IsDecodable
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw PlayableInputError.conversionFailed("no such file: \(url.path)")
         }
@@ -126,12 +160,29 @@ public struct PlayableInputConverter: Sendable {
         }
     }
 
+    /// Where the HEVC conversion of `url` goes.
     func convertedURL(for url: URL) throws -> URL {
+        try cacheURL(for: url, suffix: "-hevc.mov")
+    }
+
+    /// Where the repackaged VP9 of `url` goes.
+    func repackagedURL(for url: URL) throws -> URL {
+        try cacheURL(for: url, suffix: "-vp9.mp4")
+    }
+
+    private func cacheURL(for url: URL, suffix: String) throws -> URL {
         var info = stat()
         guard stat(url.path, &info) == 0 else { throw PlayableInputError.conversionFailed("cannot read \(url.path)") }
         let identity = "\(url.standardizedFileURL.path)|\(info.st_size)|\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
         let key = SHA256.hash(data: Data(identity.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
-        return cacheDirectory.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent)-\(key)-hevc.mov")
+        return cacheDirectory.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent)-\(key)\(suffix)")
+    }
+
+    /// Video copied as it is into MP4; audio to AAC, which MP4 players expect.
+    func repackageArguments(input: URL, output: URL) -> [String] {
+        ["-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y",
+         "-i", input.path, "-map", "0:v:0", "-map", "0:a?",
+         "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", output.path]
     }
 
     func arguments(input: URL, output: URL, tenBit: Bool) -> [String] {
@@ -144,6 +195,11 @@ public struct PlayableInputConverter: Sendable {
 
     func probeDuration(_ url: URL) -> Double {
         Double(probe(url, ["-show_entries", "format=duration"]).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    func videoCodec(_ url: URL) -> String {
+        probe(url, ["-select_streams", "v:0", "-show_entries", "stream=codec_name"])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func isTenBit(_ url: URL) -> Bool {
@@ -241,6 +297,6 @@ private final class PercentPrinter: @unchecked Sendable {
         defer { lock.unlock() }
         guard percent != last else { return }
         last = percent
-        fputs("\rHDRPlayer: AVFoundation cannot decode \(name); converting to HEVC once... \(percent)%", stderr)
+        fputs("\rHDRPlayer: AVFoundation cannot decode \(name); preparing a playable copy once... \(percent)%", stderr)
     }
 }

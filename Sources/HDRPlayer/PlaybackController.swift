@@ -172,8 +172,20 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         return processor
     }
 
+    /// The presentation maps the core's output ceiling onto the display. A
+    /// YouTube decode with an output level above 1 raises that ceiling
+    /// (`HDRConfiguration.effectiveOutputCeiling(for:)`), and a LUT preset's
+    /// real peak lowers it again (`effectivePresentationPeak(for:)`); video sources are
+    /// assumed BT.709-tagged here, stills sRGB.
     private var activeMasteringHeadroom: Float {
-        activeDiagnosticProcessor.configuration.masteringHeadroom
+        Self.presentationMasteringHeadroom(for: activeDiagnosticProcessor.configuration, isStillImage: isStillImage)
+    }
+
+    nonisolated static func presentationMasteringHeadroom(for configuration: HDRConfiguration, isStillImage: Bool) -> Float {
+        let source: HDRTransferFunction = isStillImage ? .sRGB : .bt709
+        let decode = source.interpreted(by: configuration.sdrTransferInterpretation)
+        return configuration.masteringHeadroom * configuration.effectiveOutputLevel(for: decode) *
+            configuration.effectivePeakScale(for: decode)
     }
 
     public func diagnosticSnapshot(renderer: HDRPresentationRenderer) -> HDRFrameDiagnosticSnapshot? {

@@ -10,9 +10,248 @@ private func argumentValue(_ name: String, in arguments: [String]) -> String? {
     return arguments[index + 1]
 }
 
+/// Spec step 0.4: for each preset/decode and scene, the engine's on-screen
+/// luminance E against the SDR luminance S of every neutral code, and c0,
+/// the code from which E stays above S.
+private func writeHoldTable(to path: String) throws {
+    let cases: [(String, HDRSDRTransferInterpretation)] = [
+        ("calibrated-v5", .bt709InverseOETFSceneLinear),
+        ("calibrated-v6-youtube", .youtubeHLGDerivedInverseLuminanceGain),
+        ("calibrated-v7-youtube", .youtubeHLGDerivedInverseLuminanceGain)
+    ]
+    var entries: [[String: Any]] = []
+    for (preset, decode) in cases {
+        var options = PlayerOptions()
+        options.preset = preset
+        options.sdrTransferInterpretation = decode
+        let configuration = try options.baseConfiguration()
+        for scene in HoldScene.allCases {
+            let statistics = holdSceneStatistics(scene, configuration: configuration)
+            var rows: [[String: Any]] = []
+            var e = [Float](), s = [Float]()
+            for code in 0...255 {
+                let signal = Float(code) / 255
+                let out = HDRReference.process(
+                    signalRGB: SIMD3(repeating: signal), configuration: configuration, transferFunction: .bt709,
+                    temporalAdaptation: 1, sceneStatistics: statistics)
+                let luminance = simd_dot(SIMD3(out.x, out.y, out.z), HDRColorMath.bt2020Luminance)
+                let sdr = HDRColorMath.inverseTransfer(signal, function: .sRGB)
+                e.append(luminance); s.append(sdr)
+                rows.append(["code": code, "E": Double(luminance), "S": Double(sdr)])
+            }
+            var c0 = 256
+            while c0 > 0 && e[c0 - 1] > s[c0 - 1] { c0 -= 1 }
+            let below = (0..<c0).filter { e[$0] > s[$0] }
+            entries.append(["preset": preset, "decode": decode.cliName, "scene": scene.rawValue,
+                            "rows": rows, "c0": c0, "codesAboveSDRBelowC0": below])
+            print("\(preset) \(decode.cliName) \(scene.rawValue): c0 = \(c0)" +
+                  (c0 < 256 ? String(format: " (S = %.3f)", s[c0]) : "") +
+                  String(format: ", E(255) = %.3f", e[255]) +
+                  (below.isEmpty ? "" : ", E > S below c0 at \(below.count) codes (\(below.first!)…\(below.last!))"))
+        }
+    }
+    let document: [String: Any] = ["version": 1, "generatedBy": "HDRSample --hold-table", "cases": entries]
+    let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
+    try data.write(to: URL(fileURLWithPath: path))
+}
+
+/// Spec step 0.4, second pass (after the user chose the midtone scale on
+/// 2026-11-14): the overlay scales the engine's output by
+/// g = S(128) / E(128), E taken with the frame's own scene statistics (the
+/// processor recomputes g every frame), then holds broad surfaces. For each case
+/// and scene, the anchored luminance g·E and the held luminance of a fully
+/// masked uniform surface, H = gE − w·max(gE − S, 0) with
+/// w = smoothstep(0.30, 0.70, smoothstep(low, high, S)) (a uniform surface's
+/// mask is its point brightness); the table checks H never decreases as the
+/// code rises.
+private func writeAnchoredHoldTable(to path: String, low: Float, high: Float) throws {
+    func smoothstep(_ a: Float, _ b: Float, _ x: Float) -> Float {
+        let t = min(max((x - a) / (b - a), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+    func luminance(_ code: Int, _ configuration: HDRConfiguration, _ statistics: HDRSceneStatistics) -> Float {
+        let out = HDRReference.process(
+            signalRGB: SIMD3(repeating: Float(code) / 255), configuration: configuration, transferFunction: .bt709,
+            temporalAdaptation: 1, sceneStatistics: statistics)
+        return simd_dot(SIMD3(out.x, out.y, out.z), HDRColorMath.bt2020Luminance)
+    }
+    let cases: [(String, HDRSDRTransferInterpretation)] = [
+        ("calibrated-v5", .bt709InverseOETFSceneLinear),
+        ("calibrated-v6-youtube", .youtubeHLGDerivedInverseLuminanceGain),
+        ("calibrated-v7-youtube", .youtubeHLGDerivedInverseLuminanceGain)
+    ]
+    var entries: [[String: Any]] = []
+    var allOrdered = true
+    for (preset, decode) in cases {
+        var options = PlayerOptions()
+        options.preset = preset
+        options.sdrTransferInterpretation = decode
+        let configuration = try options.baseConfiguration()
+        let sMid = HDRColorMath.inverseTransfer(128 / 255, function: .sRGB)
+        for scene in HoldScene.allCases {
+            let statistics = holdSceneStatistics(scene, configuration: configuration)
+            let g = min(sMid / luminance(128, configuration, statistics), 1)
+            var rows: [[String: Any]] = []
+            var held = [Float]()
+            var weights = [Float]()
+            for code in 0...255 {
+                let e = luminance(code, configuration, statistics)
+                let s = HDRColorMath.inverseTransfer(Float(code) / 255, function: .sRGB)
+                let anchored = g * e
+                // A uniform surface's mask equals its point brightness; the
+                // hold weight then takes the 0.30...0.70 breadth step.
+                let w = smoothstep(0.30, 0.70, smoothstep(low, high, s))
+                let h = anchored - w * max(anchored - s, 0)
+                weights.append(w)
+                held.append(h)
+                rows.append(["code": code, "E": Double(e), "S": Double(s), "gE": Double(anchored), "held": Double(h)])
+            }
+            let decreasing = (1...255).filter { held[$0] < held[$0 - 1] }
+            // Smallest step where the hold acts (w > 0 at either code), and its code.
+            let acting = (1...255).filter { weights[$0] > 0 || weights[$0 - 1] > 0 }
+            let minStepCode = acting.min { held[$0] - held[$0 - 1] < held[$1] - held[$1 - 1] }!
+            let minStep = held[minStepCode] - held[minStepCode - 1]
+            let maxBelowWhite = held[0..<255].max()!
+            allOrdered = allOrdered && decreasing.isEmpty
+            entries.append(["preset": preset, "decode": decode.cliName, "scene": scene.rawValue, "g": Double(g),
+                            "rows": rows, "decreasingCodes": decreasing, "minStep": Double(minStep), "minStepCode": minStepCode])
+            let gE128 = rows[128]["gE"] as! Double, s128 = rows[128]["S"] as! Double
+            let gE255 = rows[255]["gE"] as! Double
+            print(String(format: "%@ %@ %@: g = %.3f, gE(128)/S = %.3f, gE(255) = %.2f, held(242)/S = %.3f, held(255) = %.3f, max held below 255 = %.3f, min step %.5f at %d%@",
+                         preset, decode.cliName, scene.rawValue, g, gE128 / s128, gE255,
+                         Double(held[242]) / (rows[242]["S"] as! Double), Double(held[255]), Double(maxBelowWhite), Double(minStep), minStepCode,
+                         decreasing.isEmpty ? "" : ", DECREASING at \(decreasing)"))
+        }
+    }
+    print(allOrdered ? "ORDER KEPT in every case and scene" : "ORDER BROKEN")
+    let document: [String: Any] = ["version": 2, "generatedBy": "HDRSample --hold-table-anchored",
+                                   "brightLow": Double(low), "brightHigh": Double(high), "cases": entries]
+    let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
+    try data.write(to: URL(fileURLWithPath: path))
+}
+
+/// HDRWindow plan, Task 5: temporal behaviour of the midtone scale and the
+/// broad-surface hold. The input is decoded as the player decodes it and run
+/// twice through calibrated-v7-youtube with the YouTube decode: "off" (both
+/// HDRWindow settings off) and "on" (midtone scale on, hold 1). Per frame,
+/// the mean and 95th-percentile output luminance; per run, reference-free
+/// flicker (mean |second difference of ln mean|) and pumping
+/// (mean |difference of ln p95|). The entry is appended to `outputPath`.
+private func runHoldTemporal(input: String, outputPath: String, frames: Int) async throws {
+    guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+        throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
+    }
+    var options = PlayerOptions()
+    options.preset = "calibrated-v7-youtube"
+    options.sdrTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
+    let base = try options.baseConfiguration()
+    var on = base
+    on.sdrMidtoneAnchor = true
+    on.broadSurfaceSDR = 1
+
+    func measure(_ configuration: HDRConfiguration) async throws -> (means: [Double], p95s: [Double], scales: [Double]) {
+        let asset = AVURLAsset(url: URL(fileURLWithPath: input))
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw NSError(domain: "HDRSample", code: 3, userInfo: [NSLocalizedDescriptionKey: "No video track found"])
+        }
+        let decision = await HDRDecodePrecisionResolver.resolve(asset: asset, requested: .automatic)
+        let reader = try AVAssetReader(asset: asset)
+        let settings = HDRVideoOutputConfiguration.pixelBufferAttributes(forResolvedPrecision: decision.resolved)
+            .reduce(into: [String: Any]()) { $0[$1.key] = $1.value }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? NSError(domain: "HDRSample", code: 5) }
+        let processor = try HDRProcessor(device: device, configuration: configuration)
+        var means: [Double] = [], p95s: [Double] = [], scales: [Double] = []
+        while means.count < frames, let sample = output.copyNextSampleBuffer() {
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample), let command = queue.makeCommandBuffer() else { continue }
+            let frame = try processor.process(pixelBuffer: pixelBuffer, timestamp: CMSampleBufferGetPresentationTimeStamp(sample),
+                                              commandBuffer: command)
+            let texture = frame.texture
+            let bytesPerRow = texture.width * 8
+            guard let readback = device.makeBuffer(length: bytesPerRow * texture.height, options: .storageModeShared),
+                  let blit = command.makeBlitCommandEncoder() else { throw HDRProcessorError.commandBufferCreationFailed }
+            blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                      sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
+                      to: readback, destinationOffset: 0, destinationBytesPerRow: bytesPerRow,
+                      destinationBytesPerImage: bytesPerRow * texture.height)
+            blit.endEncoding()
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                command.addCompletedHandler { _ in continuation.resume() }
+                command.commit()
+            }
+            let pixels = readback.contents().assumingMemoryBound(to: Float16.self)
+            var values: [Float] = []
+            values.reserveCapacity(texture.width * texture.height / 16)
+            for y in stride(from: 0, to: texture.height, by: 4) {
+                for x in stride(from: 0, to: texture.width, by: 4) {
+                    let i = (y * texture.width + x) * 4
+                    values.append(simd_dot(SIMD3(Float(pixels[i]), Float(pixels[i + 1]), Float(pixels[i + 2])),
+                                           HDRColorMath.bt2020Luminance))
+                }
+            }
+            values.sort()
+            means.append(Double(values.reduce(0, +)) / Double(values.count))
+            p95s.append(Double(values[min(values.count - 1, Int(Double(values.count) * 0.95))]))
+            scales.append(Double(processor.lastSDRMidtoneScale))
+        }
+        reader.cancelReading()
+        return (means, p95s, scales)
+    }
+
+    func metrics(_ run: (means: [Double], p95s: [Double], scales: [Double])) -> [String: Any] {
+        let lnMean = run.means.map { log(max($0, 1e-6)) }, lnP95 = run.p95s.map { log(max($0, 1e-6)) }
+        let second = lnMean.count > 2 ? (2..<lnMean.count).map { abs(lnMean[$0] - 2 * lnMean[$0 - 1] + lnMean[$0 - 2]) } : []
+        let first = lnP95.count > 1 ? (1..<lnP95.count).map { abs(lnP95[$0] - lnP95[$0 - 1]) } : []
+        return ["frames": run.means.count,
+                "flicker": second.isEmpty ? 0 : second.reduce(0, +) / Double(second.count),
+                "pumping": first.isEmpty ? 0 : first.reduce(0, +) / Double(first.count),
+                "meanLuminance": run.means.reduce(0, +) / Double(max(run.means.count, 1)),
+                "midtoneScaleMin": run.scales.min() ?? 1, "midtoneScaleMax": run.scales.max() ?? 1]
+    }
+
+    let offMetrics = metrics(try await measure(base))
+    let onMetrics = metrics(try await measure(on))
+    let ratio: [String: Double] = [
+        "flicker": (onMetrics["flicker"] as! Double) / max(offMetrics["flicker"] as! Double, 1e-12),
+        "pumping": (onMetrics["pumping"] as! Double) / max(offMetrics["pumping"] as! Double, 1e-12)
+    ]
+    let entry: [String: Any] = ["input": URL(fileURLWithPath: input).lastPathComponent, "preset": "calibrated-v7-youtube",
+                                "decode": "youtube-hlg-v2", "off": offMetrics, "on": onMetrics, "ratio": ratio]
+    var entries: [[String: Any]] = []
+    if let data = try? Data(contentsOf: URL(fileURLWithPath: outputPath)),
+       let existing = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { entries = existing }
+    entries.removeAll { ($0["input"] as? String) == (entry["input"] as? String) }
+    entries.append(entry)
+    try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: outputPath))
+    print(String(format: "%@: flicker %.5f -> %.5f (x%.2f), pumping %.5f -> %.5f (x%.2f), midtone scale %.3f...%.3f",
+                 entry["input"] as! String, offMetrics["flicker"] as! Double, onMetrics["flicker"] as! Double, ratio["flicker"]!,
+                 offMetrics["pumping"] as! Double, onMetrics["pumping"] as! Double, ratio["pumping"]!,
+                 onMetrics["midtoneScaleMin"] as! Double, onMetrics["midtoneScaleMax"] as! Double))
+}
+
 private func run(arguments: [String]) async throws {
+    if let outputPath = argumentValue("--hold-temporal", in: arguments) {
+        guard let input = argumentValue("--input", in: arguments) else {
+            throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "--hold-temporal needs --input"])
+        }
+        let frames = max(Int(argumentValue("--frames", in: arguments) ?? "300") ?? 300, 3)
+        try await runHoldTemporal(input: input, outputPath: outputPath, frames: frames)
+        return
+    }
+    if let tablePath = argumentValue("--hold-table", in: arguments) {
+        try writeHoldTable(to: tablePath)
+        return
+    }
+    if let tablePath = argumentValue("--hold-table-anchored", in: arguments) {
+        let low = Float(argumentValue("--bright-low", in: arguments) ?? "0.25") ?? 0.25
+        let high = Float(argumentValue("--bright-high", in: arguments) ?? "0.75") ?? 0.75
+        try writeAnchoredHoldTable(to: tablePath, low: low, high: high)
+        return
+    }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--off-chroma K] [--on-chroma K]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K]"])
     }
     // Area-aware highlights comparison sheet: the frame at --at seconds as
     // the player renders it, off | on | reduction, written to a PNG.
@@ -35,10 +274,14 @@ private func run(arguments: [String]) async throws {
         // Overrides of the player's chroma expansion for the two panels.
         let offChroma = argumentValue("--off-chroma", in: arguments).flatMap(Float.init)
         let onChroma = argumentValue("--on-chroma", in: arguments).flatMap(Float.init)
+        let comparePreset = argumentValue("--compare-preset", in: arguments)
+        if let comparePreset, HDRPresetResolver.configuration(for: comparePreset) == nil {
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "Unsupported preset: \(comparePreset)"])
+        }
         let seconds = Double(argumentValue("--at", in: arguments) ?? "0") ?? 0
         let summary = try await AreaSheet.write(
             input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: sheetPath), seconds: seconds, options: options,
-            compareTransfer: compareTransfer, chromaExpansion: (offChroma, onChroma)
+            compareTransfer: compareTransfer, comparePreset: comparePreset, chromaExpansion: (offChroma, onChroma)
         )
         print(String(
             format: "area sheet %@: frame %.2fs %dx%d, changed %.1f%% of pixels, display mean %.3f -> %.3f, max %.2f -> %.2f, above 1.5x white %.1f%% -> %.1f%%",

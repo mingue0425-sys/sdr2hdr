@@ -97,7 +97,7 @@ enum V2MetricsEvaluator {
         let referenceSlope = max(refPercentiles.p99 - refPercentiles.p90, 1)
         let generatedSlope = max(genPercentiles.p99 - genPercentiles.p90, 0)
         let compressionError = abs(generatedSlope / referenceSlope - 1)
-        let clipping = pairedGenerated.isEmpty ? 0 : Double(pairedGenerated.filter { $0 >= Double(configuration.peakNits) * 0.999 }.count) / Double(pairedGenerated.count)
+        let clipping = pairedGenerated.isEmpty ? 0 : Double(pairedGenerated.filter { $0 >= Double(configuration.effectiveOutputPeakNits) * 0.999 }.count) / Double(pairedGenerated.count)
 
         let shadowPairs = zip(pairedReference, pairedGenerated).filter { $0.0 <= refPercentiles.p10 }
         let blackCrush = fraction(shadowPairs) { $0.0 > 1 && $0.1 < min(0.5, $0.0 * 0.25) }
@@ -105,6 +105,9 @@ enum V2MetricsEvaluator {
         let referenceNearBlackRange = max(refPercentiles.p10 - refPercentiles.p1, 1)
         let generatedNearBlackRange = max(genPercentiles.p10 - genPercentiles.p1, 0)
         let nearBlackContrastLoss = max(1 - generatedNearBlackRange / referenceNearBlackRange, 0)
+        let darkSlope = DarkSlope.regionValues(
+            reference: pairedReference, generated: pairedGenerated, p1: refPercentiles.p1, p10: refPercentiles.p10
+        )
 
         let color = colorMetrics(frames)
         let temporal = temporalMetrics(frames)
@@ -166,7 +169,7 @@ enum V2MetricsEvaluator {
             invalidSampleCount: invalidCount,
             // Region diagnostics include a signed log residual. Clamping that
             // value to zero erases under-prediction without changing the score.
-            luminanceRegionErrors: regionErrors.mapValues { $0.isFinite ? $0 : 1 },
+            luminanceRegionErrors: regionErrors.merging(darkSlope) { current, _ in current }.mapValues { $0.isFinite ? $0 : 1 },
             weightedContributions: contributions
         )
         let confidence = frames.isEmpty ? 0 : frames.map(\.confidence).reduce(0, +) / Double(frames.count)

@@ -71,7 +71,8 @@ public enum HDRReference {
         temporalAdaptation: Float = 1,
         sceneStatistics: HDRSceneStatistics? = nil,
         skinRegion: SIMD2<Float>? = nil,
-        highlightArea: Float = 0
+        highlightArea: Float = 0,
+        broadSurface: Float = 0
     ) -> SIMD4<Float> {
         let signal = SIMD3<Float>(
             min(max(signalRGB.x, 0), 1),
@@ -86,6 +87,11 @@ public enum HDRReference {
         )
         if decode == .youtubeHLGInverseLuminanceGain {
             linear = HDRColorMath.youtubeHLGLuminanceGain(linear)
+        }
+        let trim = configuration.effectiveYouTubeTrim(for: decode)
+        if trim.tone > 0 || trim.chroma > 0 {
+            linear = HDRColorMath.youtubeTrim(linear, signal: signal, tone: trim.tone, chroma: trim.chroma,
+                                              table: configuration.youtubeTrimTable)
         }
         if let toBT709 = HDRColorMath.toBT709(inputPrimaries) {
             linear = simd_max(toBT709 * linear, SIMD3<Float>(repeating: 0))
@@ -115,6 +121,16 @@ public enum HDRReference {
             expandedLuminance = min(expandedLuminance, max(reduced, luminance))
             gain = expandedLuminance / luminance
         }
+        // Output level (YouTube decodes): before skin protection, which works
+        // in on-screen units; the saturation compensation stays in curve units.
+        // The midtone scale (HDRWindow) multiplies the level, so it acts where
+        // the level does; 1 when off, which leaves every value unchanged.
+        let midtoneScale = configuration.sdrMidtoneAnchor ? sdrMidtoneScale(
+            configuration: configuration, transferFunction: transferFunction, inputPrimaries: inputPrimaries,
+            temporalAdaptation: temporalAdaptation, sceneStatistics: sceneStatistics) : 1
+        let outputLevel = configuration.effectiveOutputLevel(for: decode) * midtoneScale
+        gain *= outputLevel
+        expandedLuminance *= outputLevel
         let ceiling = HDRConfiguration.skinHighlightCeiling(for: decode)
         if configuration.skinHighlightProtection > 0, expandedLuminance > ceiling {
             let region = skinRegion ?? flatFieldSkinRegion(signal)
@@ -127,9 +143,20 @@ public enum HDRReference {
                 expandedLuminance = protectedLuminance
             }
         }
+        // Broad bright surfaces held at their SDR luminance (HDRWindow).
+        if configuration.broadSurfaceSDR > 0, broadSurface > 0, expandedLuminance > 0 {
+            let weight = configuration.broadSurfaceSDR * smoothstep(
+                HDRConfiguration.highlightAreaBroadLow, HDRConfiguration.highlightAreaBroadHigh, broadSurface)
+            let sdr = sdrDisplayLuminance(signal)
+            if weight > 0, expandedLuminance > sdr {
+                let held = expandedLuminance - weight * (expandedLuminance - sdr)
+                gain *= held / expandedLuminance
+                expandedLuminance = held
+            }
+        }
         var expanded = linear * gain
         let chromaReduction = highlightChromaReduction(
-            expandedLuminance: expandedLuminance,
+            expandedLuminance: expandedLuminance / outputLevel,
             configuration: configuration
         )
         expanded = simd_mix(expanded, SIMD3(repeating: expandedLuminance), SIMD3(repeating: min(max(chromaReduction, 0), 1)))
@@ -140,7 +167,7 @@ public enum HDRReference {
             let factor = 1 + (chromaExpansion - 1) * (1 - skinHighlightWeight(signal))
             bt2020 = expandChroma(bt2020, factor: factor)
         }
-        let outputPeakRatio = configuration.effectiveOutputHeadroom
+        let outputPeakRatio = configuration.effectiveOutputCeiling(for: decode)
         bt2020 = gamutCompress(bt2020, luminance: simd_dot(bt2020, HDRColorMath.bt2020Luminance), peakRatio: outputPeakRatio)
         bt2020 = SIMD3<Float>(
             min(max(bt2020.x, 0), outputPeakRatio),
@@ -159,6 +186,54 @@ public enum HDRReference {
                 1
             )
         }
+    }
+
+    // MARK: - HDRWindow: midtone scale and broad surfaces held at SDR
+
+    /// The luminance a signal has when shown as SDR on this Mac: sRGB EOTF of
+    /// each channel (signal clamped to 0...1), BT.709 luma; SDR white = 1.
+    public static func sdrDisplayLuminance(_ signal: SIMD3<Float>) -> Float {
+        let s = simd_clamp(signal, SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
+        return simd_dot(SIMD3(HDRColorMath.inverseTransfer(s.x, function: .sRGB),
+                              HDRColorMath.inverseTransfer(s.y, function: .sRGB),
+                              HDRColorMath.inverseTransfer(s.z, function: .sRGB)), HDRColorMath.bt709Luminance)
+    }
+
+    /// The midtone scale g = min(S(128/255) / E128, 1): E128 is the
+    /// luminance `process` gives a neutral code-128 pixel with these inputs
+    /// and both HDRWindow settings off. 1 when `sdrMidtoneAnchor` is off.
+    public static func sdrMidtoneScale(
+        configuration: HDRConfiguration,
+        transferFunction: HDRTransferFunction,
+        inputPrimaries: HDRInputPrimaries = .bt709,
+        temporalAdaptation: Float,
+        sceneStatistics: HDRSceneStatistics?
+    ) -> Float {
+        guard configuration.sdrMidtoneAnchor else { return 1 }
+        var plain = configuration
+        plain.sdrMidtoneAnchor = false
+        plain.broadSurfaceSDR = 0
+        plain.outputMode = .edr
+        let grey = SIMD3<Float>(repeating: 128.0 / 255.0)
+        let out = process(signalRGB: grey, configuration: plain, transferFunction: transferFunction,
+                          inputPrimaries: inputPrimaries, temporalAdaptation: temporalAdaptation,
+                          sceneStatistics: sceneStatistics)
+        let expanded = simd_dot(SIMD3(out.x, out.y, out.z), HDRColorMath.bt2020Luminance)
+        let target = sdrDisplayLuminance(grey)
+        guard expanded > target else { return 1 }
+        return target / expanded
+    }
+
+    /// How bright a point's SDR luminance is for the broad-surface mask, 0...1.
+    public static func broadSurfaceBrightness(_ displayLuminance: Float) -> Float {
+        smoothstep(HDRConfiguration.broadSurfaceBrightLow, HDRConfiguration.broadSurfaceBrightHigh, displayLuminance)
+    }
+
+    /// The broad-surface mask of a row-major SDR-luminance plane: the same
+    /// size and chain as `highlightAreaMask`, with `broadSurfaceBrightness`
+    /// per point. Sample it with `sampleHighlightAreaMask`.
+    public static func broadSurfaceMask(displayLuminance: [Float], width: Int, height: Int) -> [Float] {
+        brightAreaMask(plane: displayLuminance, width: width, height: height, brightness: broadSurfaceBrightness)
     }
 
     // MARK: - Area-aware highlights (mirrors the highlightArea* kernels)
@@ -202,6 +277,16 @@ public enum HDRReference {
     public static func highlightAreaMask(
         luminance: [Float], width: Int, height: Int, configuration: HDRConfiguration
     ) -> [Float] {
+        brightAreaMask(plane: luminance, width: width, height: height) {
+            highlightAreaBrightness($0, configuration: configuration)
+        }
+    }
+
+    /// Coverage (4x4 points per cell) of `brightness` over `plane`, then the
+    /// 5x5 mean, 7x7 maximum and 3x3 tent shared by both masks.
+    private static func brightAreaMask(
+        plane luminance: [Float], width: Int, height: Int, brightness: (Float) -> Float
+    ) -> [Float] {
         let size = highlightAreaMaskSize(width: width, height: height)
         let maskWidth = size.width, maskHeight = size.height
         func filtered(_ source: [Float], _ body: (_ at: (Int, Int) -> Float, _ x: Int, _ y: Int) -> Float) -> [Float] {
@@ -223,7 +308,7 @@ public enum HDRReference {
                     let y = min(Int((Float(j) + (Float(q) + 0.5) / 4) * Float(height) / Float(maskHeight)), height - 1)
                     for p in 0..<4 {
                         let x = min(Int((Float(i) + (Float(p) + 0.5) / 4) * Float(width) / Float(maskWidth)), width - 1)
-                        sum += highlightAreaBrightness(luminance[y * width + x], configuration: configuration)
+                        sum += brightness(luminance[y * width + x])
                     }
                 }
                 coverage[j * maskWidth + i] = sum / 16

@@ -67,6 +67,13 @@ internal struct HDRShaderParameters {
     var highlightAreaAwareness: Float
     /// `HDRConfiguration.chromaExpansion`; 1 skips it.
     var chromaExpansion: Float
+    /// `HDRConfiguration.effectiveOutputLevel(for:)`; 1 leaves output unchanged.
+    var outputLevel: Float
+    /// `HDRConfiguration.effectiveYouTubeTrim(for:)`; both 0 skip the trim.
+    var youtubeToneTrim: Float
+    var youtubeChromaTrim: Float
+    /// `HDRConfiguration.broadSurfaceSDR`; 0 skips the broad-surface mask and hold.
+    var broadSurfaceSDR: Float
 }
 
 internal final class MetalContext {
@@ -77,7 +84,8 @@ internal final class MetalContext {
         "estimateNV12TemporalLuminance", "estimateP010TemporalLuminance",
         "estimateBGRATemporalLuminance",
         "highlightAreaCoverageNV12", "highlightAreaCoverageP010", "highlightAreaCoverageBGRA",
-        "highlightAreaMean", "highlightAreaMax", "highlightAreaTent"
+        "highlightAreaMean", "highlightAreaMax", "highlightAreaTent",
+        "broadSurfaceCoverageNV12", "broadSurfaceCoverageP010", "broadSurfaceCoverageBGRA"
     ]
 
     let device: MTLDevice
@@ -85,23 +93,44 @@ internal final class MetalContext {
     let libraryOrigin: HDRMetalLibraryLoader.Origin
     let commandQueue: MTLCommandQueue
     let textureCache: TextureCache
-    let nv12Pipeline: MTLComputePipelineState
-    let p010Pipeline: MTLComputePipelineState
-    let bgraPipeline: MTLComputePipelineState
-    let nv12DebugPipeline: MTLComputePipelineState
-    let p010DebugPipeline: MTLComputePipelineState
-    let bgraDebugPipeline: MTLComputePipelineState
-    /// Gain-guided variants; the plain pipelines carry no guidance code.
-    let nv12GuidedPipeline: MTLComputePipelineState
-    let p010GuidedPipeline: MTLComputePipelineState
-    let bgraGuidedPipeline: MTLComputePipelineState
-    let nv12TemporalPipeline: MTLComputePipelineState
-    let p010TemporalPipeline: MTLComputePipelineState
-    let bgraTemporalPipeline: MTLComputePipelineState
-    /// Bright-area mask passes for area-aware highlights.
-    let nv12AreaCoveragePipeline: MTLComputePipelineState
-    let p010AreaCoveragePipeline: MTLComputePipelineState
-    let bgraAreaCoveragePipeline: MTLComputePipelineState
+    /// The kernels that decode a source pixel (`linearizeSignal`). They exist
+    /// in two builds: without the YouTube decode trim (every preset whose
+    /// effective trim is 0) and with it. The trim is a function constant, so
+    /// the build without it carries none of its code.
+    struct Kernels {
+        let nv12Pipeline: MTLComputePipelineState
+        let p010Pipeline: MTLComputePipelineState
+        let bgraPipeline: MTLComputePipelineState
+        let nv12DebugPipeline: MTLComputePipelineState
+        let p010DebugPipeline: MTLComputePipelineState
+        let bgraDebugPipeline: MTLComputePipelineState
+        /// Gain-guided variants; the plain pipelines carry no guidance code.
+        let nv12GuidedPipeline: MTLComputePipelineState
+        let p010GuidedPipeline: MTLComputePipelineState
+        let bgraGuidedPipeline: MTLComputePipelineState
+        let nv12TemporalPipeline: MTLComputePipelineState
+        let p010TemporalPipeline: MTLComputePipelineState
+        let bgraTemporalPipeline: MTLComputePipelineState
+        /// Bright-area coverage pass for area-aware highlights.
+        let nv12AreaCoveragePipeline: MTLComputePipelineState
+        let p010AreaCoveragePipeline: MTLComputePipelineState
+        let bgraAreaCoveragePipeline: MTLComputePipelineState
+        /// Coverage pass of the broad-surface mask (HDRWindow).
+        let nv12BroadCoveragePipeline: MTLComputePipelineState
+        let p010BroadCoveragePipeline: MTLComputePipelineState
+        let bgraBroadCoveragePipeline: MTLComputePipelineState
+    }
+
+    /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
+    static let youtubeTrimFunctionConstantIndex = 0
+    /// Index of `kYouTubeTrimLUTConstant`: the trim reads youtube-hlg-lut-v1.
+    static let youtubeTrimLUTFunctionConstantIndex = 1
+
+    private let library: MTLLibrary
+    private let plainKernels: Kernels
+    private let trimKernelsLock = NSLock()
+    private var trimKernels: [HDRYouTubeTrimTable: Kernels] = [:]
+    /// The remaining bright-area mask passes; they read no source pixel.
     let areaMeanPipeline: MTLComputePipelineState
     let areaMaxPipeline: MTLComputePipelineState
     let areaTentPipeline: MTLComputePipelineState
@@ -133,67 +162,20 @@ internal final class MetalContext {
             case .compilationFailed(let reason): throw HDRProcessorError.shaderCompilationFailed(reason)
             }
         }
-        guard let nv12Function = library.makeFunction(name: "sdrNV12ToHDR") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrNV12ToHDR")
-        }
-        guard let p010Function = library.makeFunction(name: "sdrP010ToHDR") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrP010ToHDR")
-        }
-        guard let bgraFunction = library.makeFunction(name: "sdrBGRA8ToHDR") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrBGRA8ToHDR")
-        }
-        guard let nv12DebugFunction = library.makeFunction(name: "sdrNV12ToHDRDebug") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrNV12ToHDRDebug")
-        }
-        guard let p010DebugFunction = library.makeFunction(name: "sdrP010ToHDRDebug") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrP010ToHDRDebug")
-        }
-        guard let bgraDebugFunction = library.makeFunction(name: "sdrBGRA8ToHDRDebug") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrBGRA8ToHDRDebug")
-        }
-        guard let nv12GuidedFunction = library.makeFunction(name: "sdrNV12ToHDRGuided") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrNV12ToHDRGuided")
-        }
-        guard let p010GuidedFunction = library.makeFunction(name: "sdrP010ToHDRGuided") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrP010ToHDRGuided")
-        }
-        guard let bgraGuidedFunction = library.makeFunction(name: "sdrBGRA8ToHDRGuided") else {
-            throw HDRProcessorError.shaderFunctionMissing("sdrBGRA8ToHDRGuided")
-        }
-        guard let nv12TemporalFunction = library.makeFunction(name: "estimateNV12TemporalLuminance") else {
-            throw HDRProcessorError.shaderFunctionMissing("estimateNV12TemporalLuminance")
-        }
-        guard let p010TemporalFunction = library.makeFunction(name: "estimateP010TemporalLuminance") else {
-            throw HDRProcessorError.shaderFunctionMissing("estimateP010TemporalLuminance")
-        }
-        guard let bgraTemporalFunction = library.makeFunction(name: "estimateBGRATemporalLuminance") else {
-            throw HDRProcessorError.shaderFunctionMissing("estimateBGRATemporalLuminance")
-        }
+        self.library = library
+        self.plainKernels = try Self.makeKernels(library: library, device: device, youtubeTrim: false, table: .grid)
         do {
-            self.nv12Pipeline = try device.makeComputePipelineState(function: nv12Function)
-            self.p010Pipeline = try device.makeComputePipelineState(function: p010Function)
-            self.bgraPipeline = try device.makeComputePipelineState(function: bgraFunction)
-            self.nv12DebugPipeline = try device.makeComputePipelineState(function: nv12DebugFunction)
-            self.p010DebugPipeline = try device.makeComputePipelineState(function: p010DebugFunction)
-            self.bgraDebugPipeline = try device.makeComputePipelineState(function: bgraDebugFunction)
-            self.nv12GuidedPipeline = try device.makeComputePipelineState(function: nv12GuidedFunction)
-            self.p010GuidedPipeline = try device.makeComputePipelineState(function: p010GuidedFunction)
-            self.bgraGuidedPipeline = try device.makeComputePipelineState(function: bgraGuidedFunction)
-            self.nv12TemporalPipeline = try device.makeComputePipelineState(function: nv12TemporalFunction)
-            self.p010TemporalPipeline = try device.makeComputePipelineState(function: p010TemporalFunction)
-            self.bgraTemporalPipeline = try device.makeComputePipelineState(function: bgraTemporalFunction)
             func areaPipeline(_ name: String) throws -> MTLComputePipelineState {
                 guard let function = library.makeFunction(name: name) else {
                     throw HDRProcessorError.shaderFunctionMissing(name)
                 }
                 return try device.makeComputePipelineState(function: function)
             }
-            self.nv12AreaCoveragePipeline = try areaPipeline("highlightAreaCoverageNV12")
-            self.p010AreaCoveragePipeline = try areaPipeline("highlightAreaCoverageP010")
-            self.bgraAreaCoveragePipeline = try areaPipeline("highlightAreaCoverageBGRA")
             self.areaMeanPipeline = try areaPipeline("highlightAreaMean")
             self.areaMaxPipeline = try areaPipeline("highlightAreaMax")
             self.areaTentPipeline = try areaPipeline("highlightAreaTent")
+        } catch let error as HDRProcessorError {
+            throw error
         } catch {
             throw HDRProcessorError.pipelineCreationFailed(String(describing: error))
         }
@@ -208,6 +190,71 @@ internal final class MetalContext {
         var zero: Float16 = 0
         placeholderTexture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 2)
         self.areaPlaceholderTexture = placeholderTexture
+    }
+
+    /// The kernels for a frame. The build with the trim reading `table` is
+    /// compiled the first time a frame needs it.
+    func kernels(youtubeTrim: Bool, table: HDRYouTubeTrimTable = .grid) throws -> Kernels {
+        guard youtubeTrim else { return plainKernels }
+        trimKernelsLock.lock()
+        defer { trimKernelsLock.unlock() }
+        if let built = trimKernels[table] { return built }
+        let built = try Self.makeKernels(library: library, device: device, youtubeTrim: true, table: table)
+        trimKernels[table] = built
+        return built
+    }
+
+    var trimKernelsLoaded: Bool {
+        trimKernelsLock.lock()
+        defer { trimKernelsLock.unlock() }
+        return !trimKernels.isEmpty
+    }
+
+    func trimKernelsLoaded(table: HDRYouTubeTrimTable) -> Bool {
+        trimKernelsLock.lock()
+        defer { trimKernelsLock.unlock() }
+        return trimKernels[table] != nil
+    }
+
+    private static func makeKernels(
+        library: MTLLibrary, device: MTLDevice, youtubeTrim: Bool, table: HDRYouTubeTrimTable
+    ) throws -> Kernels {
+        let constants = MTLFunctionConstantValues()
+        var compiled = youtubeTrim
+        constants.setConstantValue(&compiled, type: .bool, index: youtubeTrimFunctionConstantIndex)
+        var lut = youtubeTrim && table == .lut
+        constants.setConstantValue(&lut, type: .bool, index: youtubeTrimLUTFunctionConstantIndex)
+        func pipeline(_ name: String) throws -> MTLComputePipelineState {
+            guard library.functionNames.contains(name) else {
+                throw HDRProcessorError.shaderFunctionMissing(name)
+            }
+            do {
+                let function = try library.makeFunction(name: name, constantValues: constants)
+                return try device.makeComputePipelineState(function: function)
+            } catch {
+                throw HDRProcessorError.pipelineCreationFailed(String(describing: error))
+            }
+        }
+        return Kernels(
+            nv12Pipeline: try pipeline("sdrNV12ToHDR"),
+            p010Pipeline: try pipeline("sdrP010ToHDR"),
+            bgraPipeline: try pipeline("sdrBGRA8ToHDR"),
+            nv12DebugPipeline: try pipeline("sdrNV12ToHDRDebug"),
+            p010DebugPipeline: try pipeline("sdrP010ToHDRDebug"),
+            bgraDebugPipeline: try pipeline("sdrBGRA8ToHDRDebug"),
+            nv12GuidedPipeline: try pipeline("sdrNV12ToHDRGuided"),
+            p010GuidedPipeline: try pipeline("sdrP010ToHDRGuided"),
+            bgraGuidedPipeline: try pipeline("sdrBGRA8ToHDRGuided"),
+            nv12TemporalPipeline: try pipeline("estimateNV12TemporalLuminance"),
+            p010TemporalPipeline: try pipeline("estimateP010TemporalLuminance"),
+            bgraTemporalPipeline: try pipeline("estimateBGRATemporalLuminance"),
+            nv12AreaCoveragePipeline: try pipeline("highlightAreaCoverageNV12"),
+            p010AreaCoveragePipeline: try pipeline("highlightAreaCoverageP010"),
+            bgraAreaCoveragePipeline: try pipeline("highlightAreaCoverageBGRA"),
+            nv12BroadCoveragePipeline: try pipeline("broadSurfaceCoverageNV12"),
+            p010BroadCoveragePipeline: try pipeline("broadSurfaceCoverageP010"),
+            bgraBroadCoveragePipeline: try pipeline("broadSurfaceCoverageBGRA")
+        )
     }
 
     func threadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {

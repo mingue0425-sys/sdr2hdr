@@ -14,6 +14,7 @@ public enum UndecodableVideoAdvice {
     /// The first video track. A container AVFoundation cannot open (WebM,
     /// the yt-dlp default) throws the conversion advice.
     public static func videoTrack(of asset: AVAsset, url: URL) async throws -> AVAssetTrack? {
+        _ = SupplementalVideoDecoders.vp9IsDecodable
         do {
             return try await asset.loadTracks(withMediaType: .video).first
         } catch {
@@ -28,6 +29,7 @@ public enum UndecodableVideoAdvice {
 
     /// Nil when the track is decodable.
     public static func check(track: AVAssetTrack, url: URL) async throws -> String? {
+        _ = SupplementalVideoDecoders.vp9IsDecodable
         guard try await !track.load(.isDecodable) else { return nil }
         let codec = try await track.load(.formatDescriptions).first
             .map { fourCC(CMFormatDescriptionGetMediaSubType($0)) } ?? "unknown"
