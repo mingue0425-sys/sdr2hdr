@@ -1,0 +1,350 @@
+{
+ "tuneCached": {
+  "louoAll": {
+   "0CERqxxRtfk": {
+    "darkBias": -0.19587170217931532,
+    "darkPixels": 71627,
+    "share8": 0.05165823999210289
+   },
+   "1XBSMop4F4E": {
+    "darkBias": 1.7404978797900323,
+    "darkPixels": 50320,
+    "share8": 0.07249154975228041
+   },
+   "1XKFyoQHFbw": {
+    "darkBias": -0.6292055898295006,
+    "darkPixels": 12383,
+    "share8": 0.23984778724687836
+   },
+   "2yChdcmnMjI": {
+    "darkBias": 0.22107255652785043,
+    "darkPixels": 96855,
+    "share8": 0.07373356005802616
+   },
+   "4I4X0VjUeOw": {
+    "darkBias": 0.5987464559161767,
+    "darkPixels": 42568,
+    "share8": 0.09459081229084271
+   },
+   "5nlao6CYwNg": {
+    "darkBias": 1.2514113470399848,
+    "darkPixels": 18779,
+    "share8": 0.0800135760044122
+   },
+   "7QXvVPpMtAU": {
+    "darkBias": 1.2830212803532728,
+    "darkPixels": 52995,
+    "share8": 0.08088850563699658
+   },
+   "8szlB4fjWBc": {
+    "darkBias": -0.012149823521207467,
+    "darkPixels": 97374,
+    "share8": 0.13435403780817146
+   },
+   "9AUdaAiXoXA": {
+    "darkBias": 0.26955529934316413,
+    "darkPixels": 28396,
+    "share8": 0.14425202466950865
+   },
+   "9rmtaiUXvUU": {
+    "darkBias": -0.0422428877318674,
+    "darkPixels": 25517,
+    "share8": 0.10468890588101622
+   },
+   "FSNu3wW0vsk": {
+    "darkBias": 0.7334130319153751,
+    "darkPixels": 104447,
+    "share8": 0.0837723605807397
+   },
+   "NGexPyAJgMA": {
+    "darkBias": 1.2385649572322883,
+    "darkPixels": 76365,
+    "share8": 0.04780687372152215
+   },
+   "OeDWcncRfwc": {
+    "darkBias": 0.14169100966147716,
+    "darkPixels": 97554,
+    "share8": 0.03680448134147346
+   },
+   "Ozi4u1URmYY": {
+    "darkBias": 1.7370435403070419,
+    "darkPixels": 143218,
+    "share8": 0.16566330964035433
+   },
+   "QIVkHVAEoXA": {
+    "darkBias": 1.178280308132045,
+    "darkPixels": 58539,
+    "share8": 0.05049788646486425
+   },
+   "Qqzzn4q-MXg": {
+    "darkBias": -11.519813961374856,
+    "darkPixels": 55034,
+    "share8": 0.7741501920781553
+   },
+   "S05vF2gMZaQ": {
+    "darkBias": -0.05185365103733811,
+    "darkPixels": 23362,
+    "share8": 0.15597018596871004
+   },
+   "WSMX4_qI_Hg": {
+    "darkBias": 0.1260028869724846,
+    "darkPixels": 61972,
+    "share8": 0.07434292485795023
+   },
+   "a2RiqFAohlo": {
+    "darkBias": -0.26170216790309836,
+    "darkPixels": 42958,
+    "share8": 0.20435593826136286
+   },
+   "aAmajD-DzTY": {
+    "darkBias": -0.16072836381055702,
+    "darkPixels": 8496,
+    "share8": 0.1399670204112637
+   },
+   "bQ3IxbavILA": {
+    "darkBias": 0.386896744449145,
+    "darkPixels": 54273,
+    "share8": 0.1157565752470943
+   },
+   "c2S1Oe7e3bg": {
+    "darkBias": -0.2829793009052464,
+    "darkPixels": 204938,
+    "share8": 0.13617372700877545
+   },
+   "fPWoqFuf6OI": {
+    "darkBias": -0.6530717937022356,
+    "darkPixels": 12301,
+    "share8": 0.35149910973554965
+   },
+   "j99uPnmEtXo": {
+    "darkBias": 1.2992225874502024,
+    "darkPixels": 87653,
+    "share8": 0.21104362653995745
+   },
+   "jIv-ebTYGrU": {
+    "darkBias": -0.09087321597493873,
+    "darkPixels": 19492,
+    "share8": 0.25202284863609326
+   },
+   "ny5foKuN0c0": {
+    "darkBias": -0.17404666398669222,
+    "darkPixels": 22077,
+    "share8": 0.08727195394267138
+   },
+   "oKLGob5kZDY": {
+    "darkBias": -0.21416221629511042,
+    "darkPixels": 74420,
+    "share8": 0.3711256861542333
+   },
+   "pxMhfO-0VXk": {
+    "darkBias": -0.20738201776264292,
+    "darkPixels": 7153,
+    "share8": 0.2398662177921535
+   },
+   "rjQX-XKilF8": {
+    "darkBias": 0.43248093917603553,
+    "darkPixels": 55122,
+    "share8": 0.13733447244767194
+   },
+   "uNMiKwHot0I": {
+    "darkBias": -0.6348086413957642,
+    "darkPixels": 58449,
+    "share8": 0.2532068734965088
+   },
+   "xWyeg5qYL2I": {
+    "darkBias": -0.37275976847998443,
+    "darkPixels": 11696,
+    "share8": 0.12962922379003855
+   },
+   "zWpnFNYlggE": {
+    "darkBias": 0.03428631114956592,
+    "darkPixels": 870,
+    "share8": 0.14578495123084068
+   }
+  },
+  "louoSound": {
+   "0CERqxxRtfk": {
+    "darkBias": -0.29299834294686644,
+    "darkPixels": 71627,
+    "share8": 0.05203458689757503
+   },
+   "1XBSMop4F4E": {
+    "darkBias": 0.9196653390082594,
+    "darkPixels": 50320,
+    "share8": 0.07145128181383217
+   },
+   "1XKFyoQHFbw": {
+    "darkBias": -0.6592016992666349,
+    "darkPixels": 12383,
+    "share8": 0.23927433763254807
+   },
+   "2yChdcmnMjI": {
+    "darkBias": -0.18300302737522825,
+    "darkPixels": 96855,
+    "share8": 0.07368872749164994
+   },
+   "4I4X0VjUeOw": {
+    "darkBias": -0.37863546601680115,
+    "darkPixels": 42568,
+    "share8": 0.09673562519014299
+   },
+   "5nlao6CYwNg": {
+    "darkBias": 0.2505551774067187,
+    "darkPixels": 18779,
+    "share8": 0.07776831373624042
+   },
+   "7QXvVPpMtAU": {
+    "darkBias": 0.8320031886577851,
+    "darkPixels": 52995,
+    "share8": 0.08088850563699658
+   },
+   "8szlB4fjWBc": {
+    "darkBias": -0.16619686699772984,
+    "darkPixels": 97374,
+    "share8": 0.13535897850733639
+   },
+   "9AUdaAiXoXA": {
+    "darkBias": -0.4625000174525645,
+    "darkPixels": 28396,
+    "share8": 0.15343748002247576
+   },
+   "9rmtaiUXvUU": {
+    "darkBias": -0.3012953564791599,
+    "darkPixels": 25517,
+    "share8": 0.10637788239195925
+   },
+   "FSNu3wW0vsk": {
+    "darkBias": -0.20736241739581232,
+    "darkPixels": 104447,
+    "share8": 0.08604411086392404
+   },
+   "NGexPyAJgMA": {
+    "darkBias": 0.769845607493431,
+    "darkPixels": 76365,
+    "share8": 0.04788182570540747
+   },
+   "OeDWcncRfwc": {
+    "darkBias": 0.044011106445346795,
+    "darkPixels": 97554,
+    "share8": 0.03704551209882871
+   },
+   "Ozi4u1URmYY": {
+    "darkBias": 1.4089736569075475,
+    "darkPixels": 143218,
+    "share8": 0.14718403630839633
+   },
+   "QIVkHVAEoXA": {
+    "darkBias": 0.7043403155035857,
+    "darkPixels": 58539,
+    "share8": 0.05087299560901649
+   },
+   "Qqzzn4q-MXg": {
+    "darkBias": -11.51981396902376,
+    "darkPixels": 55034,
+    "share8": 0.7741501920781553
+   },
+   "S05vF2gMZaQ": {
+    "darkBias": -0.006176448433571018,
+    "darkPixels": 23362,
+    "share8": 0.15647446620092492
+   },
+   "WSMX4_qI_Hg": {
+    "darkBias": -0.5612724654007964,
+    "darkPixels": 61972,
+    "share8": 0.0784297043541673
+   },
+   "a2RiqFAohlo": {
+    "darkBias": -0.365708850998125,
+    "darkPixels": 42958,
+    "share8": 0.20549706029911827
+   },
+   "aAmajD-DzTY": {
+    "darkBias": -0.466305353118282,
+    "darkPixels": 8496,
+    "share8": 0.1396410225571525
+   },
+   "bQ3IxbavILA": {
+    "darkBias": -0.21855530000517484,
+    "darkPixels": 54273,
+    "share8": 0.12021658564466456
+   },
+   "c2S1Oe7e3bg": {
+    "darkBias": -0.46062183076056035,
+    "darkPixels": 204938,
+    "share8": 0.1381570605046771
+   },
+   "fPWoqFuf6OI": {
+    "darkBias": -0.5451378922716019,
+    "darkPixels": 12301,
+    "share8": 0.3498380794187589
+   },
+   "j99uPnmEtXo": {
+    "darkBias": 1.0352311170000459,
+    "darkPixels": 87653,
+    "share8": 0.21206228165973726
+   },
+   "jIv-ebTYGrU": {
+    "darkBias": -0.4291250272334545,
+    "darkPixels": 19492,
+    "share8": 0.24544339845216773
+   },
+   "ny5foKuN0c0": {
+    "darkBias": -0.2827011826688421,
+    "darkPixels": 22077,
+    "share8": 0.08770639972049642
+   },
+   "oKLGob5kZDY": {
+    "darkBias": -1.6887819629670042,
+    "darkPixels": 74420,
+    "share8": 0.35634722156686954
+   },
+   "pxMhfO-0VXk": {
+    "darkBias": -0.22338020135315298,
+    "darkPixels": 7153,
+    "share8": 0.23888485488591107
+   },
+   "rjQX-XKilF8": {
+    "darkBias": -0.09414538273232292,
+    "darkPixels": 55122,
+    "share8": 0.1341461904673464
+   },
+   "uNMiKwHot0I": {
+    "darkBias": -0.9001264321658267,
+    "darkPixels": 58449,
+    "share8": 0.2545096120044941
+   },
+   "xWyeg5qYL2I": {
+    "darkBias": -1.0703068693143971,
+    "darkPixels": 11696,
+    "share8": 0.13058723713334858
+   },
+   "zWpnFNYlggE": {
+    "darkBias": -0.09970277282664283,
+    "darkPixels": 870,
+    "share8": 0.14487214223047942
+   }
+  },
+  "flagged": [
+   "Qqzzn4q-MXg"
+  ],
+  "unchecked": []
+ },
+ "version": "v10-pair-quality-v1",
+ "rule": {
+  "darkHlgCodeLuma": 0.15,
+  "threshold": 4.5,
+  "fallbackPixels": 500,
+  "share8Threshold": 0.54,
+  "minFrames": 3,
+  "correlation": 0.9,
+  "hlgSeconds": [
+   2.25,
+   5.25,
+   8.25
+  ],
+  "size": [
+   256,
+   144
+  ]
+ }
+}
