@@ -15,7 +15,11 @@ noise-gated gain guidance (`--gain-guidance noise-gated`). Next steps and the
 evidence behind them are in [improvement research notes](docs/IMPROVEMENT_RESEARCH_NOTES.md).
 The [open-content v2 Frozen result](docs/OPEN_CONTENT_V2_FROZEN_RESULT.md) records the second
 one-use Virgin Frozen evaluation (PROMOTE_CALIBRATED_V4: +23.07% over V2), which made
-`calibrated-v5` the default preset.
+`calibrated-v5` the default preset. Since 2026-11-11 the player's own default is
+`calibrated-v6-youtube` under its YouTube decode (and v5 under any other decode); the
+tools' default (`HDRPresetResolver.productionDefault`) is still v5.
+`calibrated-v7-youtube` (2026-11-14, opt-in) adds a fitted correction of that decode and beats v6
+by about 5% on a one-shot Test ([report](docs/YOUTUBE_4K_V7_PRESET_REPORT.md)).
 The [open-content v2 dataset](docs/OPEN_CONTENT_V2_DATASET.md) adds a new,
 unexposed Virgin Frozen holdout and rebalances Tune across grading styles.
 The [development roadmap](docs/DEVELOPMENT_ROADMAP.md) orders the next steps:
@@ -130,11 +134,15 @@ Results against YouTube's own HLG rendition (open-content v2, round 7):
 - The absolute level is within about 6% of the HDR rendition (median level gain 0.93–0.95). The default decode is 20–30% too dark.
 - Use the flag only for such renditions. An upload that is SDR at the source has no HDR original, and the curve does not apply to it.
 
-YouTube serves VP9 or AV1, usually in WebM. AVFoundation cannot open WebM or
-decode its VP9 (checked on an M2), and AV1 may fail too. `HDRPlayer` converts
-such an input once with VideoToolbox HEVC, then plays it:
+YouTube serves VP9 or AV1, usually in WebM. AVFoundation does not open WebM,
+and decodes VP9 only after the process registers the system VP9 decoder
+(`SupplementalVideoDecoders`; hardware on an M2, 3840x2160 60 fps at over
+200 fps, 8-bit and 10-bit). The M2 has no AV1 decoder. `HDRPlayer` prepares
+such an input once, then plays it:
+- VP9 is repackaged into MP4: the same video packets, no second encode, no wait;
+- AV1, or VP9 on a Mac without the decoder, is converted with VideoToolbox HEVC;
 - colour tags are kept;
-- 10-bit sources stay 10-bit (Main10) and keep their transfer (checked with HLG);
+- 10-bit sources stay 10-bit and keep their transfer (checked with HLG);
 - the copy goes to `.build/converted/` beside the binary, or to `--convert-dir DIR`;
 - the copy is reused while the source file is unchanged.
 
@@ -151,6 +159,68 @@ equivalent ffmpeg command instead.
 - `--sdr-transfer bt709-oetf` starts in that mode.
 - The calibration presets and `HDRSample` keep the historical inverse OETF.
 
+**Preset `calibrated-v6-youtube` (the player's default since 2026-11-11; `--preset calibrated-v5` or the settings window for the previous one).**
+- The YouTube decode returns light relative to the HLG peak, so with `calibrated-v5` HLG reference white lands near 0.2× SDR white and only highlights rise above it.
+- The new preset adds an output level of 4.26 (`HDRConfiguration.youtubeOutputLevel`) and an almost flat curve. Reference white lands near SDR white and the on-screen peak is 5.02× SDR white, like the HDR rendition.
+- One-shot Test, 7 4K K-Choreo uploads seen by no calibration, error against the HDR rendition (`docs/KCHOREO_4K_PRESET_REPORT.md`):
+
+  | | on screen (absolute) | shape only |
+  |---|---:|---:|
+  | v5, YouTube decode | 0.751 | 0.169 |
+  | v5, plain decode | 0.228 | 0.238 |
+  | `calibrated-v6-youtube` | **0.106** | **0.108** |
+
+- It is only for the YouTube decodes. With any other decode the player uses `calibrated-v5` (Y switches both). `HDRSample`, `HDRBenchmark` and the calibration tools still default to `calibrated-v5`.
+- The picture is 2.5–3× brighter than v5's YouTube mode, matching the HDR rendition's level within a few percent on the sheets (`scripts/render-youtube-preset-sheets.sh`).
+- Skin protection is therefore off by default. With it on, faces are held near the 0.65 ceiling, and cream fabric (it passes the skin colour test) is flattened into grey patches.
+- A preset or skin setting chosen earlier in the settings window is remembered and still wins over these defaults.
+
+**Preset `calibrated-v7-youtube` (opt-in: `--preset calibrated-v7-youtube` or the settings window; the default stays v6).**
+- It is v6 plus a correction of the YouTube decode itself (`HDRConfiguration.youtubeToneTrim`, `youtubeChromaTrim`: two fitted 13 × 3 grids over code luma and saturation), with all nine values searched together.
+- One-shot Test, 13 4K uploads (10 K-Choreo, 3 fancams) seen by no calibration and no fit (`docs/YOUTUBE_4K_V7_PRESET_REPORT.md`):
+
+  | | on screen (absolute) | shape only |
+  |---|---:|---:|
+  | `calibrated-v6-youtube` | 0.1178 | 0.1221 |
+  | `calibrated-v7-youtube` | **0.1122** | **0.1162** |
+
+- The gain is small (about 5%; about 1% for the median K-Choreo window, 7–8% for fancams) and almost all of it is colour: bright pale colours and mid-saturation midtones are slightly less saturated, as in the HDR rendition.
+- It costs GPU time: +0.25 ms per frame at 2560 × 1440 and +0.59 ms at 3840 × 2160 on an M2 (v6: 1.17 ms and 2.57 ms). Presets without the trim are unaffected.
+- It is fitted for `youtube-hlg-v2` only. Under `youtube-hlg` the player uses v6, under any other decode v5.
+
+**Preset `calibrated-v8-youtube` (opt-in: `--preset calibrated-v8-youtube` or the settings window; the default stays v6).**
+- v6 with the same decode correction at tone 0.9 and chroma 1 and the level raised by 15%, chosen by a tone × level search under a new dark gate that measures dark detail against the HDR master.
+- One-shot Test, 18 new 4K uploads (12 K-Choreo, 6 fancams) seen by no calibration, fit or search (`docs/YOUTUBE_4K_V8_PRESET_REPORT.md`):
+
+  | | on screen (absolute) | shape only |
+  |---|---:|---:|
+  | `calibrated-v6-youtube` | 0.1036 | 0.1110 |
+  | `calibrated-v7-youtube` | 0.0965 | 0.1035 |
+  | `calibrated-v8-youtube` | **0.0817** | **0.0840** |
+
+- Most of the gain is tone: shadows and dark backgrounds are darker, as in the HDR rendition (shadow error −43% against v6). 94% of Test windows improve on v6; the three that get worse are one dim K-Choreo stage (up to +11%).
+- Same decode rules and GPU cost as v7.
+
+**Preset `calibrated-v9-youtube` (opt-in: `--preset calibrated-v9-youtube` or the settings window; the default stays v6).**
+- v6 with the decode correction read from a static 17³ table over the SDR R'G'B' codes (youtube-hlg-lut-v1) instead of v8's 13×3 grid, at tone 0.95 and chroma 1, chosen by v8's tone × level search and gates.
+- One-shot Test, 18 new 4K uploads (2 K-Choreo, 16 fancams; 54 windows) seen by no calibration, fit or search (`docs/YOUTUBE_LUT_V9_PRESET_REPORT.md`):
+
+  | | on screen (absolute) | shape only |
+  |---|---:|---:|
+  | `calibrated-v6-youtube` | 0.1059 | 0.1103 |
+  | `calibrated-v8-youtube` | 0.0847 | 0.0853 |
+  | `calibrated-v9-youtube` | **0.0794** | **0.0789** |
+
+- About 6% better than v8 on Test (12% on Validation), mostly tone: luminance, midtones and shadows closer to the master. 42 of 54 windows improve on v8; one fancam is up to 1.9× worse than v8 there (still well ahead of v6).
+- The player maps from its real peak, about 5.74× SDR white, not level × headroom (8.03×): the table darkens bright colours (`youtubePeakScale`).
+- Known limit: pure white comes out about 13% dimmer than a slightly yellow near-white, so a warm clipped light can show a slightly dimmer core. See the report.
+- Same decode rules as v7 and v8. GPU: 3.48 ms per 4K frame on an M2 (v8 3.29 ms, v6 2.72 ms).
+
+**Preset `experimental-youtube-tone-trim` (opt-in, experimental).**
+- v6 with the same decode correction at tone 0.75 and chroma 1 and the level raised by 10%. Shadows and dark backgrounds are darker, as in the HDR rendition.
+- It is not a calibrated preset. On Validation it scores 0.085 against v6's 0.101 (absolute) and 0.085 against 0.105 (shape), but v7's search did not select it (it failed one Tune gate, black crush) and it was never scored on Test. Under v8's new dark gate it passes every gate (it is v8's grid point `grid_t075_l1100`); v8 is the stronger tone setting that search selected. Near-black contrast loss and structure error are higher than v6's. See "A stronger candidate the gate rejected" in the report.
+- Same decode rules and GPU cost as v7.
+
 ### Skin highlight protection
 
 SDR has no way to tell bright diffuse skin from a specular highlight: both sit near the top of the code range. The expansion curve sends that range towards peak brightness.
@@ -159,7 +229,7 @@ On toon-shaded CG and anime (MMD renders, for example), large bright skin areas 
 - with `calibrated-v5`, skin at (255, 232, 220) came out at 1032 nits;
 - pure white comes out at 1323 nits.
 
-`HDRPlayer` enables skin protection by default (`--skin-protection off|weak|on`, also in settings).
+`HDRPlayer` has skin protection off by default since `calibrated-v6-youtube` became its default (`--skin-protection off|weak|on`, also in settings). At that preset's level ordinary faces and cream fabric sit above the ceiling and would turn grey and flat. Turn it on for toon-shaded skin such as MMD.
 
 How it works:
 - **Candidates:** bright warm or neutral pixels.
@@ -234,8 +304,9 @@ How the app behaves:
 - on the command line, `HDRPlayer https://youtu.be/<id>`.
 
 How the video is fetched:
-- The installed `yt-dlp` downloads H.264 up to 1080p with AAC audio and merges them into MP4 with ffmpeg. AVFoundation decodes that directly.
-- Videos without an H.264 rendition fall back to the best format up to 1080p, which the WebM/VP9 converter then turns into HEVC.
+- The installed `yt-dlp` downloads the SDR rendition with AAC audio and merges them into MP4 with ffmpeg. On a Mac that decodes VP9 (Apple silicon) it takes VP9 with the short side up to 1440; otherwise H.264 with the short side up to 1080. AVFoundation decodes either directly.
+- The limit is on the short side. Until 2026-11-13 it was on the height, which gave portrait videos 480x854; those files (`<id>.mp4`) stay in the cache unused, and new downloads are `<id>-q2.mp4`.
+- A video with only a rendition this Mac cannot decode (AV1 on an M2) is converted to HEVC afterwards.
 - Browser cookies are never read (`--no-cookies --no-cookies-from-browser`). A bot check is reported as such.
 - Files go to `.build/youtube/<id>.mp4` with the title in `<id>.title.txt`. A finished download is reused; partial downloads are removed.
 
