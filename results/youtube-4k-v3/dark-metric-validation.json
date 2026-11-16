@@ -1,0 +1,13 @@
+{
+  "anchorClipSlope" : 0.3748002307302281,
+  "anchorLoss" : 0.1247461772323588,
+  "anchorSlope" : 0.9230188377962409,
+  "anchorSlopeAtLeastOne" : false,
+  "passed" : true,
+  "plainDecodeLoss" : 0.1258420267875636,
+  "plainDecodeSlope" : 0.9244932152506923,
+  "reasons" : [
+
+  ],
+  "tuneCoverage" : 0.9565217391304348
+}

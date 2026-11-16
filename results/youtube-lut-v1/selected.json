@@ -1,0 +1,13 @@
+{
+  "chromaTrim" : 1,
+  "contrastStrength" : 0.29470345,
+  "highlightStrength" : 0.03439131,
+  "masteringHeadroom" : 1.177778,
+  "outputLevel" : 6.8148537,
+  "peakRatio" : 5.5154357,
+  "saturationCompensation" : 0.16810873,
+  "shadowProtection" : 0.5066481,
+  "temporalStability" : 0.81007504,
+  "toneTrim" : 0.95,
+  "trimTable" : "lut"
+}

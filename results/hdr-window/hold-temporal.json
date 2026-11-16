@@ -1,0 +1,77 @@
+[
+  {
+    "decode" : "youtube-hlg-v2",
+    "input" : "-o6iP4b9BkA.mp4",
+    "off" : {
+      "flicker" : 0.034381328818683173,
+      "frames" : 300,
+      "meanLuminance" : 0.10262925780426055,
+      "midtoneScaleMax" : 1,
+      "midtoneScaleMin" : 1,
+      "pumping" : 0.042733886202866299
+    },
+    "on" : {
+      "flicker" : 0.033309230277646616,
+      "frames" : 300,
+      "meanLuminance" : 0.055058610656674924,
+      "midtoneScaleMax" : 0.5464094877243042,
+      "midtoneScaleMin" : 0.54512977600097656,
+      "pumping" : 0.04244778634266802
+    },
+    "preset" : "calibrated-v7-youtube",
+    "ratio" : {
+      "flicker" : 0.9688174198649947,
+      "pumping" : 0.99330508208778145
+    }
+  },
+  {
+    "decode" : "youtube-hlg-v2",
+    "input" : "6bEmouG4gus.mp4",
+    "off" : {
+      "flicker" : 0.005434587846335672,
+      "frames" : 300,
+      "meanLuminance" : 0.61010800891766337,
+      "midtoneScaleMax" : 1,
+      "midtoneScaleMin" : 1,
+      "pumping" : 0.0016752712338055503
+    },
+    "on" : {
+      "flicker" : 0.0042733633075627935,
+      "frames" : 300,
+      "meanLuminance" : 0.28242457616986555,
+      "midtoneScaleMax" : 0.5464094877243042,
+      "midtoneScaleMin" : 0.5452083945274353,
+      "pumping" : 0.0013637331845223262
+    },
+    "preset" : "calibrated-v7-youtube",
+    "ratio" : {
+      "flicker" : 0.78632702762255535,
+      "pumping" : 0.81403724782193421
+    }
+  },
+  {
+    "decode" : "youtube-hlg-v2",
+    "input" : "6rCfzAajpAI.mp4",
+    "off" : {
+      "flicker" : 0.017359344142552025,
+      "frames" : 300,
+      "meanLuminance" : 0.27739047680764539,
+      "midtoneScaleMax" : 1,
+      "midtoneScaleMin" : 1,
+      "pumping" : 0.011208171207052801
+    },
+    "on" : {
+      "flicker" : 0.014099387816424796,
+      "frames" : 300,
+      "meanLuminance" : 0.1305573515715423,
+      "midtoneScaleMax" : 0.5464094877243042,
+      "midtoneScaleMin" : 0.54513657093048096,
+      "pumping" : 0.0077722094485283737
+    },
+    "preset" : "calibrated-v7-youtube",
+    "ratio" : {
+      "flicker" : 0.81220740257483148,
+      "pumping" : 0.69344135675208718
+    }
+  }
+]

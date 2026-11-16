@@ -1,0 +1,18 @@
+HDROverlayPipelineBenchmark
+device: Apple M2
+size: 2560x1664, input: captured half float -> BGRA (BT.709 tag), preset: calibrated-v7-youtube, area highlights: 1.0, broad surface sdr: 1.0, midtone anchor: on, sdr transfer: youtube-hlg-v2, warmup: 30, measured: 300
+conversion GPU p50: 0.694 ms, p95: 0.998 ms
+processing GPU p50: 1.808 ms, p95: 3.051 ms
+presentation (span starts with the earlier buffers; overlaps them) GPU p50: 3.051 ms, p95: 4.428 ms
+frame (first start to last end) GPU p50: 3.169 ms, p95: 4.630 ms
+scope: one frame in flight, offscreen presentation; excludes capture, compositing and display pacing
+
+HDROverlayPipelineBenchmark
+device: Apple M2
+size: 2560x1664, input: BGRA as captured (no conversion), preset: calibrated-v7-youtube, area highlights: 1.0, broad surface sdr: 1.0, midtone anchor: on, sdr transfer: youtube-hlg-v2, warmup: 30, measured: 300
+conversion GPU p50: 0.000 ms, p95: 0.000 ms
+processing GPU p50: 1.804 ms, p95: 1.933 ms
+presentation (span starts with the earlier buffers; overlaps them) GPU p50: 2.320 ms, p95: 2.916 ms
+frame (first start to last end) GPU p50: 2.315 ms, p95: 2.905 ms
+scope: one frame in flight, offscreen presentation; excludes capture, compositing and display pacing
+

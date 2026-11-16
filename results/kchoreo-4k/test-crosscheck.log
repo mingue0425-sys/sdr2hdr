@@ -1,0 +1,53 @@
+[HDRCalibrate preset-study] prepare Test 21 (one-time)
+[HDRCalibrate V2] decode/align k4k_1ids5z_DRPo_w40
+[HDRCalibrate V2] decode/align k4k_1ids5z_DRPo_w70
+[HDRCalibrate V2] decode/align k4k_1ids5z_DRPo_w20
+[HDRCalibrate V2] decode/align k4k_EEUR2TRM9XQ_w20
+[HDRCalibrate V2] decode/align k4k_EEUR2TRM9XQ_w40
+[HDRCalibrate V2] decode/align k4k_EEUR2TRM9XQ_w70
+[HDRCalibrate V2] decode/align k4k_ShWikZ_Kbnk_w20
+[HDRCalibrate V2] decode/align k4k_ShWikZ_Kbnk_w40
+[HDRCalibrate V2] decode/align k4k_ShWikZ_Kbnk_w70
+[HDRCalibrate V2] decode/align k4k_uTsDU-BrS0U_w20
+[HDRCalibrate V2] decode/align k4k_uTsDU-BrS0U_w40
+[HDRCalibrate V2] decode/align k4k_uTsDU-BrS0U_w70
+[HDRCalibrate V2] decode/align k4k_Zsm9Sf4D9LY_w20
+[HDRCalibrate V2] decode/align k4k_Zsm9Sf4D9LY_w40
+[HDRCalibrate V2] decode/align k4k_Zsm9Sf4D9LY_w70
+[HDRCalibrate V2] decode/align k4k_a2RiqFAohlo_w20
+[HDRCalibrate V2] decode/align k4k_a2RiqFAohlo_w40
+[HDRCalibrate V2] decode/align k4k_a2RiqFAohlo_w70
+[HDRCalibrate V2] decode/align k4k_nI6Zp5P13Ow_w20
+[HDRCalibrate V2] decode/align k4k_nI6Zp5P13Ow_w40
+[HDRCalibrate V2] decode/align k4k_nI6Zp5P13Ow_w70
+[HDRCalibrate preset-study] v5-youtube: Test absolute 0.75138 shape 0.16878
+[HDRCalibrate preset-study] candidate-youtube: Test absolute 0.10638 shape 0.10793
+[HDRCalibrate preset-study] decode-at-reference-white: Test absolute 0.13821 shape 0.10849
+[HDRCalibrate preset-study] v5-plain: Test absolute 0.22848 shape 0.23780
+[HDRCalibrate preset-study] v2-plain: Test absolute 0.31113 shape 0.27330
+[HDRCalibrate preset-study] v5-youtube-player: Test absolute 0.75248 shape 0.16592
+[HDRCalibrate preset-study] candidate-youtube-player: Test absolute 0.12386 shape 0.12428
+[HDRCalibrate preset-study] v5-youtube-skin-only: Test absolute 0.75246 shape 0.16764
+[HDRCalibrate preset-study] candidate-youtube-skin-only: Test absolute 0.12381 shape 0.12425
+[HDRCalibrate preset-study] candidate-youtube-player-skin-weak: Test absolute 0.11152 shape 0.11205
+[HDRCalibrate preset-study] verdict CANDIDATE_BEATS_V5: absolute 0.10638 vs v5-youtube 0.75138 / v5-plain 0.22848; shape 0.10793 vs 0.16878 / 0.23780
+[HDRCalibrate preset-study] crosscheck: prepare 10 Tune/Validation pairs of ["ASC StEM2", "ASC StEM3 Warped Cybercity", "Netflix Sol Levante", "Netflix Sparks"]
+[HDRCalibrate V2] decode/align netflix_sollevante_t090
+[HDRCalibrate V2] decode/align netflix_sollevante_t150
+[HDRCalibrate V2] decode/align netflix_sollevante_t030
+[HDRCalibrate V2] decode/align netflix_sollevante_t175
+[HDRCalibrate V2] decode/align aswf_stem3_warped_t079
+[HDRCalibrate V2] decode/align aswf_stem3_warped_t158
+[HDRCalibrate V2] decode/align aswf_stem2_t300
+[HDRCalibrate V2] decode/align netflix_sparks_f02067
+[HDRCalibrate V2] decode/align aswf_stem2_t450
+[HDRCalibrate V2] decode/align netflix_sparks_f06200
+[HDRCalibrate preset-study] tune v5 (plain): absolute 0.39725 shape 0.30200
+[HDRCalibrate preset-study] tune candidate (plain): absolute 0.51440 shape 0.42795
+[HDRCalibrate preset-study] tune v5 (toe): absolute 0.29603 shape 0.21245
+[HDRCalibrate preset-study] tune candidate (toe): absolute 0.42767 shape 0.33418
+[HDRCalibrate preset-study] validation v5 (plain): absolute 0.68428 shape 0.43369
+[HDRCalibrate preset-study] validation candidate (plain): absolute 0.57248 shape 0.50995
+[HDRCalibrate preset-study] validation v5 (toe): absolute 0.50674 shape 0.29827
+[HDRCalibrate preset-study] validation candidate (toe): absolute 0.41327 shape 0.35935
+exit=0

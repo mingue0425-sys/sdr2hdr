@@ -1,0 +1,108 @@
+[HDRCalibrate preset-study] prepare Tune 21 + Validation 27; Test is not read
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w70
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w20
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w40
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w40
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w20
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w70
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w20
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w40
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w70
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w20
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w40
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w70
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w20
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w40
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w70
+[HDRCalibrate preset-study] excluded k4k_jIv-ebTYGrU_w70: alignmentFailed("k4k_jIv-ebTYGrU_w70: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.8406960975973734, p10 0.7008225319083285")
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w20
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w40
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w70
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w20
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w40
+[HDRCalibrate preset-study] excluded k4k_rjQX-XKilF8_w40: alignmentFailed("k4k_rjQX-XKilF8_w40: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.9170412324318887, p10 0.8396930624870609")
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w70
+[HDRCalibrate preset-study] excluded k4k_rjQX-XKilF8_w70: alignmentFailed("k4k_rjQX-XKilF8_w70: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.23482610480033747, p10 0.09766059205608606")
+[HDRCalibrate V2] decode/align k4k_xWyeg5qYL2I_w20
+[HDRCalibrate V2] decode/align k4k_xWyeg5qYL2I_w40
+[HDRCalibrate V2] decode/align k4k_xWyeg5qYL2I_w70
+[HDRCalibrate V2] decode/align k4k_pxMhfO-0VXk_w20
+[HDRCalibrate V2] decode/align k4k_pxMhfO-0VXk_w40
+[HDRCalibrate V2] decode/align k4k_pxMhfO-0VXk_w70
+[HDRCalibrate V2] decode/align k4k_0FCM13lr2xU_w20
+[HDRCalibrate V2] decode/align k4k_0FCM13lr2xU_w40
+[HDRCalibrate V2] decode/align k4k_0FCM13lr2xU_w70
+[HDRCalibrate V2] decode/align k4k_72EnmzVeOOw_w20
+[HDRCalibrate V2] decode/align k4k_72EnmzVeOOw_w40
+[HDRCalibrate V2] decode/align k4k_72EnmzVeOOw_w70
+[HDRCalibrate V2] decode/align k4k_BXa_OjjJIDY_w20
+[HDRCalibrate V2] decode/align k4k_BXa_OjjJIDY_w40
+[HDRCalibrate V2] decode/align k4k_BXa_OjjJIDY_w70
+[HDRCalibrate V2] decode/align k4k_Yy5W59zJn_A_w20
+[HDRCalibrate V2] decode/align k4k_Yy5W59zJn_A_w40
+[HDRCalibrate V2] decode/align k4k_Yy5W59zJn_A_w70
+[HDRCalibrate V2] decode/align k4k_ptNuFAIfykE_w20
+[HDRCalibrate V2] decode/align k4k_ptNuFAIfykE_w40
+[HDRCalibrate V2] decode/align k4k_ptNuFAIfykE_w70
+[HDRCalibrate V2] decode/align k4k_sQcbGTVzzVQ_w20
+[HDRCalibrate V2] decode/align k4k_sQcbGTVzzVQ_w40
+[HDRCalibrate V2] decode/align k4k_sQcbGTVzzVQ_w70
+[HDRCalibrate V2] decode/align k4k_yFTAYXDTjqI_w20
+[HDRCalibrate V2] decode/align k4k_yFTAYXDTjqI_w40
+[HDRCalibrate V2] decode/align k4k_yFTAYXDTjqI_w70
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w20
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w40
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w70
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w20
+[HDRCalibrate preset-study] excluded k4k_BQPWd1npLic_w20: alignmentFailed("k4k_BQPWd1npLic_w20: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.8968597663208804, p10 0.8105169823539378")
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w40
+[HDRCalibrate V2] decode/align k4k_BQPWd1npLic_w70
+[HDRCalibrate preset-study] excluded k4k_BQPWd1npLic_w70: alignmentFailed("k4k_BQPWd1npLic_w70: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.37990627049362713, p10 0.30264450324995573")
+[HDRCalibrate V2] decode/align k4k_fKBftf9P-7U_w20
+[HDRCalibrate V2] decode/align k4k_fKBftf9P-7U_w40
+[HDRCalibrate V2] decode/align k4k_fKBftf9P-7U_w70
+[HDRCalibrate preset-study] v5-youtube: absolute Tune 0.78070 Validation 0.76779 | shape Tune 0.17681 Validation 0.15867
+[HDRCalibrate preset-study] decode-at-reference-white: absolute Tune 0.14365 Validation 0.12020 | shape Tune 0.11739 Validation 0.09263
+[HDRCalibrate preset-study] v5-plain: absolute Tune 0.21978 Validation 0.20327 | shape Tune 0.24118 Validation 0.20492
+[HDRCalibrate preset-study] v2-plain: absolute Tune 0.29227 Validation 0.29041 | shape Tune 0.24490 Validation 0.22906
+[HDRCalibrate preset-study] global 1/128  4.0 s/candidate  best passing absolute 0.67898 shape 0.12551 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 16/128  2.4 s/candidate  best passing absolute 0.42406 shape 0.12013 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 32/128  2.3 s/candidate  best passing absolute 0.40552 shape 0.12316 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 48/128  2.3 s/candidate  best passing absolute 0.36873 shape 0.13452 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 64/128  2.3 s/candidate  best passing absolute 0.36873 shape 0.13452 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 80/128  2.3 s/candidate  best passing absolute 0.36873 shape 0.13452 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 96/128  2.3 s/candidate  best passing absolute 0.36873 shape 0.13452 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 112/128  2.3 s/candidate  best passing absolute 0.36321 shape 0.12598 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] global 128/128  2.3 s/candidate  best passing absolute 0.32190 shape 0.14176 (v5 0.78070 / 0.17681)
+[HDRCalibrate preset-study] local 16/64  best passing absolute 0.32190 shape 0.14176
+[HDRCalibrate preset-study] local 32/64  best passing absolute 0.27863 shape 0.14062
+[HDRCalibrate preset-study] local 48/64  best passing absolute 0.27863 shape 0.14062
+[HDRCalibrate preset-study] local 64/64  best passing absolute 0.27863 shape 0.14062
+[HDRCalibrate preset-study] validate local_027: absolute Tune 0.27863 Validation 0.25339 | shape Validation 0.11538  PASS
+[HDRCalibrate preset-study] validate local_026: absolute Tune 0.28788 Validation 0.26284 | shape Validation 0.11427  PASS
+[HDRCalibrate preset-study] validate local_025: absolute Tune 0.29730 Validation 0.27241 | shape Validation 0.11318  PASS
+[HDRCalibrate preset-study] validate local_024: absolute Tune 0.30688 Validation 0.28209 | shape Validation 0.11215  PASS
+[HDRCalibrate preset-study] validate local_023: absolute Tune 0.31661 Validation 0.29185 | shape Validation 0.11112  PASS
+[HDRCalibrate preset-study] validate global_121: absolute Tune 0.32190 Validation 0.29698 | shape Validation 0.11674  PASS
+[HDRCalibrate preset-study] validate local_021: absolute Tune 0.32302 Validation 0.29835 | shape Validation 0.11485  PASS
+[HDRCalibrate preset-study] validate local_063: absolute Tune 0.32591 Validation 0.30082 | shape Validation 0.11665  PASS
+[HDRCalibrate preset-study] selected: local_027 (lowest Validation absolute objective among the Tune top 8 that pass every gate against v5-youtube: absolute 0.25339 vs 0.76779, shape 0.11538 vs 0.15867)
+      535.28 real       418.94 user        27.48 sys
+           611024896  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              589801  page reclaims
+              135779  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 759  voluntary context switches
+             2171988  involuntary context switches
+       3561067412600  instructions retired
+       1465920930796  cycles elapsed
+          1942669352  peak memory footprint
+exit=0
