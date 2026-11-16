@@ -4,7 +4,10 @@ The master (BT.2020 PQ) is shown the way the sheet shows converted frames: lumin
 white, mapped onto a 2.0x EDR display with the player's curve (`EDRDisplayMapper.mapLuminance`, mastering headroom =
 master peak / 203), converted to BT.709, halved (SDR white = 50%) and sRGB-encoded.
 
-Usage: python3 -I append_master_panel.py SHEET.png MASTER.mov FRAME_INDEX MASTER_PEAK_NITS OUT.png
+An HLG master (`--hlg`, BT.2100 at a 1000-nit display: scene light through the inverse OETF, then the luminance
+OOTF with system gamma 1.2) is shown the same way; MASTER_PEAK_NITS is then the HLG nominal peak (1000).
+
+Usage: python3 -I append_master_panel.py SHEET.png MASTER FRAME_INDEX MASTER_PEAK_NITS OUT.png [--hlg]
 """
 import subprocess
 import sys
@@ -34,6 +37,15 @@ def pq_eotf(e):
     return 10000 * (np.maximum(p - c1, 0) / (c2 - c3 * p)) ** (1 / m1)
 
 
+def hlg_display_nits(e, peak):
+    """BT.2100 HLG: inverse OETF to scene light, then the OOTF (gamma 1.2) at `peak` nits."""
+    a, b, c = 0.17883277, 0.28466892, 0.55991073
+    e = np.clip(e, 0, 1)
+    scene = np.where(e <= 0.5, e * e / 3, (np.exp((e - c) / a) + b) / 12)
+    ys = scene @ np.array([0.2627, 0.6780, 0.0593])
+    return peak * np.power(np.maximum(ys, 1e-12), 0.2)[..., None] * scene
+
+
 def map_luminance(y, mastering):
     mastering = max(mastering, 1.0)
     display = min(DISPLAY, mastering)
@@ -50,6 +62,7 @@ def map_luminance(y, mastering):
 
 def main():
     sheet_path, master, index, peak, out_path = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+    hlg = '--hlg' in sys.argv[6:]
     sheet = read_png(sheet_path)
     height = sheet.shape[0]
     panel_width = (sheet.shape[1] - 8) // 3
@@ -57,7 +70,8 @@ def main():
         'ffmpeg', '-v', 'error', '-i', master, '-vf',
         f"select='eq(n\\,{index})',scale={panel_width}:{height}:flags=area:in_color_matrix=bt2020:in_range=tv:out_range=pc,format=rgb48le",
         '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'])
-    rgb = pq_eotf(np.frombuffer(raw, '<u2').reshape(height, panel_width, 3) / 65535) / REFERENCE_WHITE
+    signal = np.frombuffer(raw, '<u2').reshape(height, panel_width, 3) / 65535
+    rgb = (hlg_display_nits(signal, peak) if hlg else pq_eotf(signal)) / REFERENCE_WHITE
     y = rgb @ np.array([0.2627, 0.6780, 0.0593])
     mapped = map_luminance(y, peak / REFERENCE_WHITE)
     rgb = np.where(y[..., None] > 0, rgb * (mapped / np.maximum(y, 1e-9))[..., None], 0)
