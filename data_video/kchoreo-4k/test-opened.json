@@ -1,0 +1,6 @@
+{
+  "candidateFile": "/Volumes/game/sdr2hdr/results/kchoreo-4k/candidate.json",
+  "note": "The Test split of the manifest in this directory has been read for this candidate. preset-study refuses to read it again. (Seal written on 2026-11-14 from the existing report; the run predates the seal.)",
+  "openedAt": "2026-11-11T10:47:41Z",
+  "outputDirectory": "/Volumes/game/sdr2hdr/results/kchoreo-4k"
+}

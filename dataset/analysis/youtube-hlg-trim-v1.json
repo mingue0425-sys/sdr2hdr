@@ -1,0 +1,181 @@
+{
+  "version": "youtube-hlg-trim-v1",
+  "domain": "rows: SDR code luma k/12 (BT.709 luma of R'G'B'); columns: saturation 0, 0.5, 1 ((max - min) / max(max, 0.10) of R'G'B'); values: log2",
+  "lumaKnots": 13,
+  "saturationKnots": 3,
+  "saturationFloor": 0.1,
+  "luminanceGrid": [
+    [
+      -0.75,
+      -0.7457,
+      -0.214
+    ],
+    [
+      -0.75,
+      -0.7457,
+      -0.214
+    ],
+    [
+      -0.5366,
+      -0.3388,
+      -0.0001
+    ],
+    [
+      -0.4042,
+      -0.1884,
+      -0.1774
+    ],
+    [
+      -0.2512,
+      -0.136,
+      -0.1958
+    ],
+    [
+      -0.1417,
+      -0.1089,
+      -0.2335
+    ],
+    [
+      -0.1272,
+      -0.1404,
+      -0.3594
+    ],
+    [
+      -0.1124,
+      -0.2256,
+      -0.369
+    ],
+    [
+      -0.1514,
+      -0.2911,
+      -0.3848
+    ],
+    [
+      -0.2126,
+      -0.2995,
+      -0.4991
+    ],
+    [
+      -0.1881,
+      -0.1857,
+      -0.3213
+    ],
+    [
+      -0.0967,
+      0.0,
+      -0.1267
+    ],
+    [
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "chromaGrid": [
+    [
+      0.5,
+      0.2406,
+      0.2575
+    ],
+    [
+      0.5,
+      0.2406,
+      0.2575
+    ],
+    [
+      0.2612,
+      0.1054,
+      0.1713
+    ],
+    [
+      0.2771,
+      0.0895,
+      0.093
+    ],
+    [
+      0.3261,
+      -0.0058,
+      0.1082
+    ],
+    [
+      0.1081,
+      -0.0943,
+      0.1085
+    ],
+    [
+      -0.0057,
+      -0.1734,
+      0.227
+    ],
+    [
+      -0.0351,
+      -0.2513,
+      0.3868
+    ],
+    [
+      -0.1694,
+      -0.2862,
+      0.3377
+    ],
+    [
+      -0.4944,
+      -0.2968,
+      0.0774
+    ],
+    [
+      -0.9807,
+      -0.216,
+      0.0437
+    ],
+    [
+      -1.0,
+      -0.0377,
+      0.0303
+    ],
+    [
+      -0.9516,
+      0.069,
+      0.0135
+    ]
+  ],
+  "fitSplit": "tune",
+  "fitUploads": [
+    "0CERqxxRtfk",
+    "1XBSMop4F4E",
+    "1XKFyoQHFbw",
+    "2yChdcmnMjI",
+    "4I4X0VjUeOw",
+    "8szlB4fjWBc",
+    "9AUdaAiXoXA",
+    "9rmtaiUXvUU",
+    "FSNu3wW0vsk",
+    "NGexPyAJgMA",
+    "OeDWcncRfwc",
+    "Qqzzn4q-MXg",
+    "S05vF2gMZaQ",
+    "WSMX4_qI_Hg",
+    "a2RiqFAohlo",
+    "aAmajD-DzTY",
+    "bQ3IxbavILA",
+    "c2S1Oe7e3bg",
+    "fPWoqFuf6OI",
+    "jIv-ebTYGrU",
+    "ny5foKuN0c0",
+    "oKLGob5kZDY",
+    "pxMhfO-0VXk",
+    "rjQX-XKilF8",
+    "uNMiKwHot0I",
+    "xWyeg5qYL2I"
+  ],
+  "droppedFrames": {},
+  "ridge": 50.0,
+  "smooth": 200.0,
+  "monotonic": true,
+  "heldOut": {
+    "note": "leave-one-upload-out mean |log2| error, code luma > 0.03",
+    "luminanceUncorrected": 0.163,
+    "luminanceCorrected": 0.1174,
+    "chromaUncorrected": 0.2751,
+    "chromaCorrected": 0.1743
+  }
+}
