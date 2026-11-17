@@ -331,7 +331,7 @@ enum V2MetricsEvaluator {
                 let genSaturation = genChroma / max(gen.x, 0.01)
                 chromaErrors.append(abs(genChroma - refChroma))
                 saturationErrors.append(abs(genSaturation - refSaturation))
-                colourErrors.append(ColourYardstick.deltaEITPColour(reference: ref, generated: gen))
+                colourErrors.append(ColourYardstick.deltaEITPColour(reference: reference, generated: generated))
                 if refChroma > 0.01 && genChroma > 0.005 {
                     let hue = PerceptualColorV2.hueError(reference: reference, generated: generated)
                     hueErrors.append(hue)

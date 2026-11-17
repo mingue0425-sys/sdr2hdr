@@ -6,17 +6,23 @@ import HDRCore
 /// row and per window, on the same samples as the absolute yardstick
 /// (`V2MetricsEvaluator.colorMetrics`, region key "colour_de_itp"). It is
 /// never weighted into the objective.
+///
+/// ICtCp is computed in Double (`HDRColorMath.ictcp(bt2020Nits:)`), not with
+/// `PerceptualColorV2.ictcp`: that one encodes PQ in Float, where
+/// pow(x, 78.84) turns one ulp of x into ~5e-6 of the signal, ~4e-3 of ΔE.
+/// The yardstick feeds the selection rule (colour ≥ 8% lower), so it is kept
+/// exact; the other colour metrics keep their Float PQ.
 public enum ColourYardstick {
     /// 720 · hypot(ΔCt/2, ΔCp) between two BT.2020 nit triples (BT.2124 colour part).
     public static func deltaEITPColour(reference: SIMD3<Float>, generated: SIMD3<Float>) -> Double {
-        deltaEITPColour(
-            reference: PerceptualColorV2.ictcp(rgbNits: reference), generated: PerceptualColorV2.ictcp(rgbNits: generated)
-        )
+        deltaEITPColour(reference: SIMD3<Double>(reference), generated: SIMD3<Double>(generated))
     }
 
-    /// The same from ICtCp values already computed (`PerceptualColorV2.ictcp`).
+    /// The same for BT.2020 nit triples in Double.
     static func deltaEITPColour(reference: SIMD3<Double>, generated: SIMD3<Double>) -> Double {
-        720 * hypot((generated.y - reference.y) / 2, generated.z - reference.z)
+        let ref = HDRColorMath.ictcp(bt2020Nits: reference)
+        let gen = HDRColorMath.ictcp(bt2020Nits: generated)
+        return 720 * hypot((gen.y - ref.y) / 2, gen.z - ref.z)
     }
 }
 

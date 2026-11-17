@@ -50,24 +50,24 @@ final class ColourYardstickTests: XCTestCase {
     }
 
     /// A 100-nit grey and the same grey moved by (ΔCt, ΔCp) = (0.004, −0.002)
-    /// in ICtCp: 720 · hypot(0.004 / 2, 0.002).
+    /// in ICtCp: 720 · hypot(0.004 / 2, 0.002), through the nits.
+    ///
+    /// The generated colour is built in Double: rounding its nits to Float
+    /// alone moves the result by 1.6e-6 (measured), above the 1e-6 asked.
+    /// The Float entry point is checked on the Float-rounded triple at 1e-5.
     func testColourYardstickOnASyntheticPair() {
-        let reference = SIMD3<Float>(repeating: 100)
-        var itp = PerceptualColorV2.ictcp(rgbNits: reference)
-        XCTAssertEqual(itp.y, 0)
-        XCTAssertEqual(itp.z, 0)
+        let referenceNits = SIMD3<Double>(repeating: 100)
+        var itp = HDRColorMath.ictcp(bt2020Nits: referenceNits)
+        XCTAssertEqual(itp.y, 0, accuracy: 1e-15)
+        XCTAssertEqual(itp.z, 0, accuracy: 1e-15)
         itp.y += 0.004
         itp.z -= 0.002
-        // The formula, on the ICtCp values: exact to 1e-6.
-        XCTAssertEqual(ColourYardstick.deltaEITPColour(reference: PerceptualColorV2.ictcp(rgbNits: reference), generated: itp),
-                       720 * hypot(0.002, 0.002), accuracy: 1e-6)
-        // Through the nits: `PerceptualColorV2.ictcp` encodes PQ in Float, and
-        // pow(x, 78.84) turns one ulp of x into ~5e-6 of the signal, so 720 ×
-        // that is the floor here (measured 3.7e-3; a Double PQ would still
-        // miss 1e-6 by the Float rounding of the nits, 1.6e-6).
-        let generated = SIMD3<Float>(HDRColorMath.bt2020Nits(ictcp: itp))
-        let value = ColourYardstick.deltaEITPColour(reference: reference, generated: generated)
-        XCTAssertEqual(value, 720 * hypot(0.002, 0.002), accuracy: 5e-3)
+        let generatedNits = HDRColorMath.bt2020Nits(ictcp: itp)
+        let expected = 720 * hypot(0.002, 0.002)
+        XCTAssertEqual(ColourYardstick.deltaEITPColour(reference: referenceNits, generated: generatedNits), expected, accuracy: 1e-6)
+        let reference = SIMD3<Float>(referenceNits)
+        let value = ColourYardstick.deltaEITPColour(reference: reference, generated: SIMD3<Float>(generatedNits))
+        XCTAssertEqual(value, expected, accuracy: 1e-5)
         XCTAssertEqual(ColourYardstick.deltaEITPColour(reference: reference, generated: reference), 0)
         // Intensity alone is not colour.
         XCTAssertEqual(ColourYardstick.deltaEITPColour(reference: reference, generated: reference * 2), 0, accuracy: 1e-6)
