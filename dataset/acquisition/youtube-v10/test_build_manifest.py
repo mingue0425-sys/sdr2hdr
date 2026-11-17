@@ -1,8 +1,11 @@
 """v10 Test manifest (v9's tests, carried over, plus v10's). Run:
 python3 -I -B dataset/acquisition/youtube-v10/test_build_manifest.py"""
+import hashlib
 import importlib.util
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -66,6 +69,69 @@ class ManifestTests(unittest.TestCase):
         failed = bm.failed_windows(state)
         self.assertEqual(failed, {('abc', 'w20')})
         self.assertEqual([p['id'] for p in bm.pairs([RECORD], failed=failed)], ['v10_abc_w70'])
+
+
+def _write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        json.dump(data, f)
+
+
+class PairQualityTests(unittest.TestCase):
+    """build() on a scratch repository root: uploads abc and xyz, each with two cut windows."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = self._tmp.name
+        _write(os.path.join(self.root, bm.CANDIDATES),
+               {'candidates': [{'id': 'abc', 'role': 'recommended'}, {'id': 'xyz', 'role': 'recommended'}]})
+        _write(os.path.join(self.root, bm.RECORD),
+               {'uploads': {v: {'windows': [{'tag': 'w20', 'passed': True}, {'tag': 'w40', 'skipped': 'x'},
+                                            {'tag': 'w70', 'passed': True}]} for v in ('abc', 'xyz')}})
+        for video in ('abc', 'xyz'):
+            record = json.loads(json.dumps(RECORD).replace('abc', video))
+            _write(os.path.join(self.root, bm.OUTPUT, video, 'record.json'), record)
+        self.quality = os.path.join(self.root, 'pair-quality.json')
+        _write(self.quality, {'splits': {'test': {
+            'uploads': {'abc': {'value': 0.4, 'verdict': 'pass'}, 'xyz': {'value': -11.0, 'verdict': 'fail'}},
+            'failed': ['xyz'], 'unchecked': []}}})
+        self.manifest = os.path.join(self.root, bm.OUTPUT, 'manifest.json')
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_without_pair_quality_every_upload_is_kept(self):
+        bm.build(self.root)
+        with open(self.manifest) as f:
+            written = json.load(f)
+        self.assertEqual(sorted(written), ['note', 'pairs', 'version'])
+        self.assertEqual(len(written['pairs']), 4)
+
+    def test_pair_quality_failures_are_left_out_and_listed(self):
+        bm.build(self.root, self.quality)
+        with open(self.manifest) as f:
+            written = json.load(f)
+        self.assertEqual([p['id'] for p in written['pairs']], ['v10_abc_w20', 'v10_abc_w70'])
+        self.assertEqual(written['excludedByPairQuality'], {'xyz': -11.0})
+        with open(self.quality, 'rb') as f:
+            self.assertEqual(written['pairQualitySHA256'], hashlib.sha256(f.read()).hexdigest())
+        self.assertEqual(written['version'], 10)
+
+    def test_refuses_after_the_test_was_opened(self):
+        _write(os.path.join(self.root, bm.OUTPUT, 'test-opened.json'), {})
+        for quality in (None, self.quality):
+            with self.assertRaises(SystemExit):
+                bm.build(self.root, quality)
+            self.assertFalse(os.path.exists(self.manifest))
+
+    def test_refuses_a_record_of_other_uploads(self):
+        _write(self.quality, {'splits': {'test': {
+            'uploads': {'abc': {'value': 0.4, 'verdict': 'pass'}, 'other': {'value': -11.0, 'verdict': 'fail'}},
+            'failed': ['other'], 'unchecked': []}}})
+        with self.assertRaises(SystemExit) as raised:
+            bm.build(self.root, self.quality)
+        self.assertIn('other', str(raised.exception.code))
+        self.assertFalse(os.path.exists(self.manifest))
 
 
 if __name__ == '__main__':

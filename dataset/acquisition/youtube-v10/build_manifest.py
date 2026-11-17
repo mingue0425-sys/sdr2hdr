@@ -6,9 +6,15 @@ v9's builder (dataset/acquisition/youtube-v9/build_manifest.py), loaded, not cop
 family rule. v10 changes: ids start "v10_", version 10, and the uploads must also be new to the v9 Test manifest.
 Every upload must be one of candidates.json's 18 recommended.
 
-Usage: python3 -I -B build_manifest.py REPO_ROOT
+--pair-quality RECORD (dataset/analysis/v10-pair-quality-v1.json): uploads whose splits.test verdict is 'fail' are left
+out and listed in excludedByPairQuality ({video: value}), with pairQualitySHA256 (SHA-256 of the record's bytes). The
+record's Test uploads must be exactly the uploads this builder finds. Refuses when test-opened.json is beside the
+manifest (the Test is opened).
+
+Usage: python3 -I -B build_manifest.py REPO_ROOT [--pair-quality RECORD]
 """
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -54,8 +60,25 @@ def failed_windows(state):
             if 'skipped' not in w and not w.get('passed')}
 
 
-def main():
-    root = os.path.abspath(sys.argv[1])
+def refuse_if_opened(root):
+    if os.path.exists(f'{root}/{OUTPUT}/test-opened.json'):
+        raise SystemExit(f'{OUTPUT}/test-opened.json exists: the Test is opened; its manifest is not rebuilt')
+
+
+def exclude_by_pair_quality(result, quality):
+    """(kept pairs, {video: value}) without the uploads whose Test pair-quality verdict is 'fail'. The record does not
+    pin this manifest's hash, so its Test uploads must be exactly the uploads of `result`."""
+    uploads = quality['splits']['test']['uploads']
+    built = {p['video'] for p in result}
+    if built != set(uploads):
+        raise SystemExit(f'the pair-quality record is of other Test uploads: only in the manifest '
+                         f'{sorted(built - set(uploads))}, only in the record {sorted(set(uploads) - built)}')
+    excluded = {v: uploads[v]['value'] for v in sorted(uploads) if uploads[v]['verdict'] == 'fail'}
+    return [p for p in result if p['video'] not in excluded], excluded
+
+
+def build(root, pair_quality=None):
+    refuse_if_opened(root)
     approved = {c['id'] for c in json.load(open(f'{root}/{CANDIDATES}'))['candidates'] if c['role'] == 'recommended'}
     state = json.load(open(f'{root}/{RECORD}'))
     records = [json.load(open(f)) for f in sorted(glob.glob(f'{root}/{OUTPUT}/*/record.json'))]
@@ -65,10 +88,33 @@ def main():
         raise SystemExit(f'no header checks recorded for {unchecked}: run fetch_sections.py --verify-only')
     failed = failed_windows(state)
     result = pairs(records, spent=v9.earlier_videos(root), approved=approved, failed=failed)
-    json.dump({'version': 10, 'note': 'v10 one-shot Test: VP9.2 HLG rendition and the automatic SDR rendition of 4K '
-               'YouTube uploads no earlier study read, cut as section downloads (dataset/acquisition/youtube-v10/).',
-               'pairs': result}, open(f'{root}/{OUTPUT}/manifest.json', 'w'), indent=2, ensure_ascii=False)
-    print(len(records), 'uploads,', len(result), 'pairs,', len(failed), 'windows left out for failed header checks')
+    manifest = {'version': 10, 'note': 'v10 one-shot Test: VP9.2 HLG rendition and the automatic SDR rendition of 4K '
+                'YouTube uploads no earlier study read, cut as section downloads (dataset/acquisition/youtube-v10/).'}
+    excluded = {}
+    if pair_quality is not None:
+        with open(pair_quality, 'rb') as f:
+            raw = f.read()
+        result, excluded = exclude_by_pair_quality(result, json.loads(raw))
+        manifest['pairQualitySHA256'] = hashlib.sha256(raw).hexdigest()
+        manifest['excludedByPairQuality'] = excluded
+    manifest['pairs'] = result
+    with open(f'{root}/{OUTPUT}/manifest.json', 'w') as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    print(len(records), 'uploads,', len(result), 'pairs,', len(failed), 'windows left out for failed header checks,',
+          len(excluded), 'uploads left out by pair quality', sorted(excluded))
+    return manifest
+
+
+def main():
+    args = sys.argv[1:]
+    pair_quality = None
+    if '--pair-quality' in args:
+        i = args.index('--pair-quality')
+        pair_quality = args[i + 1]
+        del args[i:i + 2]
+    if len(args) != 1:
+        raise SystemExit(__doc__)
+    build(os.path.abspath(args[0]), pair_quality)
 
 
 if __name__ == '__main__':

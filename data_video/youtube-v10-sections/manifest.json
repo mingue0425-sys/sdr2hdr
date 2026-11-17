@@ -1,6 +1,10 @@
 {
   "version": 10,
   "note": "v10 one-shot Test: VP9.2 HLG rendition and the automatic SDR rendition of 4K YouTube uploads no earlier study read, cut as section downloads (dataset/acquisition/youtube-v10/).",
+  "pairQualitySHA256": "52caae0c05d22e6e38d1948b7d4eedc410b6336c2a2f7b5ae6e0f6e02fd98e06",
+  "excludedByPairQuality": {
+    "DXBdraW0IT4": -11.061259706870572
+  },
   "pairs": [
     {
       "id": "v10_-HvzaCiclZs_w20",
@@ -97,54 +101,6 @@
       "sourceDurationSeconds": 229.0,
       "title": "[K-Choreo 8K HDR] 소녀시대 직캠 'FOREVER 1' (Girls' Generation Choreography) l @MusicBank 220819",
       "sourceURL": "https://www.youtube.com/watch?v=2bBCbhwxUVU"
-    },
-    {
-      "id": "v10_DXBdraW0IT4_w20",
-      "video": "DXBdraW0IT4",
-      "split": "test",
-      "contentFamily": "K-Choreo",
-      "sdr": "DXBdraW0IT4/DXBdraW0IT4_sdr_w20_10s.mp4",
-      "hdr": "DXBdraW0IT4/DXBdraW0IT4_hdr_w20_10s.mp4",
-      "uploader": "KBS Kpop",
-      "hdrStartSeconds": 45.0,
-      "sdrStartSeconds": 45.0,
-      "sdrMinusHDRStartSeconds": 0.0,
-      "durationSeconds": 10,
-      "sourceDurationSeconds": 228.0,
-      "title": "[K-Choreo 8K HDR] 트와이스 직캠 'Alcohol-Free' (TWICE Choreography) l @MusicBank 210611",
-      "sourceURL": "https://www.youtube.com/watch?v=DXBdraW0IT4"
-    },
-    {
-      "id": "v10_DXBdraW0IT4_w40",
-      "video": "DXBdraW0IT4",
-      "split": "test",
-      "contentFamily": "K-Choreo",
-      "sdr": "DXBdraW0IT4/DXBdraW0IT4_sdr_w40_10s.mp4",
-      "hdr": "DXBdraW0IT4/DXBdraW0IT4_hdr_w40_10s.mp4",
-      "uploader": "KBS Kpop",
-      "hdrStartSeconds": 90.0,
-      "sdrStartSeconds": 90.0,
-      "sdrMinusHDRStartSeconds": 0.0,
-      "durationSeconds": 10,
-      "sourceDurationSeconds": 228.0,
-      "title": "[K-Choreo 8K HDR] 트와이스 직캠 'Alcohol-Free' (TWICE Choreography) l @MusicBank 210611",
-      "sourceURL": "https://www.youtube.com/watch?v=DXBdraW0IT4"
-    },
-    {
-      "id": "v10_DXBdraW0IT4_w70",
-      "video": "DXBdraW0IT4",
-      "split": "test",
-      "contentFamily": "K-Choreo",
-      "sdr": "DXBdraW0IT4/DXBdraW0IT4_sdr_w70_10s.mp4",
-      "hdr": "DXBdraW0IT4/DXBdraW0IT4_hdr_w70_10s.mp4",
-      "uploader": "KBS Kpop",
-      "hdrStartSeconds": 155.0,
-      "sdrStartSeconds": 155.0,
-      "sdrMinusHDRStartSeconds": 0.0,
-      "durationSeconds": 10,
-      "sourceDurationSeconds": 228.0,
-      "title": "[K-Choreo 8K HDR] 트와이스 직캠 'Alcohol-Free' (TWICE Choreography) l @MusicBank 210611",
-      "sourceURL": "https://www.youtube.com/watch?v=DXBdraW0IT4"
     },
     {
       "id": "v10_FtB55uqyfw0_w20",
