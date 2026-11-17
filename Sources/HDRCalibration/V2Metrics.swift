@@ -46,6 +46,10 @@ enum V2MetricsEvaluator {
     /// The range is signal-defined and contains no face/skin classification.
     static let diffuseMidtoneSourceRange: ClosedRange<Double> = 0.15...0.45
 
+    /// Region key of the colour yardstick (`ColourYardstick`). Region keys
+    /// are reported only, never weighted.
+    static let colourDeltaEITPKey = "colour_de_itp"
+
     static func evaluateScene(
         pairID: String,
         scene: SceneRange,
@@ -169,7 +173,9 @@ enum V2MetricsEvaluator {
             invalidSampleCount: invalidCount,
             // Region diagnostics include a signed log residual. Clamping that
             // value to zero erases under-prediction without changing the score.
-            luminanceRegionErrors: regionErrors.merging(darkSlope) { current, _ in current }.mapValues { $0.isFinite ? $0 : 1 },
+            luminanceRegionErrors: regionErrors.merging(darkSlope) { current, _ in current }
+                .merging([colourDeltaEITPKey: color.colourDeltaEITP]) { current, _ in current }
+                .mapValues { $0.isFinite ? $0 : 1 },
             weightedContributions: contributions
         )
         let confidence = frames.isEmpty ? 0 : frames.map(\.confidence).reduce(0, +) / Double(frames.count)
@@ -299,9 +305,11 @@ enum V2MetricsEvaluator {
 
     private static func colorMetrics(_ frames: [V2FrameData]) -> (
         chroma: Double, saturation: Double, hueMean: Double, hueP95: Double,
-        highChromaHue: Double, skinHue: Double, overSaturation: Double, underSaturation: Double
+        highChromaHue: Double, skinHue: Double, overSaturation: Double, underSaturation: Double,
+        colourDeltaEITP: Double
     ) {
         var chromaErrors: [Double] = []
+        var colourErrors: [Double] = []
         var saturationErrors: [Double] = []
         var hueErrors: [Double] = []
         var highChroma: [Double] = []
@@ -323,6 +331,7 @@ enum V2MetricsEvaluator {
                 let genSaturation = genChroma / max(gen.x, 0.01)
                 chromaErrors.append(abs(genChroma - refChroma))
                 saturationErrors.append(abs(genSaturation - refSaturation))
+                colourErrors.append(ColourYardstick.deltaEITPColour(reference: ref, generated: gen))
                 if refChroma > 0.01 && genChroma > 0.005 {
                     let hue = PerceptualColorV2.hueError(reference: reference, generated: generated)
                     hueErrors.append(hue)
@@ -337,7 +346,7 @@ enum V2MetricsEvaluator {
         return (
             average(chromaErrors), average(saturationErrors), average(hueErrors), percentile(hueErrors, 0.95),
             average(highChroma), average(skin), count > 0 ? Double(over) / Double(count) : 0,
-            count > 0 ? Double(under) / Double(count) : 0
+            count > 0 ? Double(under) / Double(count) : 0, average(colourErrors)
         )
     }
 

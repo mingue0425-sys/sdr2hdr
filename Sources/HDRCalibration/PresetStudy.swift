@@ -100,8 +100,10 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
     /// first study and every preset before v7).
     public var toneTrim: Float?
     public var chromaTrim: Float?
-    /// `HDRConfiguration.youtubeTrimTable`: "lut" for youtube-hlg-lut-v1; nil
-    /// is the 13x3 grid (every shape before v9).
+    /// `HDRConfiguration.youtubeTrimTable` by its study name
+    /// (`HDRYouTubeTrimTable.studyName`: "lut" for youtube-hlg-lut-v1,
+    /// "lut-v2-709" / "lut-v2-scale" / "lut-v2-offsets" for youtube-hlg-lut-v2);
+    /// nil is the 13x3 grid (every shape before v9).
     public var trimTable: String?
 
     /// The tone curve's largest value: luminance 1 (V4: shoulder 1, low-mid
@@ -141,7 +143,7 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
         masteringHeadroom = abs(configuration.masteringHeadroom - ratio) > 1e-4 ? configuration.masteringHeadroom : nil
         toneTrim = configuration.youtubeToneTrim > 0 ? configuration.youtubeToneTrim : nil
         chromaTrim = configuration.youtubeChromaTrim > 0 ? configuration.youtubeChromaTrim : nil
-        trimTable = configuration.youtubeTrimTable == .lut ? "lut" : nil
+        trimTable = configuration.youtubeTrimTable == .grid ? nil : configuration.youtubeTrimTable.studyName
     }
 
     /// Whether either trim is above 0.
@@ -213,6 +215,9 @@ public enum PresetStudy {
         /// Per window: dark slope loss and black crush (calibrated-v8-youtube's
         /// dark gate). Absent in results written before it.
         public var pairDarkMetrics: [String: PairDarkMetrics]?
+        /// Per window: the colour yardstick (`ColourYardstick`, absolute
+        /// engine). Absent in results written before it.
+        public var pairColourDeltaEITP: [String: Double]?
     }
 
     public struct SearchReport: Codable, Sendable {
@@ -281,7 +286,8 @@ public enum PresetStudy {
         public var darkGatePath: String?
         /// `--beat PRESET`: a second preset the candidate must also beat.
         public var beat: String?
-        /// `--trim-table grid|lut`: the table the tone × level grid's trim reads.
+        /// `--trim-table grid|lut|lut-v2-709|lut-v2-scale|lut-v2-offsets`
+        /// (`HDRYouTubeTrimTable.studyName`): the table the tone × level grid's trim reads.
         public var trimTable: HDRYouTubeTrimTable = .grid
         /// `--resume`: continue the phase's `*.progress.jsonl` instead of refusing it.
         public var resume = false
@@ -381,11 +387,12 @@ public enum PresetStudy {
                 options.searchGrid = true
             case "--dark-gate": options.darkGatePath = try value()
             case "--trim-table":
-                switch try value() {
-                case "grid": options.trimTable = .grid
-                case "lut": options.trimTable = .lut
-                case let other: throw CalibrationError.invalidManifest("preset-study: unknown trim table \(other)")
+                let name = try value()
+                guard let table = HDRYouTubeTrimTable(studyName: name) else {
+                    let names = HDRYouTubeTrimTable.allCases.map(\.studyName).joined(separator: "|")
+                    throw CalibrationError.invalidManifest("preset-study: unknown trim table \(name) (\(names))")
                 }
+                options.trimTable = table
             case "--beat":
                 options.beat = try value().trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 _ = try anchorRow(options.beat!)
@@ -504,6 +511,9 @@ public enum PresetStudy {
                 ($0.pairID, PairDarkMetrics(darkSlopeLoss: $0.metrics.darkSlopeLoss,
                                             darkSlopeScoredShare: $0.metrics.darkSlopeScoredShare,
                                             blackCrushRatio: $0.metrics.blackCrushRatio))
+            }),
+            pairColourDeltaEITP: Dictionary(uniqueKeysWithValues: absolute.videos.compactMap { video in
+                video.metrics.colourDeltaEITP.map { (video.pairID, $0) }
             })
         )
     }
@@ -1244,10 +1254,12 @@ public enum PresetStudy {
     /// output level × 1.000...1.300 in steps of 0.025 (13) = 208 shapes, with
     /// IDs such as `grid_t075_l1100` (tone 0.75, level × 1.1 = v7's `seed_21`).
     ///
-    /// With `table: .lut` (youtube-hlg-lut-v1) the shapes read the LUT, IDs
-    /// start `lut_`, and each level is also multiplied by
-    /// exp2(`youtubeTrimLUTLuminanceShift` x tone), which undoes the shift the
-    /// table took to never brighten.
+    /// With another table the shapes read it, IDs start with its study name
+    /// (`lut_t060_l1100` for youtube-hlg-lut-v1, `lut-v2-709_t095_l1150` for
+    /// youtube-hlg-lut-v2 rival (i)), and each level is also multiplied by
+    /// exp2(`youtubeTrimLuminanceShift(for: table)` x tone), the table's own
+    /// restoring factor, which undoes the shift the table took to never
+    /// brighten. The grid's shift is 0, so its levels are unchanged.
     static func toneLevelGrid(
         anchor: PresetStudyShape, table: HDRYouTubeTrimTable = .grid
     ) -> [(id: String, shape: PresetStudyShape)] {
@@ -1257,10 +1269,10 @@ public enum PresetStudy {
                 var shape = anchor
                 shape.toneTrim = Float(tone) / 100
                 shape.chromaTrim = 1
-                let shift = table == .lut ? exp2(HDRColorMath.youtubeTrimLUTLuminanceShift * Float(tone) / 100) : 1
+                let shift = exp2(HDRColorMath.youtubeTrimLuminanceShift(for: table) * (Float(tone) / 100))
                 shape.outputLevel = min(anchor.outputLevel * (Float(level) / 1000) * shift, Bounds.outputLevel.upperBound)
-                shape.trimTable = table == .lut ? "lut" : nil
-                grid.append((String(format: "%@_t%03d_l%04d", table == .lut ? "lut" : "grid", tone, level), shape))
+                shape.trimTable = table == .grid ? nil : table.studyName
+                grid.append((String(format: "%@_t%03d_l%04d", table.studyName, tone, level), shape))
             }
         }
         return grid

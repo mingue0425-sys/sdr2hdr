@@ -69,6 +69,66 @@ final class PresetStudyGridTests: XCTestCase {
         XCTAssertThrowsError(try PresetStudy.parse(arguments: ["--trim-table", "cube"]))
     }
 
+    /// `--trim-table` takes every study name of `HDRYouTubeTrimTable`.
+    func testV2TrimTableNamesParse() throws {
+        for (name, table) in [("grid", HDRYouTubeTrimTable.grid), ("lut", .lut), ("lut-v2-709", .lutV2Chroma709),
+                              ("lut-v2-scale", .lutV2ScaleICtCp), ("lut-v2-offsets", .lutV2Offsets)] {
+            XCTAssertEqual(try PresetStudy.parse(arguments: ["--trim-table", name]).trimTable, table, name)
+        }
+        XCTAssertThrowsError(try PresetStudy.parse(arguments: ["--trim-table", "lut-v3"]))
+    }
+
+    /// A v2 grid names its points after the table and raises each level by
+    /// the v2 record's own luminance shift at that tone.
+    func testV2ToneLevelGridUsesItsOwnShift() throws {
+        let v6 = PresetStudyShape(preset: .calibratedV6YouTube)
+        let shiftV2 = HDRColorMath.youtubeTrimLuminanceShift(for: .lutV2Chroma709)
+        XCTAssertEqual(shiftV2, HDRColorMath.youtubeTrimLUTV2LuminanceShift)
+        XCTAssertGreaterThan(shiftV2, 0)
+        let grid = PresetStudy.toneLevelGrid(anchor: v6, table: .lutV2Chroma709)
+        XCTAssertEqual(grid.count, 208)
+        XCTAssertEqual(Set(grid.map(\.id)).count, 208)
+        XCTAssertTrue(grid.allSatisfy { $0.id.hasPrefix("lut-v2-709_t") && $0.shape.trimTable == "lut-v2-709" })
+        let point = try XCTUnwrap(grid.first { $0.id == "lut-v2-709_t095_l1150" })
+        XCTAssertEqual(point.shape.toneTrim ?? -1, 0.95, accuracy: 1e-6)
+        XCTAssertEqual(point.shape.outputLevel, v6.outputLevel * 1.15 * exp2(shiftV2 * 0.95), accuracy: 1e-6)
+        XCTAssertEqual(point.shape.trimTable, "lut-v2-709")
+        for table in [HDRYouTubeTrimTable.lutV2ScaleICtCp, .lutV2Offsets] {
+            let other = PresetStudy.toneLevelGrid(anchor: v6, table: table)
+            XCTAssertTrue(other.allSatisfy { $0.id.hasPrefix(table.studyName + "_t") && $0.shape.trimTable == table.studyName })
+            XCTAssertEqual(other.map(\.shape.outputLevel), grid.map(\.shape.outputLevel))
+        }
+        XCTAssertTrue(PresetStudy.toneLevelGrid(anchor: v6, table: .grid).allSatisfy { $0.id.hasPrefix("grid_t") && $0.shape.trimTable == nil })
+    }
+
+    /// Every study name reaches the evaluated configuration as its table.
+    func testTrimTableNamesReachTheConfiguration() throws {
+        var shape = PresetStudyShape(preset: .calibratedV9YouTube)
+        for table in HDRYouTubeTrimTable.allCases {
+            shape.trimTable = table.studyName
+            let parameters = shape.parameters(paperWhiteNits: PresetStudy.scoringPaperWhiteNits, decode: PresetStudy.decode)
+            XCTAssertEqual(parameters.youtubeTrimTable, table.studyName)
+            XCTAssertEqual(try parameters.configuration().youtubeTrimTable, table, table.studyName)
+        }
+        var unknown = shape.parameters(paperWhiteNits: PresetStudy.scoringPaperWhiteNits, decode: PresetStudy.decode)
+        unknown.youtubeTrimTable = "lut-v3"
+        XCTAssertThrowsError(try unknown.configuration())
+    }
+
+    /// A preset used as anchor or beat keeps its table through the shape.
+    func testShapeFromPresetKeepsEveryTable() throws {
+        for table in HDRYouTubeTrimTable.allCases {
+            var preset = HDRConfiguration.calibratedV9YouTube
+            preset.youtubeTrimTable = table
+            let shape = PresetStudyShape(preset: preset)
+            XCTAssertEqual(shape.trimTable, table == .grid ? nil : table.studyName, table.studyName)
+            let parameters = shape.parameters(paperWhiteNits: PresetStudy.scoringPaperWhiteNits, decode: PresetStudy.decode)
+            XCTAssertEqual(try parameters.configuration().youtubeTrimTable, table, table.studyName)
+        }
+        XCTAssertEqual(PresetStudyShape(preset: .calibratedV9YouTube).trimTable, "lut")
+        XCTAssertEqual(try PresetStudy.anchorRow("calibrated-v9-youtube").shape.trimTable, "lut")
+    }
+
     func testDarkGateReplacesCrushClause() {
         let anchor = Fixture.row(id: "v6-youtube", shapeObjective: 0.2, crush: 0.0002)
         let lift = Fixture.row(id: "decode-at-reference-white")

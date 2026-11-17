@@ -655,7 +655,9 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// omitted from the encoding. Declared-source pairs never get them.
     public var youtubeToneTrim: Float?
     public var youtubeChromaTrim: Float?
-    /// `HDRConfiguration.youtubeTrimTable`: "lut" for youtube-hlg-lut-v1.
+    /// `HDRConfiguration.youtubeTrimTable` by its study name
+    /// (`HDRYouTubeTrimTable(studyName:)`: "lut" for youtube-hlg-lut-v1, the
+    /// "lut-v2-…" names for youtube-hlg-lut-v2).
     /// `nil` (every historical artifact) is the 13x3 grid and is omitted.
     public var youtubeTrimTable: String?
 
@@ -768,10 +770,10 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         if let youtubeToneTrim { value.youtubeToneTrim = youtubeToneTrim }
         if let youtubeChromaTrim { value.youtubeChromaTrim = youtubeChromaTrim }
         if let youtubeTrimTable {
-            guard youtubeTrimTable == "lut" else {
+            guard let table = HDRYouTubeTrimTable(studyName: youtubeTrimTable) else {
                 throw CalibrationError.invalidManifest("unknown youtubeTrimTable: \(youtubeTrimTable)")
             }
-            value.youtubeTrimTable = .lut
+            value.youtubeTrimTable = table
         }
         return try value.validated()
     }
