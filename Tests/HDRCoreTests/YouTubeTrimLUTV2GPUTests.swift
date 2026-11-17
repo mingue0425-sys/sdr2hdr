@@ -76,9 +76,8 @@ final class YouTubeTrimLUTV2GPUTests: XCTestCase {
         }
     }
 
-    func testNV12AndP010MatchTheCPUReferenceForOffsets() throws {
+    func testNV12AndP010MatchTheCPUReferenceForEachV2Form() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
-        let offsets = configuration(.lutV2Offsets)
         // The shader's video-range BT.709 matrix (`ycbcrToRGB`), on the same codes.
         func signal(y: Float, cb: Float, cr: Float) -> SIMD3<Float> {
             SIMD3(y + 1.5748 * cr, y - 0.187324 * cb - 0.468124 * cr, y + 1.8556 * cb)
@@ -95,22 +94,26 @@ final class YouTubeTrimLUTV2GPUTests: XCTestCase {
         // 1 - 1/1024 in every channel: full-range P010 luma 1022 (1022/1023), neutral chroma, in the top cell.
         cases.append(("P010 full 1022", try Self.makeFullRangeP010(width: 16, height: 16, luma: { _ in 1022 }),
                       SIMD3(repeating: 1022 / 1023)))
-        var worst: [String: (Float, Float, String)] = [:]
-        for (name, buffer, signal) in cases {
-            let processor = try HDRProcessor(device: device, configuration: offsets)
-            let gpu = try TrimTestSupport.firstPixel(processor, buffer, device: device)
-            let cpu = HDRReference.process(signalRGB: signal, configuration: offsets)
-            let path = String(name.prefix(4))
-            for channel in 0..<3 {
-                let difference = abs(gpu[channel] - cpu[channel])
-                if difference / tolerance(cpu[channel]) > (worst[path]?.1 ?? -1) {
-                    worst[path] = (difference, difference / tolerance(cpu[channel]), "\(name) channel \(channel)")
+        for table in Self.v2Tables {
+            let config = configuration(table)
+            var worst: [String: (Float, Float, String)] = [:]
+            for (name, buffer, signal) in cases {
+                let processor = try HDRProcessor(device: device, configuration: config)
+                let gpu = try TrimTestSupport.firstPixel(processor, buffer, device: device)
+                let cpu = HDRReference.process(signalRGB: signal, configuration: config)
+                let path = String(name.prefix(4))
+                for channel in 0..<3 {
+                    let difference = abs(gpu[channel] - cpu[channel])
+                    if difference / tolerance(cpu[channel]) > (worst[path]?.1 ?? -1) {
+                        worst[path] = (difference, difference / tolerance(cpu[channel]), "\(name) channel \(channel)")
+                    }
+                    XCTAssertEqual(gpu[channel], cpu[channel], accuracy: tolerance(cpu[channel]),
+                                   "\(table) \(name) channel \(channel)")
                 }
-                XCTAssertEqual(gpu[channel], cpu[channel], accuracy: tolerance(cpu[channel]), "\(name) channel \(channel)")
             }
-        }
-        for (path, value) in worst.sorted(by: { $0.key < $1.key }) {
-            print("v2-gpu-parity \(path) lut-v2-offsets: worst |gpu-cpu| \(value.0) (\(value.1) of tolerance) at \(value.2)")
+            for (path, value) in worst.sorted(by: { $0.key < $1.key }) {
+                print("v2-gpu-parity \(path) \(table.studyName): worst |gpu-cpu| \(value.0) (\(value.1) of tolerance) at \(value.2)")
+            }
         }
     }
 

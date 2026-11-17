@@ -5605,17 +5605,18 @@ inline float2 youtubeTrimLUTV2Tetrahedral(constant float2* table, float3 s) {
     float3 q = clamp(s, 0.0f, 1.0f) * float(n - 1);
     int3 i = min(int3(q), int3(n - 2));
     float3 t = q - float3(i);
-    float f[3] = {t.x, t.y, t.z};
-    const int stride[3] = {n * n, n, 1};
-    int a = 0, b = 1, c = 2;
-    if (f[b] > f[a]) { int swap = a; a = b; b = swap; }
-    if (f[c] > f[b]) {
-        int swap = b; b = c; c = swap;
-        if (f[b] > f[a]) { swap = a; a = b; b = swap; }
+    // The sort carries each fraction with its stride (no indexed private
+    // arrays); the same comparisons and swaps as indices a, b, c would make.
+    float fa = t.x, fb = t.y, fc = t.z;
+    int sa = n * n, sb = n, sc = 1;
+    if (fb > fa) { float f = fa; fa = fb; fb = f; int s = sa; sa = sb; sb = s; }
+    if (fc > fb) {
+        float f = fb; fb = fc; fc = f; int s = sb; sb = sc; sc = s;
+        if (fb > fa) { f = fa; fa = fb; fb = f; s = sa; sa = sb; sb = s; }
     }
     int base = (i.x * n + i.y) * n + i.z;
-    int first = base + stride[a], second = first + stride[b], top = base + n * n + n + 1;
-    return table[base] * (1.0f - f[a]) + table[first] * (f[a] - f[b]) + table[second] * (f[b] - f[c]) + table[top] * f[c];
+    int first = base + sa, second = first + sb, top = base + n * n + n + 1;
+    return table[base] * (1.0f - fa) + table[first] * (fa - fb) + table[second] * (fb - fc) + table[top] * fc;
 }
 
 // Mirrors HDRColorMath.youtubeTrimLUTV2Offset: (dT, dP) of form (iii).
@@ -5633,8 +5634,9 @@ inline float2 youtubeTrimLUTV2Offset(float3 s) {
 // Mirrors HDRColorMath.youtubeTrim. `linear` is the decoded BT.709 light of
 // `signal`: luminance is scaled by exp2(tone x L); then colour moves toward
 // or away from neutral at that luminance by exp2(chroma x C), capped so no
-// channel goes below 0.
-inline float3 youtubeTrim(float3 linear, float3 signal, constant SDRToHDRParameters& p) {
+// channel goes below 0. `v2Sample` receives youtube-hlg-lut-v2's (L, c) as
+// read (tables >= 2), which form (ii)'s colour step reuses.
+inline float3 youtubeTrim(float3 linear, float3 signal, constant SDRToHDRParameters& p, thread float2& v2Sample) {
     constexpr float3 kBT709Y = float3(0.2126f, 0.7152f, 0.0722f);
     float3 s = clamp(signal, 0.0f, 1.0f);
     float high = max(s.r, max(s.g, s.b));
@@ -5651,6 +5653,7 @@ inline float3 youtubeTrim(float3 linear, float3 signal, constant SDRToHDRParamet
         // youtube-hlg-lut-v2: (L, C) for rival (i); (L, 0) for the colour-step
         // forms, whose colour moves after the curve (youtubeColourStep).
         correction = youtubeTrimLUTV2Sample(s);
+        v2Sample = correction;
         if (kYouTubeTrimTable >= 3u) correction.y = 0.0f;
     } else {
         correction = kYouTubeTrimLUTCompiled ? youtubeTrimLUTSample(s) : youtubeTrimSample(base, tx, ts);
@@ -5665,7 +5668,11 @@ inline float3 youtubeTrim(float3 linear, float3 signal, constant SDRToHDRParamet
     return max(float3(luminance) + (toned - float3(luminance)) * scale, 0.0f);
 }
 
-inline float3 linearizeSignal(float3 signal, constant SDRToHDRParameters& p) {
+// `v2Sample` and `haveV2Sample`: youtubeTrim's youtube-hlg-lut-v2 sample at
+// this signal, when the trim ran and read one (transformSignalRGB hands it to
+// the colour step, which then does not read the same table again).
+inline float3 linearizeSignal(float3 signal, constant SDRToHDRParameters& p, thread float2& v2Sample,
+                              thread bool& haveV2Sample) {
     signal = clamp(signal, 0.0f, 1.0f);
     float3 linear = max(float3(
         inverseTransfer(signal.x, p),
@@ -5682,7 +5689,8 @@ inline float3 linearizeSignal(float3 signal, constant SDRToHDRParameters& p) {
             linear *= pow(max(dot(scene, kBT709Y), 0.0f), 1.2f) / current;
         }
         if (kYouTubeTrimCompiled) {
-            linear = youtubeTrim(linear, signal, p);
+            linear = youtubeTrim(linear, signal, p, v2Sample);
+            haveV2Sample = kYouTubeTrimTable >= 2u;
         }
     }
     if (p.inputPrimaries == 1) {
@@ -5691,6 +5699,12 @@ inline float3 linearizeSignal(float3 signal, constant SDRToHDRParameters& p) {
         linear = max(kEBU3213ToBT709 * linear, 0.0f);
     }
     return linear;
+}
+
+inline float3 linearizeSignal(float3 signal, constant SDRToHDRParameters& p) {
+    float2 v2Sample = float2(0.0f);
+    bool haveV2Sample = false;
+    return linearizeSignal(signal, p, v2Sample, haveV2Sample);
 }
 
 constant uint kDiagnosticBinCount = 64;
@@ -6207,6 +6221,29 @@ constant float3x3 kICtCpBT2020FromLMS = float3x3(
     float3(0.069845424323191518f, -0.19227089619336202f, 1.1248636144023192f)
 );
 
+// pqEncode and pqDecode for the colour step only, with powr: every base is
+// non-negative (clamped to 0...1, or a ratio of clamped positive terms). The
+// shared pqEncode and pqDecode, which other paths and v9 use, keep pow.
+inline float3 colourStepPQEncode(float3 normalizedLuminance) {
+    constexpr float m1 = 2610.0f / 16384.0f;
+    constexpr float m2 = 2523.0f / 32.0f;
+    constexpr float c1 = 3424.0f / 4096.0f;
+    constexpr float c2 = 2413.0f / 128.0f;
+    constexpr float c3 = 2392.0f / 128.0f;
+    float3 powered = powr(clamp(normalizedLuminance, 0.0f, 1.0f), float3(m1));
+    return powr((c1 + c2 * powered) / (1.0f + c3 * powered), float3(m2));
+}
+
+inline float3 colourStepPQDecode(float3 signal) {
+    constexpr float m1 = 2610.0f / 16384.0f;
+    constexpr float m2 = 2523.0f / 32.0f;
+    constexpr float c1 = 3424.0f / 4096.0f;
+    constexpr float c2 = 2413.0f / 128.0f;
+    constexpr float c3 = 2392.0f / 128.0f;
+    float3 powered = powr(clamp(signal, 0.0f, 1.0f), float3(1.0f / m2));
+    return powr(max(powered - c1, 0.0f) / max(c2 - c3 * powered, 1e-6f), float3(1.0f / m1));
+}
+
 // The same transform, arranged so that a neutral colour gives Ct = Cp = 0
 // exactly in Float32: the LMS rows sum to 1, so LMS = M (rgb - g) + g; and
 // the Ct and Cp rows sum to 0, so they are taken from the PQ differences
@@ -6214,22 +6251,18 @@ constant float3x3 kICtCpBT2020FromLMS = float3x3(
 inline float3 ictcpFromBT2020Nits(float3 nits) {
     float3 rgb = max(nits, 0.0f);
     float3 lms = kICtCpLMSFromBT2020 * (rgb - float3(rgb.g)) + float3(rgb.g);
-    float3 pq = float3(pqEncode(lms.x / 10000.0f), pqEncode(lms.y / 10000.0f), pqEncode(lms.z / 10000.0f));
+    float3 pq = colourStepPQEncode(lms / 10000.0f);
     float dl = pq.x - pq.y, ds = pq.z - pq.y;
     return float3(0.5f * (pq.x + pq.y), (6610.0f * dl + 7003.0f * ds) / 4096.0f, (17933.0f * dl - 543.0f * ds) / 4096.0f);
 }
 
-inline float3 lmsNitsFromPQ(float3 pq) {
-    return float3(pqDecode(pq.x), pqDecode(pq.y), pqDecode(pq.z)) * 10000.0f;
-}
-
-// fromICtCp(moved) - fromICtCp(itp) in BT.2020 nits. The moved PQ LMS is
-// the original plus the (linear) change, so a move below the PQ values'
-// rounding leaves them, and the result, exactly unchanged.
-inline float3 bt2020NitsChangeOfICtCpMove(float3 itp, float3 moved) {
+// Back to linear BT.2020 nits, neutral-exact as well: the BT.2020-from-LMS
+// rows sum to 1, so rgb = M (lms - M) + M. A neutral ICtCp (Ct = Cp = 0) gives
+// PQ L = M = S (the I column is 1), so L = M = S and an exactly grey result.
+inline float3 bt2020NitsFromICtCp(float3 itp) {
     float3 pq = kICtCpLMSFromICtCp * itp;
-    float3 pqMoved = pq + kICtCpLMSFromICtCp * (moved - itp);
-    return kICtCpBT2020FromLMS * (lmsNitsFromPQ(pqMoved) - lmsNitsFromPQ(pq));
+    float3 lms = colourStepPQDecode(pq) * 10000.0f;
+    return kICtCpBT2020FromLMS * (lms - float3(lms.y)) + float3(lms.y);
 }
 
 // The colour step of youtube-hlg-lut-v2's forms (ii) (table 3) and (iii)
@@ -6237,14 +6270,15 @@ inline float3 bt2020NitsChangeOfICtCpMove(float3 itp, float3 moved) {
 // 1). Mirrors HDRColorMath.youtubeColourStep: (Ct, Cp) += (2 dT, dP) or *=
 // exp2(scale) at SDR white 203.30556 nits, rescaled to the BT.2020 luminance it
 // had, then the Display P3 limit; at strength 0 only the limit. In Float32 the
-// step is the change the ICtCp move makes, added to the input:
-// rgb + (fromICtCp(itp') - fromICtCp(itp)). A zero move changes nothing, and
-// the round trip's error scales with the move (on grey, none).
+// step is a plain round trip, neutral-exact both ways: grey in gives Ct = Cp =
+// 0, which neither the scale nor the (zero on the diagonal) offsets move, and
+// an exactly grey result.
 //
 // It sits in transformSignalRGB only, so no caller of linearizeSignal sees it:
 // accumulateDebug, transformSignalRGB itself, estimate{NV12,P010,BGRA}TemporalLuminance
 // and highlightAreaCoverage{NV12,P010,BGRA} (`rg -n "linearizeSignal\(" Sources/HDRCore/Shaders`).
-inline float3 youtubeColourStep(float3 bt2020, float3 signal, constant SDRToHDRParameters& p) {
+inline float3 youtubeColourStep(float3 bt2020, float3 signal, constant SDRToHDRParameters& p, float2 v2Sample,
+                                bool haveV2Sample) {
     float strength = p.youtubeChromaTrim;
     if (!(strength > 0.0f)) return limitToDisplayP3(bt2020);
     constexpr float kWhite = 203.30556f;
@@ -6256,9 +6290,11 @@ inline float3 youtubeColourStep(float3 bt2020, float3 signal, constant SDRToHDRP
         moved.y += 2.0f * offset.x;
         moved.z += offset.y;
     } else {
-        moved.yz *= exp2(strength * youtubeTrimLUTV2Sample(signal).y);
+        // The curve's own read of kYouTubeTrimLUTV2Scale at this signal, when it ran.
+        float scale = (haveV2Sample ? v2Sample : youtubeTrimLUTV2Sample(signal)).y;
+        moved.yz *= exp2(strength * scale);
     }
-    float3 out = nits + bt2020NitsChangeOfICtCpMove(itp, moved);
+    float3 out = bt2020NitsFromICtCp(moved);
     float before = dot(nits, kBT2020Luma), after = dot(out, kBT2020Luma);
     if (!(after > 1e-9f) || !(before > 0.0f)) return limitToDisplayP3(bt2020);
     return limitToDisplayP3(out * (before / after) / kWhite);
@@ -6266,7 +6302,9 @@ inline float3 youtubeColourStep(float3 bt2020, float3 signal, constant SDRToHDRP
 
 inline float3 transformSignalRGB(float3 signal, constant SDRToHDRParameters& p, float guidanceRatio = 1.0f,
                                  float2 region = float2(1.0f, 0.0f), float area = 0.0f, float broad = 0.0f) {
-    float3 linear = linearizeSignal(signal, p);
+    float2 v2Sample = float2(0.0f);
+    bool haveV2Sample = false;
+    float3 linear = linearizeSignal(signal, p, v2Sample, haveV2Sample);
     float luminance = max(dot(linear, kBT709Luma), 0.0f);
     float gain;
     float expandedLuminance;
@@ -6338,7 +6376,7 @@ inline float3 transformSignalRGB(float3 signal, constant SDRToHDRParameters& p, 
     // youtube-hlg-lut-v2 forms (ii) and (iii): the colour step after the
     // curve, compiled only into builds whose trim is effective.
     if (kYouTubeTrimCompiled && kYouTubeTrimTable >= 3u) {
-        bt2020 = youtubeColourStep(bt2020, clamp(signal, 0.0f, 1.0f), p);
+        bt2020 = youtubeColourStep(bt2020, clamp(signal, 0.0f, 1.0f), p, v2Sample, haveV2Sample);
     }
     if (p.chromaExpansion > 1.0f) {
         float factor = 1.0f + (p.chromaExpansion - 1.0f) * (1.0f - skinHighlightWeight(clamp(signal, 0.0f, 1.0f)));
