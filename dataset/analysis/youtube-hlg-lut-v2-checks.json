@@ -1,0 +1,74 @@
+{
+ "0.95": {
+  "tone": 0.95,
+  "level": 6.8148537,
+  "nearWhiteKnot": 0.0,
+  "nearWhiteOffKnot": {
+   "lut-v2-709": {
+    "worstFall": 0.0,
+    "at": null
+   },
+   "lut-v2-scale": {
+    "worstFall": 0.0,
+    "at": null
+   },
+   "lut-v2-offsets": {
+    "worstFall": 0.0,
+    "at": null
+   }
+  },
+  "raysFromBlack": {
+   "lut-v2-709": 0.0,
+   "lut-v2-scale": 0.0,
+   "lut-v2-offsets": 0.0
+  },
+  "greyRampColourMax": {
+   "lut-v2-709": 2.9788682857296763e-05,
+   "lut-v2-scale": 3.558633462633314e-05,
+   "lut-v2-offsets": 2.978868299584756e-05
+  },
+  "tableMaxShiftDE": 30.000000000000007,
+  "passed": true,
+  "limits": {
+   "fall": 1e-06,
+   "greyRampColour": 0.01,
+   "cap": 30.0
+  }
+ },
+ "1.0": {
+  "tone": 1.0,
+  "level": 6.8148537,
+  "nearWhiteKnot": 0.0,
+  "nearWhiteOffKnot": {
+   "lut-v2-709": {
+    "worstFall": 0.0,
+    "at": null
+   },
+   "lut-v2-scale": {
+    "worstFall": 0.0,
+    "at": null
+   },
+   "lut-v2-offsets": {
+    "worstFall": 0.0,
+    "at": null
+   }
+  },
+  "raysFromBlack": {
+   "lut-v2-709": 0.0,
+   "lut-v2-scale": 0.0,
+   "lut-v2-offsets": 0.0
+  },
+  "greyRampColourMax": {
+   "lut-v2-709": 2.9784999571267176e-05,
+   "lut-v2-scale": 3.557359184592745e-05,
+   "lut-v2-offsets": 2.9785012331707013e-05
+  },
+  "tableMaxShiftDE": 30.000000000000007,
+  "passed": true,
+  "limits": {
+   "fall": 1e-06,
+   "greyRampColour": 0.01,
+   "cap": 30.0
+  }
+ }
+}
