@@ -371,6 +371,8 @@ Each is resumable: re-run the same command and windows with a cache file are ski
 
 **Interfaces:** Consumes Task 2's CLI, Task 4's offsets and `data_video/youtube-v10-sections/manifest.json`. Produces the record sections that Tasks 6, 7, 9 and 20 read.
 
+**Amended 2026-11-17 (gate (b)):** Tune and Validation pick the best-correlated SDR frame within ±2 frames (spec "Data hygiene" → "Frames", owner amendment; Task 5a); Task 5 re-runs Tune from Step 1 after Task 5a, and that run replaces the earlier `splits.tune`.
+
 - [ ] **Step 1:** Run `mkdir -p .build/tmp/v10-pair-quality && python3 -I dataset/analysis/v10_pair_quality.py windows . --split tune --offsets results/youtube-lut-v2/window-offsets.json 2>&1 | tee -a .build/tmp/v10-pair-quality/tune.log`.
 - [ ] **Step 2: Acceptance part 2.**
   - `splits.tune.failed == ['Qqzzn4q-MXg']`. Unchecked uploads are listed, not counted.

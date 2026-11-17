@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 import numpy as np
@@ -253,25 +254,70 @@ class FrozenTests(unittest.TestCase):
                 self.assertLessEqual(float(np.abs(a - b).max()), 1e-6)
 
 
-def fake_run(calls):
-    frame = np.round(gradient(7) * 65535).astype('<u2').tobytes()
+FRAMES_IN_WINDOW = 600
+
+
+def pts_ms(i, rate=Fraction(60000, 1001)):
+    """Frame i's presentation time in whole milliseconds, as in the youtube-4k-v3 windows (time base 1/16000, times
+    on the source's 1 ms grid, so steps of 16 and 17 ms at 59.94 fps)."""
+    return round(i * 1000 / rate)
+
+
+def first_frame_at_or_after(seconds):
+    """ffmpeg's pick for `-ss seconds` before `-i`: the first frame whose time is >= the (.3f) seek time."""
+    ms = round(seconds * 1000)
+    return next(i for i in range(FRAMES_IN_WINDOW) if pts_ms(i) >= ms)
+
+
+def as_bytes(frame):
+    return np.round(np.clip(frame, 0, 1) * 65535).astype('<u2').tobytes()
+
+
+def same_frame(i):
+    return gradient(7)
+
+
+def fake_run(calls, sdr_frame=same_frame, rate='60000/1001', probe_exit=0, probe_log=None):
+    """subprocess.run for the module: ffprobe answers the SDR window's header and packet times; ffmpeg answers HLG
+    windows with gradient(7) and SDR windows with sdr_frame(i) for the frames it would pick (first frame at or after
+    the seek time, then consecutive ones, `-frames:v` of them)."""
+    hlg = as_bytes(gradient(7))
 
     def run(argv, *args, **kwargs):
         calls.append(list(argv))
-        return subprocess.CompletedProcess(argv, 0, stdout=frame, stderr=b'')
+        if argv[0] == 'ffprobe':
+            if probe_log is not None:
+                probe_log.append(argv[-1])
+            if probe_exit:
+                return subprocess.CompletedProcess(argv, probe_exit, stdout=b'', stderr=b'No such file')
+            document = {'packets': [{'pts': pts_ms(i) * 16} for i in range(FRAMES_IN_WINDOW)],
+                        'streams': [{'r_frame_rate': rate, 'avg_frame_rate': rate, 'time_base': '1/16000'}],
+                        'format': {'start_time': '0.000000'}}
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(document).encode(), stderr=b'')
+        path = argv[argv.index('-i') + 1]
+        count = int(argv[argv.index('-frames:v') + 1])
+        if '_hdr_' in os.path.basename(path):
+            return subprocess.CompletedProcess(argv, 0, stdout=hlg * count, stderr=b'')
+        start = first_frame_at_or_after(float(argv[argv.index('-ss') + 1]))
+        stdout = b''.join(as_bytes(sdr_frame(i)) for i in range(start, start + count))
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr=b'')
     return run
 
 
-def validation_root(root, coarse=0.1, with_manifest_sha=True):
-    """Validation windows of uploads A, B, C (v3 manifest), aligner offsets, an identity frozen conversion."""
+def ffmpeg_calls(calls, role):
+    return [c for c in calls if c[0] == 'ffmpeg' and f'_{role}_' in os.path.basename(c[c.index('-i') + 1])]
+
+
+def validation_root(root, coarse=0.1, with_manifest_sha=True, split='validation'):
+    """Windows of uploads A, B, C in `split` (v3 manifest), aligner offsets, an identity frozen conversion."""
     manifest = f'{root}/data_video/youtube-4k-v3/manifest.json'
-    pairs = [{'id': f'y4k_{v}_w20', 'video': v, 'split': 'validation',
+    pairs = [{'id': f'y4k_{v}_w20', 'video': v, 'split': split,
               'hdr': f'../youtube-4k-v2/{v}/{v}_hdr_w20_10s.mp4',
               'sdr': f'../youtube-4k-v2/{v}/{v}_sdr_w20_10s.mp4', 'sdrMinusHDRStartSeconds': 0.0}
              for v in ('A', 'B', 'C')]
     write_json(manifest, {'pairs': pairs})
     offsets = f'{root}/results/youtube-lut-v2/window-offsets.json'
-    report = {'windows': [{'pairID': p['id'], 'video': p['video'], 'split': 'validation', 'accepted': True,
+    report = {'windows': [{'pairID': p['id'], 'video': p['video'], 'split': split, 'accepted': True,
                            'coarseOffsetSeconds': coarse, 'hdrFirstSeconds': 0.0, 'sdrFirstSeconds': 0.0}
                           for p in pairs]}
     if with_manifest_sha:
@@ -281,9 +327,19 @@ def validation_root(root, coarse=0.1, with_manifest_sha=True):
     return offsets
 
 
-def run_b(root, offsets, calls):
-    with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
-        pq.main(['windows', root, '--split', 'validation', '--offsets', offsets, '--uploads', 'B'])
+def run_b(root, offsets, calls, uploads='B', split='validation', **fake):
+    with mock.patch.object(pq.subprocess, 'run', fake_run(calls, **fake)), quiet():
+        pq.main(['windows', root, '--split', split, '--offsets', offsets, '--uploads', uploads])
+
+
+def identity_conversions(root, split, videos):
+    """conversions() for a synthetic Tune: identity tables per upload (no trim-fit cache needed)."""
+    tables = identity_tables()
+    out = {v: (tables, f'sha-{v}') for v in videos}
+    return out, {'kind': 'louoSound', 'excluded': [pq.OUTLIER], 'perUpload': {v: s for v, (_, s) in out.items()}}
+
+
+SEARCH = {'radiusFrames': 2, 'criterion': 'max luma correlation'}
 
 
 class RunTests(unittest.TestCase):
@@ -294,15 +350,18 @@ class RunTests(unittest.TestCase):
             a_verdict = {'statistic': 'darkBias', 'value': 1.0, 'verdict': 'pass', 'framesKept': 3,
                          'framesTotal': 3, 'darkPixels': 900, 'samplePixels': 9000}
             write_json(f'{root}/{pq.RECORD}', {'tuneCached': {'flagged': ['x']}, 'splits': {'validation': {
-                'offsetsSHA256': sha256(offsets),
+                'offsetsSHA256': sha256(offsets), 'sdrFrameSearch': SEARCH,
                 'uploads': {'A': a_verdict}, 'failed': [], 'unchecked': [], 'windows': ['y4k_A_w20'],
                 'conversion': {'kind': 'frozen', 'file': pq.FROZEN, 'sha256': frozen_sha}}}})
             calls = []
             run_b(root, offsets, calls)
-            self.assertEqual(len(calls), 2 * len(pq.TIMES))
-            self.assertTrue(all('/B/' in c[c.index('-i') + 1] for c in calls))
-            sdr_calls = [c for c in calls if '_sdr_' in os.path.basename(c[c.index('-i') + 1])]
-            self.assertEqual(sorted(c[c.index('-ss') + 1] for c in sdr_calls), ['2.150', '5.150', '8.150'])
+            self.assertTrue(all('/B/' in c[-1 if c[0] == 'ffprobe' else c.index('-i') + 1] for c in calls))
+            self.assertEqual(len(ffmpeg_calls(calls, 'hdr')), len(pq.TIMES))
+            self.assertEqual(len([c for c in calls if c[0] == 'ffprobe']), 1)
+            sdr_calls = ffmpeg_calls(calls, 'sdr')
+            self.assertEqual(len(sdr_calls), len(pq.TIMES))       # one call per HLG frame returns all 5 candidates
+            self.assertEqual([first_frame_at_or_after(float(c[c.index('-ss') + 1])) for c in sdr_calls],
+                             [first_frame_at_or_after(t) - 2 for t in (2.15, 5.15, 8.15)])
             self.assertTrue(all('in_color_matrix=bt709' in c[c.index('-vf') + 1] for c in sdr_calls))
             record = pq.read_json(f'{root}/{pq.RECORD}')
             section = record['splits']['validation']
@@ -313,9 +372,11 @@ class RunTests(unittest.TestCase):
             self.assertEqual(section['windows'], ['y4k_A_w20', 'y4k_B_w20'])
             self.assertEqual(section['conversion']['sha256'], frozen_sha)
             self.assertEqual(section['offsetsSHA256'], sha256(offsets))
-            self.assertEqual(sorted(os.listdir(f'{root}/{pq.CACHE}/validation')), ['y4k_B_w20.json'])
-            cached = pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.json')
+            self.assertEqual(section['sdrFrameSearch'], SEARCH)
+            self.assertEqual(sorted(os.listdir(f'{root}/{pq.CACHE}/validation')), ['y4k_B_w20.sdr-search-2.json'])
+            cached = pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json')
             self.assertEqual(cached['conversionSHA256'], frozen_sha)
+            self.assertEqual(cached['sdrFrameSearch'], SEARCH)
             self.assertEqual(len(cached['frames']), 3)
 
             # A second run reuses the cached window and decodes nothing.
@@ -339,7 +400,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=TMP) as root:
             offsets = validation_root(root)
             run_b(root, offsets, [])
-            path = f'{root}/{pq.CACHE}/validation/y4k_B_w20.json'
+            path = f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json'
             cached = pq.read_json(path)
             cached['frames'] = cached['frames'][:2]
             write_json(path, cached)
@@ -385,6 +446,167 @@ class RunTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     pq.run_windows(root, 'test', offsets_path=f'{root}/offsets.json')
             self.assertEqual(calls, [])
+
+
+class BestKTests(unittest.TestCase):
+    @staticmethod
+    def candidates(*correlations):
+        return {k: parts(1000, 0.0, 0, 100, c) for k, c in zip(range(-2, 3), correlations)}
+
+    def test_highest_luma_correlation_wins(self):
+        self.assertEqual(pq.best_k(self.candidates(0.99, 0.97, 0.95, 0.93, 0.90)), -2)
+        self.assertEqual(pq.best_k(self.candidates(0.90, 0.93, 0.95, 0.97, 0.99)), 2)
+        self.assertEqual(pq.best_k(self.candidates(0.90, 0.93, 0.99, 0.97, 0.95)), 0)
+
+    def test_tie_goes_to_the_smallest_shift(self):
+        self.assertEqual(pq.best_k(self.candidates(0.98, 0.98, 0.98, 0.98, 0.98)), 0)
+        self.assertEqual(pq.best_k(self.candidates(0.98, 0.90, 0.90, 0.98, 0.90)), 1)
+
+    def test_tie_of_equal_shifts_goes_to_the_negative_one(self):
+        self.assertEqual(pq.best_k(self.candidates(0.90, 0.97, 0.95, 0.97, 0.90)), -1)
+        self.assertEqual(pq.best_k(self.candidates(0.98, 0.90, 0.90, 0.90, 0.98)), -2)
+
+    def test_undefined_correlations_are_never_chosen(self):
+        self.assertEqual(pq.best_k(self.candidates(None, 0.5, None, None, None)), -1)
+        self.assertEqual(pq.best_k(self.candidates(None, None, None, None, None)), 0)
+
+
+def blended(targets, step):
+    """SDR frame i: the HLG frame itself at the target indices, blended with noise by step x distance elsewhere."""
+    def frame(i):
+        d = min(abs(i - t) for t in targets)
+        noise = np.random.default_rng(1000 + i).uniform(0, 1, (H, W, 3))
+        w = min(1.0, step * d)
+        return (1 - w) * gradient(7) + w * noise
+    return frame
+
+
+class SearchRunTests(unittest.TestCase):
+    BASES = (2.15, 5.15, 8.15)                       # HLG times minus the 0.1 s aligner offset of validation_root
+
+    def setUp(self):
+        pq.SDR_HEADERS.clear()
+
+    def targets(self, k):
+        return [first_frame_at_or_after(t) + k for t in self.BASES]
+
+    def test_the_best_correlated_frame_two_before_is_chosen(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            targets = self.targets(-2)
+            run_b(root, offsets, [], sdr_frame=blended(targets, 0.1))
+            cached = pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json')
+            self.assertEqual(cached['sdrFrameSearch'], SEARCH)
+            self.assertEqual(cached['sdrSeconds'], list(self.BASES))        # the aligner time (k = 0) stays
+            self.assertEqual(cached['sdrFrameRate'], '60000/1001')
+            for frame, target in zip(cached['frames'], targets):
+                self.assertEqual(frame['sdrK'], -2)
+                self.assertEqual(frame['sdrFrameSeconds'], pts_ms(target) / 1000)
+                self.assertEqual(frame['candidateSeconds'], [pts_ms(target + j) / 1000 for j in range(5)])
+                correlations = frame['candidateCorrelations']
+                self.assertEqual(len(correlations), 5)
+                self.assertEqual(correlations, sorted(correlations, reverse=True))
+                self.assertEqual(frame['correlation'], correlations[0])
+                self.assertGreater(frame['correlation'], 0.9999)     # same picture; BT.709 vs BT.2020 luma weights
+
+    def test_the_chosen_frames_correlation_goes_through_the_filter(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            run_b(root, offsets, [], sdr_frame=blended(self.targets(+1), 0.5))
+            cached = pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json')
+            for frame in cached['frames']:
+                self.assertEqual(frame['sdrK'], 1)
+                self.assertLess(frame['candidateCorrelations'][2], pq.CORRELATION)      # k = 0 would be dropped
+                self.assertGreaterEqual(frame['correlation'], pq.CORRELATION)
+            result = pq.read_json(f'{root}/{pq.RECORD}')['splits']['validation']['uploads']['B']
+            self.assertEqual(result['framesKept'], 3)
+            self.assertEqual(result['verdict'], 'pass')
+            self.assertAlmostEqual(result['value'], 0.0, delta=1e-9)
+
+    def test_the_test_split_takes_one_sdr_frame_per_hlg_frame(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            manifest = f'{root}/{pq.MANIFESTS["test"]}'
+            write_json(manifest, {'pairs': [{'id': 'v10_x_w1', 'video': 'x', 'split': 'test',
+                                             'hdr': 'x/x_hdr_w1.webm', 'sdr': 'x/x_sdr_w1.mp4',
+                                             'sdrMinusHDRStartSeconds': 0.004}]})
+            write_json(f'{root}/{pq.FROZEN}', {'tables': [t.tolist() for t in identity_tables()]})
+            calls = []
+            with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
+                section = pq.run_windows(root, 'test')
+            self.assertEqual([c for c in calls if c[0] == 'ffprobe'], [])
+            sdr_path = os.path.normpath(os.path.join(os.path.dirname(manifest), 'x/x_sdr_w1.mp4'))
+            self.assertEqual(ffmpeg_calls(calls, 'sdr'), [pq.frame_command(sdr_path, t - 0.004, 'bt709')
+                                                          for t in pq.TIMES])
+            self.assertEqual(section['sdrFrameSearch'], {'radiusFrames': 0})
+            cached = pq.read_json(f'{root}/{pq.CACHE}/test/v10_x_w1.json')
+            self.assertEqual(cached['sdrFrameSearch'], {'radiusFrames': 0})
+            self.assertTrue(all('sdrK' not in f for f in cached['frames']))
+
+    def test_an_old_method_cache_is_refused_for_tune(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root, \
+                mock.patch.object(pq, 'conversions', identity_conversions):
+            offsets = validation_root(root, split='tune')
+            old_name = f'{root}/{pq.CACHE}/tune/y4k_B_w20.json'
+            write_json(old_name, {'frames': 'made by the old method'})
+            run_b(root, offsets, [], split='tune')
+            self.assertEqual(pq.read_json(old_name), {'frames': 'made by the old method'})   # beside, untouched
+            path = f'{root}/{pq.CACHE}/tune/y4k_B_w20.sdr-search-2.json'
+            cached = pq.read_json(path)
+            del cached['sdrFrameSearch']                    # what the method without a search wrote
+            write_json(path, cached)
+            os.remove(f'{root}/{pq.RECORD}')
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, calls, split='tune')
+            self.assertIn('SDR frame search', str(stop.exception))
+            self.assertEqual(calls, [])
+
+    def test_uploads_into_a_section_of_another_method_are_refused(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root, \
+                mock.patch.object(pq, 'conversions', identity_conversions):
+            offsets = validation_root(root, split='tune')
+            write_json(f'{root}/{pq.RECORD}', {'splits': {'tune': {
+                'offsetsSHA256': sha256(offsets), 'uploads': {}, 'failed': [], 'unchecked': [], 'windows': [],
+                'conversion': {'kind': 'louoSound', 'excluded': [pq.OUTLIER], 'perUpload': {}}}}})
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, calls, split='tune')
+            self.assertIn('SDR frame search', str(stop.exception))
+            self.assertEqual(calls, [])
+
+    def test_the_header_is_read_once_per_sdr_file(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            calls, probed = [], []
+            run_b(root, offsets, calls, uploads='A,B', probe_log=probed)
+            self.assertEqual(len(ffmpeg_calls(calls, 'sdr')), 2 * len(pq.TIMES))
+            self.assertEqual(sorted(os.path.basename(p) for p in probed),
+                             ['A_sdr_w20_10s.mp4', 'B_sdr_w20_10s.mp4'])
+
+    def test_a_failed_header_read_stops_the_run(self):
+        for fake in ({'probe_exit': 1}, {'rate': '0/0'}):
+            pq.SDR_HEADERS.clear()
+            with tempfile.TemporaryDirectory(dir=TMP) as root:
+                offsets = validation_root(root)
+                with self.assertRaises(SystemExit) as stop:
+                    run_b(root, offsets, [], **fake)
+                self.assertIn('header', str(stop.exception))
+                self.assertFalse(os.path.exists(f'{root}/{pq.RECORD}'))
+                self.assertFalse(os.path.exists(f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json'))
+
+    def test_the_frame_period_comes_from_the_header(self):
+        """Frames 16-17 ms apart are one period at 60/1 but not at 30/1: the period is not a constant."""
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            run_b(root, offsets, [], rate='60/1')
+            self.assertEqual(pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.sdr-search-2.json')[
+                'sdrFrameRate'], '60')
+        pq.SDR_HEADERS.clear()
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, [], rate='30/1')
+            self.assertIn('frame period', str(stop.exception))
 
 
 CACHE_DIR = os.path.join(REPO, '.build', 'tmp', 'youtube-trim-fit')

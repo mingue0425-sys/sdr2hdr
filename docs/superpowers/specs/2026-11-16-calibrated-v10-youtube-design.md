@@ -121,6 +121,14 @@ before it is applied to any Validation or Test picture.
     (`coarseOffsetSeconds` in the prepared evaluation plan, `PreparedEvaluationPlan.swift`) are computed in memory
     during preparation and are not written to `search.json`, `check.json` or `test.json`; how the check obtains them
     is left to the builder.
+    - **Owner amendment (2026-11-17, gate (b))**: the aligner's offset is refined per frame. Among the SDR frames
+      within ±2 frame periods of the aligner's frame, the one whose luma plane correlates best with the HLG frame's
+      is used (ties: smallest shift, then the earlier frame); the 0.9 filter applies to that frame. Why: the windows
+      are 59.94 fps but the aligner moves in 1/30 s steps (2 frames), and the window-frame acceptance flagged sound
+      `jIv-ebTYGrU` from frames 2 periods off. With the best frame only `Qqzzn4q-MXg` fails (−14.414; `jIv-ebTYGrU`
+      −0.533, `a2RiqFAohlo` −0.445; `.superpowers/sdd/2026-11-16-calibrated-v10-youtube/gate-b-diagnostic.md`).
+      Risk accepted: choosing the frame by correlation selects on the data; a global brightness or colour fault does
+      not lower luma correlation, so the choice cannot hide it (`Qqzzn4q-MXg` peaks at the aligner's frame on all 9).
   - *The new Test* (no aligner record exists before the one-shot run): every window the manifest lists, with the
     manifest's offset, i.e. the SDR time is the HLG time minus the window's `sdrMinusHDRStartSeconds`. The fetch record
     shows every pair starting within 2 ms (`fetch-record.json`, below).
