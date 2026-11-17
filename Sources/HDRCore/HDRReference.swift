@@ -162,6 +162,12 @@ public enum HDRReference {
         expanded = simd_mix(expanded, SIMD3(repeating: expandedLuminance), SIMD3(repeating: min(max(chromaReduction, 0), 1)))
 
         var bt2020 = HDRColorMath.bt709ToBT2020 * expanded
+        // youtube-hlg-lut-v2 forms (ii) and (iii): the colour step after the
+        // curve, on exactly when the trim is effective.
+        if trim.tone > 0 || trim.chroma > 0, configuration.youtubeTrimTable.hasColourStep {
+            bt2020 = HDRColorMath.youtubeColourStep(bt2020, signal: signal, table: configuration.youtubeTrimTable,
+                                                    strength: trim.chroma)
+        }
         let chromaExpansion = configuration.effectiveChromaExpansion(for: decode)
         if chromaExpansion > 1 {
             let factor = 1 + (chromaExpansion - 1) * (1 - skinHighlightWeight(signal))

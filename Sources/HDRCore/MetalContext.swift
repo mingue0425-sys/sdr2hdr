@@ -219,6 +219,15 @@ internal final class MetalContext {
     private static func makeKernels(
         library: MTLLibrary, device: MTLDevice, youtubeTrim: Bool, table: HDRYouTubeTrimTable
     ) throws -> Kernels {
+        // Until the shader reads youtube-hlg-lut-v2, refuse its tables rather
+        // than run the grid on the GPU while the CPU runs v2.
+        if youtubeTrim {
+            switch table {
+            case .grid, .lut: break
+            case .lutV2Chroma709, .lutV2ScaleICtCp, .lutV2Offsets:
+                throw HDRProcessorError.pipelineCreationFailed("youtube-hlg-lut-v2 is not in the shader yet")
+            }
+        }
         let constants = MTLFunctionConstantValues()
         var compiled = youtubeTrim
         constants.setConstantValue(&compiled, type: .bool, index: youtubeTrimFunctionConstantIndex)

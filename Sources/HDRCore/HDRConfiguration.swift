@@ -39,6 +39,35 @@ public enum HDRYouTubeTrimTable: UInt32, CaseIterable, Sendable {
     case grid = 0
     /// youtube-hlg-lut-v1: 17^3 over R'G'B' (`HDRColorMath.youtubeTrimLUT`).
     case lut = 1
+    /// youtube-hlg-lut-v2, rival (i): its luminance and v9's chroma step
+    /// (`HDRColorMath.youtubeTrimLUTV2Chroma709`).
+    case lutV2Chroma709 = 2
+    /// youtube-hlg-lut-v2, rival (ii): its luminance, then the colour step
+    /// scales (Ct, Cp) after the curve (`youtubeTrimLUTV2Scale`).
+    case lutV2ScaleICtCp = 3
+    /// youtube-hlg-lut-v2, form (iii): its luminance, then the colour step
+    /// adds (2 dT, dP) to (Ct, Cp) after the curve (`youtubeTrimLUTV2Offsets`).
+    case lutV2Offsets = 4
+
+    /// The names `PresetStudy` and the study records use.
+    public init?(studyName: String) {
+        guard let table = Self.allCases.first(where: { $0.studyName == studyName }) else { return nil }
+        self = table
+    }
+
+    public var studyName: String {
+        switch self {
+        case .grid: return "grid"
+        case .lut: return "lut"
+        case .lutV2Chroma709: return "lut-v2-709"
+        case .lutV2ScaleICtCp: return "lut-v2-scale"
+        case .lutV2Offsets: return "lut-v2-offsets"
+        }
+    }
+
+    /// Whether the table has a colour step after the curve
+    /// (`HDRColorMath.youtubeColourStep`), in place of v9's chroma step.
+    public var hasColourStep: Bool { self == .lutV2ScaleICtCp || self == .lutV2Offsets }
 }
 
 public enum HDRToneCurveRevision: UInt32, Sendable {
