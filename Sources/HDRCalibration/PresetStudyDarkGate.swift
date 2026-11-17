@@ -96,36 +96,38 @@ extension PresetStudy {
     }
 
     /// Validates the metric on the anchor and the plain decode (Tune), and
-    /// writes the anchor's per-split losses as the gate when it passes.
-    static func darkGate(manifestURL: URL, output: URL, device: MTLDevice, anchor anchorName: String) async throws {
+    /// writes the anchor's per-split losses as the gate when it passes. Each
+    /// split's rows are recorded in `dark-gate.progress.jsonl` (`--resume`);
+    /// a split that lost a window for a reason other than alignment is not
+    /// recorded and the phase stops.
+    static func darkGate(manifestURL: URL, output: URL, device: MTLDevice, anchor anchorName: String, resume: Bool = false) async throws {
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(anchorName)
+        let manifestSHA256 = try ReproducibilityV2.sha256(url: manifestURL)
+        var progress = try PresetStudyProgress(
+            url: output.appendingPathComponent("dark-gate.progress.jsonl"),
+            header: darkGateProgressHeader(manifestSHA256: manifestSHA256, anchor: anchorName), resume: resume)
         let repository = V2PreparedRepository(manifestURL: manifestURL, device: device, configuration: preparationConfiguration())
-        var excluded: [String: String] = [:]
         log("dark-gate: prepare Tune, then Validation; Test is not read")
         let engines = makeEngines(device: device, manifest: manifest)
         let anchorParameters = anchor.parameters(paperWhiteNits: scoringPaperWhiteNits, decode: decode)
         var anchorRows: [String: Row] = [:]
         var plainTuneRow: Row?
-        try await eachSplit(["tune", "validation"], prepare: { split in
-            let prepared = try await prepareTolerant(repository, records(manifest, split: split, manifestURL: manifestURL), excluded: &excluded)
-            repository.releaseCache()
-            return prepared
-        }, use: { split, prepared in
-            let datasetSplit: DatasetSplit = split == "tune" ? .tune : .validation
-            anchorRows[split] = try evaluate(engines, prepared, anchorParameters, id: anchorID, stage: "dark-gate", split: datasetSplit, shape: anchor)
+        for split in ["tune", "validation"] {
+            var plan = [PlannedRow(id: anchorID, stage: "dark-gate", parameters: anchorParameters, shape: anchor)]
             if split == "tune" {
-                plainTuneRow = try evaluate(engines, prepared, declaredParameters(), id: "decode-at-reference-white", stage: "dark-gate",
-                                            split: .tune, shape: nil)
+                plan.append(PlannedRow(id: "decode-at-reference-white", stage: "dark-gate", parameters: declaredParameters(), shape: nil))
             }
-        }, release: engines.releaseEvaluators)
+            let rows = try await runSplit(
+                split: split, phase: "dark-gate", progress: &progress, nextStage: { index, _ in index == 0 ? plan : nil },
+                prepare: { try await prepareSplit(repository, manifest, split: split, manifestURL: manifestURL, engines: engines) },
+                finish: { $1 }, release: engines.releaseEvaluators
+            ).rows
+            anchorRows[split] = rows.first { $0.id == anchorID }
+            if split == "tune" { plainTuneRow = rows.first { $0.id == "decode-at-reference-white" } }
+        }
         let anchorTune = anchorRows["tune"]!, anchorValidation = anchorRows["validation"]!, plainTune = plainTuneRow!
         try write([anchorTune, anchorValidation, plainTune], to: output.appendingPathComponent("dark-gate-rows.json"))
-        let failedToPrepare = excluded.filter { !$0.value.hasPrefix("alignmentFailed") }
-        guard failedToPrepare.isEmpty else {
-            throw CalibrationError.incompleteEvaluation("dark-gate: windows failed to prepare for a reason other than alignment: " +
-                                                        failedToPrepare.keys.sorted().joined(separator: ", "))
-        }
         let result = validateDarkMetric(anchorTune: anchorTune, plainTune: plainTune)
         try write(result, to: output.appendingPathComponent("dark-metric-validation.json"))
         log(String(format: "dark metric: coverage %.3f, %@ slope %.4f (clip %.4f), loss %.4f; plain decode slope %.4f loss %.4f",
@@ -140,7 +142,7 @@ extension PresetStudy {
         guard let tuneLoss = anchorTune.metrics.darkSlopeLoss, let validationLoss = anchorValidation.metrics.darkSlopeLoss else {
             throw CalibrationError.incompleteEvaluation("dark metric failed validation: no anchor loss on a split")
         }
-        let gate = DarkGate(manifestSHA256: try ReproducibilityV2.sha256(url: manifestURL), anchor: anchorName,
+        let gate = DarkGate(manifestSHA256: manifestSHA256, anchor: anchorName,
                             tuneLoss: tuneLoss, validationLoss: validationLoss)
         try write(gate, to: output.appendingPathComponent("dark-gate.json"))
         log(String(format: "dark gate written: Tune limit %.5f, Validation limit %.5f", gate.limit(split: "tune"), gate.limit(split: "validation")))

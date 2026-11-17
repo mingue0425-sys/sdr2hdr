@@ -237,6 +237,9 @@ public enum PresetStudy {
         public var selectedID: String?
         public var selected: PresetStudyShape?
         public var selectionReason: String
+        /// The selection across colour forms (`selectAcrossForms`, the grid search); nil in reports written before
+        /// it and in the other searches.
+        public var selection: FormSelection?
     }
 
     public struct TestReport: Codable, Sendable {
@@ -269,7 +272,14 @@ public enum PresetStudy {
         public var manifestPath: String?
         public var outputDirectory: String?
         public var phase: String?
-        public var candidatePath: String?
+        /// `--candidate FILE`, at most twice: `check` scores both ("candidate", then "rival709"); the other phases
+        /// take one.
+        public var candidatePaths: [String] = []
+        /// The first `--candidate`.
+        public var candidatePath: String? {
+            get { candidatePaths.first }
+            set { candidatePaths = newValue.map { [$0] } ?? [] }
+        }
         public var globalCount = 128
         public var localCount = 64
         /// 1 = the first study's local step; 2 adds a second round at half the radius.
@@ -289,6 +299,9 @@ public enum PresetStudy {
         /// `--trim-table grid|lut|lut-v2-709|lut-v2-scale|lut-v2-offsets`
         /// (`HDRYouTubeTrimTable.studyName`): the table the tone × level grid's trim reads.
         public var trimTable: HDRYouTubeTrimTable = .grid
+        /// `--colour-forms lut-v2-scale,lut-v2-offsets`: the colour forms the grid's shortlist is also evaluated
+        /// under (on Tune and Validation) and selected across (`selectAcrossForms`); empty = rival only.
+        public var colourForms: [HDRYouTubeTrimTable] = []
         /// `--resume`: continue the phase's `*.progress.jsonl` instead of refusing it.
         public var resume = false
 
@@ -373,7 +386,23 @@ public enum PresetStudy {
             case "--manifest": options.manifestPath = try value()
             case "--output-dir": options.outputDirectory = try value()
             case "--phase": options.phase = try value()
-            case "--candidate": options.candidatePath = try value()
+            case "--candidate":
+                guard options.candidatePaths.count < 2 else {
+                    throw CalibrationError.invalidManifest("preset-study: --candidate is given at most twice")
+                }
+                options.candidatePaths.append(try value())
+            case "--colour-forms":
+                let names = try value().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                var forms: [HDRYouTubeTrimTable] = []
+                for name in names {
+                    guard let form = HDRYouTubeTrimTable(studyName: name), form.hasColourStep, !forms.contains(form) else {
+                        let allowed = HDRYouTubeTrimTable.allCases.filter(\.hasColourStep).map(\.studyName).joined(separator: ",")
+                        throw CalibrationError.invalidManifest(
+                            "preset-study: --colour-forms takes distinct colour-step forms (\(allowed)), not \(name)")
+                    }
+                    forms.append(form)
+                }
+                options.colourForms = forms
             case "--global": options.globalCount = try count(atLeast: 0)
             case "--local": options.localCount = try count(atLeast: 0)
             case "--local-rounds": options.localRounds = try count(atLeast: 1, atMost: 2)
@@ -411,7 +440,9 @@ public enum PresetStudy {
         guard let outputDirectory = options.outputDirectory, let phase = options.phase else {
             throw CalibrationError.invalidManifest(
                 "usage: HDRCalibrate preset-study --manifest M --output-dir D --phase search|check|test|crosscheck|dark-gate|window-offsets " +
-                    "[--candidate selected.json] [--global 128 --local 64 --local-rounds 1] [--anchor calibrated-v5] [--trim] " +
+                    "[--candidate selected.json [--candidate rival-709.json]] [--global 128 --local 64 --local-rounds 1] " +
+                    "[--anchor calibrated-v5] [--trim] [--grid tone-level --dark-gate F --trim-table T " +
+                    "--colour-forms lut-v2-scale,lut-v2-offsets --beat P] " +
                     "[--v4-manifest M --exclude-families \"A;B\"] [--resume]"
             )
         }
@@ -428,6 +459,9 @@ public enum PresetStudy {
         }
         func candidate() throws -> URL {
             guard let candidatePath = options.candidatePath else { throw CalibrationError.invalidManifest("preset-study \(phase) needs --candidate") }
+            guard options.candidatePaths.count == 1 else {
+                throw CalibrationError.invalidManifest("preset-study \(phase) takes one --candidate (only check takes two)")
+            }
             return url(candidatePath)
         }
         guard phases.contains(phase) else { throw CalibrationError.invalidManifest("preset-study: unknown phase \(phase)") }
@@ -435,12 +469,19 @@ public enum PresetStudy {
         case "window-offsets":
             try await windowOffsets(manifestURL: try manifest(), output: output, device: device, resume: options.resume)
         case "dark-gate":
-            try await darkGate(manifestURL: try manifest(), output: output, device: device, anchor: options.anchor)
+            try await darkGate(manifestURL: try manifest(), output: output, device: device, anchor: options.anchor,
+                               resume: options.resume)
         case "search":
-            try await search(manifestURL: try manifest(), output: output, device: device, options: options)
+            do {
+                try await search(manifestURL: try manifest(), output: output, device: device, options: options)
+            } catch let stop as NoCandidate {
+                // search.json (with the reason) is written; no shape is.
+                log("no v10 candidate: \(stop.reason)")
+                exit(NoCandidate.exitCode)
+            }
         case "check":
             try await check(manifestURL: try manifest(), output: output, device: device,
-                            candidateURL: options.candidatePath.map(url), anchor: options.anchor)
+                            candidateURLs: options.candidatePaths.map(url), anchor: options.anchor, resume: options.resume)
         case "test":
             try await test(manifestURL: try manifest(), output: output, device: device, candidateURL: try candidate(),
                            anchor: options.anchor, beat: options.beat)
@@ -520,247 +561,278 @@ public enum PresetStudy {
 
     // MARK: - Phases
 
+    /// Tune: baselines, then the candidates (the grid, or seeds, global and local rounds), then with `--colour-forms`
+    /// the grid's shortlist under each form, all against the Tune gates. Validation: baselines, then the shortlist
+    /// and each form's shortlist against the Validation gates. The grid search selects across forms
+    /// (`selectAcrossForms`) and freezes `selected.json` (plus `rival-709.json` when the selected row is not the
+    /// rival's); with no qualifying row it writes `search.json` and throws `NoCandidate`. Every row is recorded in
+    /// `search.progress.jsonl` (`--resume`).
     static func search(manifestURL: URL, output: URL, device: MTLDevice, options: Options) async throws {
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(options.anchor)
         let label = anchorLabel(options.anchor)
-        let tuneRecords = records(manifest, split: "tune", manifestURL: manifestURL)
-        let validationRecords = records(manifest, split: "validation", manifestURL: manifestURL)
-        guard !tuneRecords.isEmpty, !validationRecords.isEmpty else {
+        let tuneCount = manifest.pairs.filter { $0.split == "tune" }.count
+        let validationCount = manifest.pairs.filter { $0.split == "validation" }.count
+        guard tuneCount > 0, validationCount > 0 else {
             throw CalibrationError.invalidManifest("preset-study search needs Tune and Validation pairs")
         }
-        let darkGate = try options.darkGatePath.map { try loadDarkGate(URL(fileURLWithPath: $0), manifestURL: manifestURL) }
+        let darkGateURL = options.darkGatePath.map { URL(fileURLWithPath: $0) }
+        let darkGate = try darkGateURL.map { try loadDarkGate($0, manifestURL: manifestURL) }
         if options.searchGrid, darkGate == nil {
             throw CalibrationError.invalidManifest("preset-study search --grid needs --dark-gate (run --phase dark-gate first)")
         }
+        if !options.colourForms.isEmpty {
+            guard options.searchGrid, options.beat != nil, !options.trimTable.hasColourStep else {
+                throw CalibrationError.invalidManifest(
+                    "preset-study search --colour-forms needs --grid tone-level, --beat and a rival --trim-table without a colour step")
+            }
+        }
+        var progress = try PresetStudyProgress(
+            url: output.appendingPathComponent("search.progress.jsonl"),
+            header: searchProgressHeader(manifestSHA256: try ReproducibilityV2.sha256(url: manifestURL),
+                                         darkGateSHA256: try darkGateURL.map { try ReproducibilityV2.sha256(url: $0) },
+                                         options: options),
+            resume: options.resume)
         let repository = V2PreparedRepository(
             manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
         )
-        log("prepare Tune \(tuneRecords.count), then Validation \(validationRecords.count); Test is not read")
-        var excluded: [String: String] = [:]
+        log("prepare Tune \(tuneCount), then Validation \(validationCount); Test is not read")
         let engines = makeEngines(device: device, manifest: manifest)
         let pw = scoringPaperWhiteNits
+        func planned(_ shape: PresetStudyShape, id: String, stage: String) -> PlannedRow {
+            PlannedRow(id: id, stage: stage, parameters: shape.parameters(paperWhiteNits: pw, decode: decode), shape: shape)
+        }
 
         let v5 = PresetStudyShape(preset: .calibratedV5)
-        var baselinePlan: [(id: String, parameters: CalibrationParameters, shape: PresetStudyShape?)] = [
-            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
-            ("decode-at-reference-white", declaredParameters(), nil),
-            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil),
-            ("v2-plain", historicalParameters(.calibratedV2, revision: .legacyV2), nil)
+        var baselinePlan: [PlannedRow] = [
+            planned(anchor, id: anchorID, stage: "baseline"),
+            PlannedRow(id: "decode-at-reference-white", stage: "baseline", parameters: declaredParameters(), shape: nil),
+            PlannedRow(id: "v5-plain", stage: "baseline", parameters: historicalParameters(.calibratedV5, revision: .sceneRelativeV4), shape: nil),
+            PlannedRow(id: "v2-plain", stage: "baseline", parameters: historicalParameters(.calibratedV2, revision: .legacyV2), shape: nil)
         ]
         if anchorID != "v5-youtube" {
             // Reported, not gated.
-            baselinePlan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
+            baselinePlan.append(planned(v5, id: "v5-youtube", stage: "baseline"))
         }
-        var beatID: String?
+        var beat: (id: String, label: String)?
         if let beatName = options.beat {
             let (id, beatShape) = try anchorRow(beatName)
-            beatID = id
-            baselinePlan.append((id, beatShape.parameters(paperWhiteNits: pw, decode: decode), beatShape))
+            beat = (id, anchorLabel(beatName))
+            baselinePlan.append(planned(beatShape, id: id, stage: "baseline"))
         }
-        var baselines: [Row] = []
-        /// The baseline rows of one split, by ID.
-        func baselineRows(_ prepared: [PreparedPair], split: DatasetSplit) throws -> [String: Row] {
-            var rows: [String: Row] = [:]
-            for item in baselinePlan {
-                let row = try evaluate(engines, prepared, item.parameters, id: item.id, stage: "baseline", split: split, shape: item.shape)
-                rows[item.id] = row
-                baselines.append(row)
-                log(String(format: "%@ %@: absolute %.5f | shape %.5f", item.id, split.rawValue, row.metrics.objective,
-                           row.shapeMetrics.objective))
+        func isCandidate(_ row: Row) -> Bool { row.stage != "baseline" }
+        /// The split's anchor, reference-white and beat rows (stage 0, so present before any candidate).
+        func gateRows(_ rows: [Row]) -> (anchor: Row, lift: Row, beat: (row: Row, label: String)?) {
+            func baseline(_ id: String) -> Row { rows.first { !isCandidate($0) && $0.id == id }! }
+            return (baseline(anchorID), baseline("decode-at-reference-white"), beat.map { (baseline($0.id), $0.label) })
+        }
+        func bestPassing(_ rows: [Row]) -> Row? {
+            rows.filter { isCandidate($0) && $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
+        }
+        /// The rival's rows evaluated on Validation: the grid's best two per tone that pass Tune, or the Tune top 8.
+        func shortlist(_ tuneRows: [Row]) -> [Row] {
+            let passing = tuneRows.filter { isCandidate($0) && $0.constraintsPassed == true }
+            return options.searchGrid
+                ? validationShortlist(passing.filter { $0.stage == "grid" })
+                : Array(passing.sorted { $0.metrics.objective < $1.metrics.objective }.prefix(8))
+        }
+        /// The shortlist under each colour form (same tone and level).
+        func formRows(_ shortlist: [Row]) -> [PlannedRow] {
+            options.colourForms.flatMap { form in
+                formShortlist(shortlist, form: form).map { planned($0.shape, id: $0.id, stage: "form") }
             }
-            return rows
+        }
+        func logBaseline(_ row: Row) {
+            log(String(format: "%@ %@: absolute %.5f | shape %.5f", row.id, row.split, row.metrics.objective, row.shapeMetrics.objective))
         }
 
-        var candidates: [Row] = []
-        var validated: [Row] = []
-        var tunePairIDs: [String] = []
-        var validationPairIDs: [String] = []
-        var anchorValidationRow: Row?
-
-        /// Tune: baselines, then every candidate against the Tune gates.
-        func tunePhase(_ tune: [PreparedPair]) throws {
-            tunePairIDs = tune.map(\.record.id)
-            let rows = try baselineRows(tune, split: .tune)
-            let anchorTune = rows[anchorID]!, liftTune = rows["decode-at-reference-white"]!
-            let beatTune = beatID.map { (row: rows[$0]!, label: anchorLabel(options.beat!)) }
-            let started = Date()
-            func run(_ shape: PresetStudyShape, id: String, stage: String) throws {
-                var row = try evaluate(engines, tune, shape.parameters(paperWhiteNits: pw, decode: decode),
-                                       id: id, stage: stage, split: .tune, shape: shape)
-                row.rejectionReasons = tuneRejections(row, baseline: anchorTune, liftBaseline: liftTune, label: label,
-                                                      darkGate: darkGate, beat: beatTune)
-                row.constraintsPassed = row.rejectionReasons.isEmpty
-                candidates.append(row)
-            }
-            func best() -> Row? {
-                candidates.filter { $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
-            }
+        // Tune.
+        let grid = options.searchGrid ? toneLevelGrid(anchor: anchor, table: options.trimTable) : []
+        func tuneStage(_ index: Int, _ rows: [Row]) -> [PlannedRow]? {
+            if index == 0 { return baselinePlan }
             if options.searchGrid {
-                for (index, point) in toneLevelGrid(anchor: anchor, table: options.trimTable).enumerated() {
-                    try run(point.shape, id: point.id, stage: "grid")
-                    if index == 0 || (index + 1) % 16 == 0 {
-                        log(String(format: "grid %d/208  %.1f s/candidate  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)",
-                                   index + 1, Date().timeIntervalSince(started) / Double(candidates.count),
-                                   best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
-                                   anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
-                    }
+                switch index {
+                case 1: return grid.map { planned($0.shape, id: $0.id, stage: "grid") }
+                case 2: return formRows(shortlist(rows))
+                default: return nil
                 }
-            } else if options.searchTrim {
+            }
+            if index == 1 {
                 // The anchor's values with the trim on (and the level it darkens raised):
                 // the hypothesis the grids were fitted for.
-                for (i, seed) in seedShapes(anchor: anchor).enumerated() {
-                    try run(seed, id: String(format: "seed_%02d", i), stage: "seed")
+                let seeds = options.searchTrim
+                    ? seedShapes(anchor: anchor).enumerated().map { planned($1, id: String(format: "seed_%02d", $0), stage: "seed") }
+                    : []
+                return seeds + (0..<options.globalCount).map {
+                    planned(globalShape(index: $0, trim: options.searchTrim), id: String(format: "global_%03d", $0), stage: "global")
                 }
-                log(String(format: "seed %d  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)", candidates.count,
-                           best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
+            }
+            // Local rounds around the best passing candidate so far; the second halves the radius.
+            let round = index - 1
+            guard round <= options.localRounds else { return nil }
+            let stage = round == 1 ? "local" : "local\(round)"
+            let radius: Float = round == 1 ? 0.10 : 0.05
+            let center = bestPassing(rows)?.shape ?? anchor
+            return (0..<options.localCount).map {
+                planned(localShape(center: center, index: $0, radius: radius, trim: options.searchTrim),
+                        id: String(format: "%@_%03d", stage, $0), stage: stage)
+            }
+        }
+        var started = Date()
+        var scoredThisRun = 0
+        let tune = try await runSplit(
+            split: "tune", phase: "search", progress: &progress, nextStage: tuneStage,
+            prepare: {
+                let prepared = try await prepareSplit(repository, manifest, split: "tune", manifestURL: manifestURL, engines: engines)
+                started = Date()
+                return prepared
+            },
+            finish: { rows, row in
+                guard isCandidate(row) else { return row }
+                let gates = gateRows(rows)
+                var row = row
+                row.rejectionReasons = tuneRejections(row, baseline: gates.anchor, liftBaseline: gates.lift, label: label,
+                                                      darkGate: darkGate, beat: gates.beat)
+                row.constraintsPassed = row.rejectionReasons.isEmpty
+                return row
+            },
+            release: engines.releaseEvaluators,
+            scored: { row, rows in
+                guard isCandidate(row) else { return logBaseline(row) }
+                scoredThisRun += 1
+                let count = rows.filter(isCandidate).count
+                guard count == 1 || count % 16 == 0 else { return }
+                let best = bestPassing(rows), anchorTune = gateRows(rows).anchor
+                log(String(format: "tune %d candidates (%@)  %.1f s/candidate  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)",
+                           count, row.stage, Date().timeIntervalSince(started) / Double(scoredThisRun),
+                           best?.metrics.objective ?? .nan, best?.shapeMetrics.objective ?? .nan, label,
                            anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
             }
-            for i in 0..<(options.searchGrid ? 0 : options.globalCount) {
-                try run(globalShape(index: i, trim: options.searchTrim), id: String(format: "global_%03d", i), stage: "global")
-                if i == 0 || (i + 1) % 16 == 0 {
-                    log(String(format: "global %d/%d  %.1f s/candidate  best passing absolute %.5f shape %.5f (%@ %.5f / %.5f)",
-                               i + 1, options.globalCount, Date().timeIntervalSince(started) / Double(candidates.count),
-                               best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan, label,
-                               anchorTune.metrics.objective, anchorTune.shapeMetrics.objective))
-                }
-            }
-            var center = best()?.shape ?? anchor
-            for round in 1...options.localRounds where !options.searchGrid {
-                // The second round halves the radius around the best passing candidate so far.
-                let stage = round == 1 ? "local" : "local\(round)"
-                let radius: Float = round == 1 ? 0.10 : 0.05
-                if round > 1 { center = best()?.shape ?? center }
-                for i in 0..<options.localCount {
-                    try run(localShape(center: center, index: i, radius: radius, trim: options.searchTrim),
-                            id: String(format: "%@_%03d", stage, i), stage: stage)
-                    if (i + 1) % 16 == 0 {
-                        log(String(format: "%@ %d/%d  best passing absolute %.5f shape %.5f", stage, i + 1, options.localCount,
-                                   best()?.metrics.objective ?? .nan, best()?.shapeMetrics.objective ?? .nan))
-                    }
-                }
+        )
+
+        // Validation.
+        let tuneShortlist = shortlist(tune.rows)
+        let tuneByID = Dictionary(tune.rows.filter(isCandidate).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func validationStage(_ index: Int, _ rows: [Row]) -> [PlannedRow]? {
+            switch index {
+            case 0: return baselinePlan
+            case 1:
+                return tuneShortlist.compactMap { row in row.shape.map { planned($0, id: row.id, stage: row.stage) } } +
+                    formRows(tuneShortlist)
+            default: return nil
             }
         }
-
-        /// Validation: baselines, then the shortlist against the Validation gates.
-        func validationPhase(_ validation: [PreparedPair]) throws {
-            validationPairIDs = validation.map(\.record.id)
-            let rows = try baselineRows(validation, split: .validation)
-            let anchorValidation = rows[anchorID]!, liftValidation = rows["decode-at-reference-white"]!
-            anchorValidationRow = anchorValidation
-            let beatValidation = beatID.map { (row: rows[$0]!, label: anchorLabel(options.beat!)) }
-            let passing = candidates.filter { $0.constraintsPassed == true }
-            let top = options.searchGrid
-                ? validationShortlist(passing)
-                : Array(passing.sorted { $0.metrics.objective < $1.metrics.objective }.prefix(8))
-            for candidate in top {
-                guard let shape = candidate.shape else { continue }
-                var row = try evaluate(engines, validation, shape.parameters(paperWhiteNits: pw, decode: decode),
-                                       id: candidate.id, stage: candidate.stage, split: .validation, shape: shape)
-                row.rejectionReasons = validationRejections(row, baseline: anchorValidation, liftBaseline: liftValidation, label: label,
-                                                            darkGate: darkGate, beat: beatValidation)
+        let validation = try await runSplit(
+            split: "validation", phase: "search", progress: &progress, nextStage: validationStage,
+            prepare: { try await prepareSplit(repository, manifest, split: "validation", manifestURL: manifestURL, engines: engines) },
+            finish: { rows, row in
+                guard isCandidate(row) else { return row }
+                let gates = gateRows(rows)
+                var row = row
+                row.rejectionReasons = validationRejections(row, baseline: gates.anchor, liftBaseline: gates.lift, label: label,
+                                                            darkGate: darkGate, beat: gates.beat)
                 row.constraintsPassed = row.rejectionReasons.isEmpty
-                validated.append(row)
+                return row
+            },
+            release: engines.releaseEvaluators,
+            scored: { row, _ in
+                guard isCandidate(row) else { return logBaseline(row) }
                 log(String(format: "validate %@: absolute Tune %.5f Validation %.5f | shape Validation %.5f  %@",
-                           candidate.id, candidate.metrics.objective, row.metrics.objective, row.shapeMetrics.objective,
+                           row.id, tuneByID[row.id]?.metrics.objective ?? .nan, row.metrics.objective, row.shapeMetrics.objective,
                            row.rejectionReasons.isEmpty ? "PASS" : row.rejectionReasons.joined(separator: "; ")))
             }
-        }
+        )
 
-        try await eachSplit(["tune", "validation"], prepare: { split in
-            let prepared = try await prepareTolerant(repository, split == "tune" ? tuneRecords : validationRecords, excluded: &excluded)
-            repository.releaseCache()
-            return prepared
-        }, use: { split, prepared in
-            if split == "tune" { try tunePhase(prepared) } else { try validationPhase(prepared) }
-        }, release: engines.releaseEvaluators)
-        let anchorValidation = anchorValidationRow!
-        if options.searchGrid {
-            // A window lost to anything but the alignment policy (for example
-            // an IOSurface allocation failure) would silently change the splits.
-            let failedToPrepare = excluded.filter { !$0.value.hasPrefix("alignmentFailed") }
-            guard failedToPrepare.isEmpty else {
-                throw CalibrationError.incompleteEvaluation("search: windows failed to prepare for a reason other than alignment: " +
-                                                            failedToPrepare.keys.sorted().joined(separator: ", "))
-            }
+        let candidates = tune.rows.filter(isCandidate)
+        let validated = validation.rows.filter(isCandidate)
+        let anchorValidation = gateRows(validation.rows).anchor
+        func versusAnchor(_ row: Row) -> String {
+            String(format: "absolute %.5f vs %.5f, shape %.5f vs %.5f", row.metrics.objective, anchorValidation.metrics.objective,
+                   row.shapeMetrics.objective, anchorValidation.shapeMetrics.objective)
         }
-        let winner = validated.filter { $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
-        let reason = winner.map {
-            String(format: "lowest Validation absolute objective among the " +
-                   (options.searchGrid ? "per-tone Tune shortlist (best two per tone)" : "Tune top 8") +
-                   " that pass every gate against %@" + (options.beat.map { " and \($0)" } ?? "") + ": " +
-                   "absolute %.5f vs %.5f, shape %.5f vs %.5f", anchorID,
-                   $0.metrics.objective, anchorValidation.metrics.objective, $0.shapeMetrics.objective, anchorValidation.shapeMetrics.objective)
-        } ?? "no \(options.searchGrid ? "shortlisted" : "Tune-top-8") candidate passed the Validation gates against \(anchorID)"
+        var selection: FormSelection?
+        let winner: Row?
+        let reason: String
+        if options.searchGrid {
+            let selected = selectAcrossForms(tune: candidates, validation: validated, rival: options.trimTable,
+                                             challengers: challengerOrder.filter(options.colourForms.contains))
+            selection = selected
+            winner = selected.selectedID.flatMap { id in validated.first { $0.id == id } }
+            reason = selected.reason + (winner.map { "; gates against \(anchorID)" + (options.beat.map { " and \($0)" } ?? "") +
+                ", " + versusAnchor($0) } ?? "")
+        } else {
+            winner = validated.filter { $0.constraintsPassed == true }.min { $0.metrics.objective < $1.metrics.objective }
+            reason = winner.map {
+                "lowest Validation absolute objective among the Tune top 8 that pass every gate against \(anchorID)" +
+                    (options.beat.map { " and \($0)" } ?? "") + ": " + versusAnchor($0)
+            } ?? "no Tune-top-8 candidate passed the Validation gates against \(anchorID)"
+        }
         let report = SearchReport(
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             manifest: manifestURL.path, decode: decode.rawValue, scoringPaperWhiteNits: pw,
             anchor: options.anchor == defaultAnchor ? nil : options.anchor,
-            tunePairs: tunePairIDs, validationPairs: validationPairIDs,
-            excludedPairs: excluded, baselines: baselines, candidates: candidates, validated: validated,
-            selectedID: winner?.id, selected: winner?.shape, selectionReason: reason
+            tunePairs: scoredPairIDs(manifest, split: "tune", excluded: tune.excluded),
+            validationPairs: scoredPairIDs(manifest, split: "validation", excluded: validation.excluded),
+            excludedPairs: tune.excluded.merging(validation.excluded) { first, _ in first },
+            baselines: (tune.rows + validation.rows).filter { !isCandidate($0) }, candidates: candidates, validated: validated,
+            selectedID: winner?.id, selected: winner?.shape, selectionReason: reason, selection: selection
         )
         try write(report, to: output.appendingPathComponent("search.json"))
-        if let shape = winner?.shape {
-            try write(shape, to: output.appendingPathComponent("selected.json"))
+        let frozen = selection.map { frozenShapes($0, validation: validated) } ?? winner?.shape.map { [(selectedShapeFile, $0)] } ?? []
+        // The directory holds this search's shapes only: a shape left by an earlier run must not reach check or Test.
+        for file in [selectedShapeFile, rivalShapeFile] where !frozen.contains(where: { $0.file == file }) {
+            let url = output.appendingPathComponent(file)
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+                log("removed \(file) left by an earlier run")
+            }
         }
-        log("selected: \(winner?.id ?? "none") (\(reason))")
+        for (file, shape) in frozen {
+            try write(shape, to: output.appendingPathComponent(file))
+        }
+        log("selected: \(winner?.id ?? "none") (\(reason)); frozen: \(frozen.map(\.file).joined(separator: ", "))")
+        if options.searchGrid, winner == nil {
+            throw NoCandidate(reason: reason)
+        }
     }
 
-    /// Both yardsticks for fixed rows on Tune/Validation (no search).
-    static func check(manifestURL: URL, output: URL, device: MTLDevice, candidateURL: URL?, anchor anchorName: String = defaultAnchor) async throws {
+    /// Both yardsticks for fixed rows on Tune/Validation (no search): the anchor's rows and, per `--candidate`
+    /// (at most two: "candidate", then "rival709"), `checkPlan`'s rows. Rows are recorded in `check.progress.jsonl`.
+    static func check(
+        manifestURL: URL, output: URL, device: MTLDevice, candidateURLs: [URL], anchor anchorName: String = defaultAnchor,
+        resume: Bool = false
+    ) async throws {
+        guard candidateURLs.count <= 2 else { throw CalibrationError.invalidManifest("preset-study check takes at most two --candidate") }
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(anchorName)
+        let labels = ["candidate", "rival709"]
+        let candidates = try zip(labels, candidateURLs).map { label, url in
+            (label: label, shape: try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: url)))
+        }
+        let plan = checkPlan(candidates: candidates, anchorID: anchorID, anchor: anchor).map {
+            PlannedRow(id: $0.0, stage: "check", parameters: $0.1, shape: $0.2)
+        }
+        var progress = try PresetStudyProgress(
+            url: output.appendingPathComponent("check.progress.jsonl"),
+            header: checkProgressHeader(
+                manifestSHA256: try ReproducibilityV2.sha256(url: manifestURL), anchor: anchorName,
+                candidateSHA256: Dictionary(uniqueKeysWithValues: try zip(labels, candidateURLs).map { ($0, try ReproducibilityV2.sha256(url: $1)) })),
+            resume: resume)
         let repository = V2PreparedRepository(
             manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
         )
-        var excluded: [String: String] = [:]
         let engines = makeEngines(device: device, manifest: manifest)
-        let pw = scoringPaperWhiteNits
-        let v5 = PresetStudyShape(preset: .calibratedV5)
-        var plan: [(String, CalibrationParameters, PresetStudyShape?)] = [
-            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
-            ("decode-at-reference-white", declaredParameters(), nil),
-            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil)
-        ]
-        if anchorID != "v5-youtube" {
-            plan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
-        }
-        if let candidateURL {
-            let candidate = try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: candidateURL))
-            plan.append(("candidate", candidate.parameters(paperWhiteNits: pw, decode: decode), candidate))
-            var tight = candidate
-            tight.masteringHeadroom = candidate.curveMaximum
-            plan.append(("candidate-headroom-at-curve-maximum", tight.parameters(paperWhiteNits: pw, decode: decode), tight))
-            plan.append(("\(anchorID)-player", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), anchor))
-            plan.append(("candidate-player", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), candidate))
-            plan.append(("candidate-skin-only", candidate.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), candidate))
-            plan.append(("candidate-area-only", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), candidate))
-            if candidate.hasTrim {
-                // What each trim contributes.
-                var noTrim = candidate, toneOnly = candidate, chromaOnly = candidate
-                noTrim.toneTrim = nil
-                noTrim.chromaTrim = nil
-                toneOnly.chromaTrim = nil
-                chromaOnly.toneTrim = nil
-                plan.append(("candidate-no-trim", noTrim.parameters(paperWhiteNits: pw, decode: decode), noTrim))
-                plan.append(("candidate-tone-only", toneOnly.parameters(paperWhiteNits: pw, decode: decode), toneOnly))
-                plan.append(("candidate-chroma-only", chromaOnly.parameters(paperWhiteNits: pw, decode: decode), chromaOnly))
-            }
-        }
         var rows: [Row] = []
-        try await eachSplit(["tune", "validation"], prepare: { split in
-            let prepared = try await prepareTolerant(repository, records(manifest, split: split, manifestURL: manifestURL), excluded: &excluded)
-            repository.releaseCache()
-            return prepared
-        }, use: { name, prepared in
-            let split: DatasetSplit = name == "tune" ? .tune : .validation
-            for (id, parameters, shape) in plan {
-                let row = try evaluate(engines, prepared, parameters, id: id, stage: "check", split: split, shape: shape)
-                rows.append(row)
-                log(String(format: "%@ %@: absolute %.5f shape %.5f", id, split.rawValue, row.metrics.objective, row.shapeMetrics.objective))
-            }
-        }, release: engines.releaseEvaluators)
+        for split in ["tune", "validation"] {
+            rows += try await runSplit(
+                split: split, phase: "check", progress: &progress, nextStage: { index, _ in index == 0 ? plan : nil },
+                prepare: { try await prepareSplit(repository, manifest, split: split, manifestURL: manifestURL, engines: engines) },
+                finish: { $1 }, release: engines.releaseEvaluators,
+                scored: { row, _ in
+                    log(String(format: "%@ %@: absolute %.5f shape %.5f", row.id, row.split, row.metrics.objective, row.shapeMetrics.objective))
+                }
+            ).rows
+        }
         try write(rows, to: output.appendingPathComponent("check.json"))
     }
 
