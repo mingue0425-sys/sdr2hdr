@@ -58,25 +58,13 @@ extension PresetStudy {
     /// window is reduced to its `WindowOffset` inside the group that prepared
     /// it, before its decoded samples are released. A finished split is
     /// appended to `window-offsets.progress.jsonl`; with `resume` it is not
-    /// prepared again.
+    /// prepared again. A split with a window that failed for a reason other
+    /// than alignment is not recorded and the phase stops.
     static func windowOffsets(manifestURL: URL, output: URL, device: MTLDevice, resume: Bool) async throws {
         let manifest = try PresetStudyManifest.load(from: manifestURL)
-        let manifestSHA256 = try ReproducibilityV2.sha256(url: manifestURL)
-        let configuration = preparationConfiguration()
-        var progress = try PresetStudyProgress(
-            url: output.appendingPathComponent("window-offsets.progress.jsonl"),
-            header: windowOffsetsHeader(manifestSHA256: manifestSHA256), resume: resume)
         let pairByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0) })
-        var windows: [WindowOffset] = []
-        log("window-offsets: prepare Tune, then Validation; Test is not read")
-        for split in windowOffsetSplits {
-            let key = windowOffsetsProgressKey(split: split)
-            if let done = progress.value([WindowOffset].self, key: key) {
-                log("window-offsets: \(split) already recorded (\(done.filter(\.accepted).count) of \(done.count) accepted); skipped")
-                windows += done
-                continue
-            }
-            let splitRecords = records(manifest, split: split, manifestURL: manifestURL)
+        let configuration = preparationConfiguration()
+        try await windowOffsets(manifestURL: manifestURL, output: output, resume: resume) { _, splitRecords in
             let repository = V2PreparedRepository(manifestURL: manifestURL, device: device, configuration: configuration)
             var excluded: [String: String] = [:]
             let measured = try await prepareInGroups(
@@ -89,11 +77,47 @@ extension PresetStudy {
                 releaseCache: { repository.releaseCache() }
             )
             repository.releaseCache()
+            return (measured, excluded)
+        }
+    }
+
+    /// The phase with the preparation passed in as `measure` (one split's
+    /// records -> measured windows and the excluded reasons), so tests run it
+    /// without media.
+    static func windowOffsets(
+        manifestURL: URL, output: URL, resume: Bool,
+        measure: (String, [PairRecord]) async throws -> (measured: [WindowOffset], excluded: [String: String])
+    ) async throws {
+        let manifest = try PresetStudyManifest.load(from: manifestURL)
+        let manifestSHA256 = try ReproducibilityV2.sha256(url: manifestURL)
+        var progress = try PresetStudyProgress(
+            url: output.appendingPathComponent("window-offsets.progress.jsonl"),
+            header: windowOffsetsHeader(manifestSHA256: manifestSHA256), resume: resume)
+        var windows: [WindowOffset] = []
+        log("window-offsets: prepare Tune, then Validation; Test is not read")
+        for split in windowOffsetSplits {
+            let key = windowOffsetsProgressKey(split: split)
+            if let done = try progress.decodedValue([WindowOffset].self, key: key) {
+                log("window-offsets: \(split) already recorded (\(done.filter(\.accepted).count) of \(done.count) accepted); skipped")
+                windows += done
+                continue
+            }
+            let (measured, excluded) = try await measure(split, records(manifest, split: split, manifestURL: manifestURL))
             let splitWindows = windowOffsets(
                 manifest.pairs.filter { $0.split == split }, measured: measured, excluded: excluded)
             for window in splitWindows where !window.accepted {
                 let kind = (window.reason ?? "").hasPrefix("alignmentFailed") ? "aligner rejected" : "NOT an alignment failure"
                 log("window-offsets: \(window.pairID) not accepted (\(kind)): \(window.reason ?? "?")")
+            }
+            // Only aligner rejections are recorded as not accepted. Any other
+            // failure (decode, IOSurface, a prepared window without first
+            // timestamps) may be transient: the split stays unrecorded so
+            // `--resume` prepares it again.
+            let failed = splitWindows.filter { !$0.accepted && !($0.reason ?? "").hasPrefix("alignmentFailed") }
+            guard failed.isEmpty else {
+                let list = failed.map { "\($0.pairID): \($0.reason ?? "?")" }.joined(separator: "; ")
+                throw CalibrationError.incompleteEvaluation(
+                    "window-offsets: \(split) not recorded; windows failed for a reason other than alignment (\(list))")
             }
             try progress.append(key: key, splitWindows)
             log("window-offsets: \(split) \(splitWindows.filter(\.accepted).count) of \(splitWindows.count) accepted")

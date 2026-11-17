@@ -102,6 +102,71 @@ final class PresetStudyWindowOffsetsTests: XCTestCase {
         XCTAssertEqual(report.windows, [tune, validation])
     }
 
+    /// A two-window fixture manifest (one Tune, one Validation) whose media do not exist.
+    private func fixture() throws -> (directory: URL, manifest: URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("window-offsets-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        try Data("""
+        {"version": 1, "pairs": [
+          {"id": "a_w00", "video": "a", "split": "tune", "contentFamily": "f", "sdr": "missing.mp4", "hdr": "missing.mp4"},
+          {"id": "b_w00", "video": "b", "split": "validation", "contentFamily": "f", "sdr": "missing.mp4", "hdr": "missing.mp4"}
+        ]}
+        """.utf8).write(to: manifestURL)
+        return (directory, manifestURL)
+    }
+
+    /// A window that failed to prepare for a reason other than alignment
+    /// (decode, IOSurface) stops the phase before its split is recorded, so
+    /// `--resume` prepares that split again.
+    func testNonAlignmentFailureLeavesTheSplitUnrecorded() async throws {
+        let (directory, manifestURL) = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let progressURL = directory.appendingPathComponent("window-offsets.progress.jsonl")
+        do {
+            try await PresetStudy.windowOffsets(manifestURL: manifestURL, output: directory, resume: false) { _, records in
+                ([], Dictionary(uniqueKeysWithValues: records.map { ($0.id, "decodeFailed(\"transient\")") }))
+            }
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue("\(error)".contains("a_w00"), "\(error)")
+        }
+        let header = PresetStudy.windowOffsetsHeader(manifestSHA256: try ReproducibilityV2.sha256(url: manifestURL))
+        XCTAssertFalse(try PresetStudyProgress(url: progressURL, header: header, resume: true).contains("split/tune"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("window-offsets.json").path))
+
+        // Aligner rejections are recorded: the retry finishes.
+        var measuredSplits: [String] = []
+        try await PresetStudy.windowOffsets(manifestURL: manifestURL, output: directory, resume: true) { split, records in
+            measuredSplits.append(split)
+            return ([], Dictionary(uniqueKeysWithValues: records.map { ($0.id, "alignmentFailed(\"rejected\")") }))
+        }
+        XCTAssertEqual(measuredSplits, ["tune", "validation"])
+        let report = try JSONDecoder().decode(
+            WindowOffsetsReport.self, from: Data(contentsOf: directory.appendingPathComponent("window-offsets.json")))
+        XCTAssertEqual(report.windows.map(\.accepted), [false, false])
+    }
+
+    /// A recorded split that no longer decodes stops the run instead of being prepared and appended again.
+    func testUndecodableRecordedSplitStopsTheRun() async throws {
+        let (directory, manifestURL) = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var progress = try PresetStudyProgress(
+            url: directory.appendingPathComponent("window-offsets.progress.jsonl"),
+            header: PresetStudy.windowOffsetsHeader(manifestSHA256: try ReproducibilityV2.sha256(url: manifestURL)),
+            resume: false)
+        try progress.append(key: "split/tune", ["not": "windows"])
+        do {
+            try await PresetStudy.windowOffsets(manifestURL: manifestURL, output: directory, resume: true) { split, _ in
+                XCTFail("\(split) was prepared again")
+                return ([], [:])
+            }
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue("\(error)".contains("split/tune"), "\(error)")
+        }
+    }
+
     private func XCTAssertThrowsErrorAsync(_ body: @autoclosure () async throws -> Void, line: UInt = #line) async {
         do {
             try await body()

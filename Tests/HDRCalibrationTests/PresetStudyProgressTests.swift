@@ -67,6 +67,18 @@ final class PresetStudyProgressTests: XCTestCase {
         XCTAssertEqual(try lines().count, 3)
     }
 
+    func testUndecodableRecordedValueThrows() throws {
+        var progress = try PresetStudyProgress(url: url, header: header(), resume: false)
+        try progress.append(key: "a", [1.0])
+        XCTAssertTrue(progress.contains("a"))
+        XCTAssertNil(progress.value(String.self, key: "a"))
+        XCTAssertThrowsError(try progress.decodedValue(String.self, key: "a")) { error in
+            XCTAssertTrue("\(error)".contains("a"), "\(error)")
+        }
+        XCTAssertEqual(try progress.decodedValue([Double].self, key: "a"), [1.0])
+        XCTAssertNil(try progress.decodedValue([Double].self, key: "missing"))
+    }
+
     func testRowRoundTrips() throws {
         let row = PresetStudyDarkGateTests.row(id: "grid_t075_l1100", split: "validation", objective: 0.0812, darkLoss: 0.31)
         let key = PresetStudyProgress.rowKey(split: "validation", id: row.id)

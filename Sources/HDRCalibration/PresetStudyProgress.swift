@@ -84,9 +84,20 @@ public struct PresetStudyProgress {
         }
     }
 
+    /// Nil when `key` is absent or its line does not decode as `T`; `decodedValue` tells the two apart.
     public func value<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        (try? decodedValue(type, key: key)) ?? nil
+    }
+
+    /// Nil when `key` is absent; throws when its recorded line does not decode as `T`.
+    public func decodedValue<T: Decodable>(_ type: T.Type, key: String) throws -> T? {
         guard let line = lines[key] else { return nil }
-        return try? Self.decoder().decode(Entry<T>.self, from: line).value
+        do {
+            return try Self.decoder().decode(Entry<T>.self, from: line).value
+        } catch {
+            throw CalibrationError.incompleteEvaluation(
+                "progress file \(url.path): the recorded value of \(key) does not decode as \(T.self) (\(error)); refusing to redo it")
+        }
     }
 
     public func contains(_ key: String) -> Bool { lines[key] != nil }
