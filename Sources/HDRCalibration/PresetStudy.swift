@@ -242,12 +242,16 @@ public enum PresetStudy {
         public var selection: FormSelection?
     }
 
+    /// The Test report. Since calibrated-v10-youtube's one-shot Test, `candidates` holds every scored candidate's
+    /// result; the single-candidate fields (`candidateFile`, `candidate`, `verdict` and the ratios) are kept and
+    /// filled from the first candidate, so the earlier reports decode and read as before.
     public struct TestReport: Codable, Sendable {
         public var generatedAt: String
         public var manifest: String
         public var candidateFile: String
         public var candidate: PresetStudyShape
         public var successCriterion: String
+        /// The first candidate's verdict; each candidate's is in `candidates`.
         public var verdict: String
         public var testPairs: [String]
         public var excludedPairs: [String: String]
@@ -263,6 +267,8 @@ public enum PresetStudy {
         public var candidateOverAnchorByFamily: [String: [String: Double]]?
         /// Per window, candidate / beat preset, absolute (calibrated-v8-youtube).
         public var candidateOverBeatByPair: [String: Double]?
+        /// Every scored candidate, in `--candidate` order; nil in reports written before the one-shot Test.
+        public var candidates: [TestCandidateResult]?
     }
 
     public static let defaultAnchor = "calibrated-v5"
@@ -272,8 +278,8 @@ public enum PresetStudy {
         public var manifestPath: String?
         public var outputDirectory: String?
         public var phase: String?
-        /// `--candidate FILE`, at most twice: `check` scores both ("candidate", then "rival709"); the other phases
-        /// take one.
+        /// `--candidate FILE`, at most twice: `check` and `test` score both ("candidate", then "rival709"); the other
+        /// phases take one.
         public var candidatePaths: [String] = []
         /// The first `--candidate`.
         public var candidatePath: String? {
@@ -304,6 +310,10 @@ public enum PresetStudy {
         public var colourForms: [HDRYouTubeTrimTable] = []
         /// `--resume`: continue the phase's `*.progress.jsonl` instead of refusing it.
         public var resume = false
+        /// `--resume-sealed` (`test` only): continue a sealed one-shot Test that stopped before its report, once,
+        /// preparing Test a second time and scoring only the rows missing from `test.progress.jsonl`. Opt-in: used
+        /// only with the owner's explicit approval at run time.
+        public var resumeSealed = false
 
         public init() {}
     }
@@ -426,6 +436,7 @@ public enum PresetStudy {
                 options.beat = try value().trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 _ = try anchorRow(options.beat!)
             case "--resume": options.resume = true
+            case "--resume-sealed": options.resumeSealed = true
             case "--v4-manifest": options.v4ManifestPath = try value()
             case "--exclude-families": options.excludedFamilies = try value().split(separator: ";").map(String.init)
             default: throw CalibrationError.invalidManifest("preset-study: unknown option \(arguments[index])")
@@ -443,8 +454,17 @@ public enum PresetStudy {
                     "[--candidate selected.json [--candidate rival-709.json]] [--global 128 --local 64 --local-rounds 1] " +
                     "[--anchor calibrated-v5] [--trim] [--grid tone-level --dark-gate F --trim-table T " +
                     "--colour-forms lut-v2-scale,lut-v2-offsets --beat P] " +
-                    "[--v4-manifest M --exclude-families \"A;B\"] [--resume]"
+                    "[--v4-manifest M --exclude-families \"A;B\"] [--resume] " +
+                    "[--resume-sealed: test only; continues a sealed Test once; use only with the owner's explicit approval]"
             )
+        }
+        if options.resumeSealed, phase != "test" {
+            throw CalibrationError.invalidManifest("preset-study: --resume-sealed applies to --phase test only")
+        }
+        if options.resume, phase == "test" {
+            throw CalibrationError.invalidManifest(
+                "preset-study test is not resumed with --resume (Test is read once); --resume-sealed continues a sealed run " +
+                    "once, and only with the owner's explicit approval")
         }
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         func url(_ path: String) -> URL { URL(fileURLWithPath: path, relativeTo: cwd).standardizedFileURL }
@@ -460,7 +480,7 @@ public enum PresetStudy {
         func candidate() throws -> URL {
             guard let candidatePath = options.candidatePath else { throw CalibrationError.invalidManifest("preset-study \(phase) needs --candidate") }
             guard options.candidatePaths.count == 1 else {
-                throw CalibrationError.invalidManifest("preset-study \(phase) takes one --candidate (only check takes two)")
+                throw CalibrationError.invalidManifest("preset-study \(phase) takes one --candidate (only check and test take two)")
             }
             return url(candidatePath)
         }
@@ -483,8 +503,9 @@ public enum PresetStudy {
             try await check(manifestURL: try manifest(), output: output, device: device,
                             candidateURLs: options.candidatePaths.map(url), anchor: options.anchor, resume: options.resume)
         case "test":
-            try await test(manifestURL: try manifest(), output: output, device: device, candidateURL: try candidate(),
-                           anchor: options.anchor, beat: options.beat)
+            try await test(manifestURL: try manifest(), output: output, device: device,
+                           candidateURLs: options.candidatePaths.map(url), anchor: options.anchor, beat: options.beat,
+                           resumeSealed: options.resumeSealed)
         case "crosscheck":
             guard let v4ManifestPath = options.v4ManifestPath else { throw CalibrationError.invalidManifest("preset-study crosscheck needs --v4-manifest") }
             try await crosscheck(
@@ -568,6 +589,11 @@ public enum PresetStudy {
     /// rival's); with no qualifying row it writes `search.json` and throws `NoCandidate`. Every row is recorded in
     /// `search.progress.jsonl` (`--resume`).
     static func search(manifestURL: URL, output: URL, device: MTLDevice, options: Options) async throws {
+        if options.searchGrid {
+            // The frozen shapes a Test was opened for (its report or progress in this directory) are not
+            // overwritten or removed by a later search: refused before anything is prepared or written.
+            try requireUnopenedTest(manifestURL: manifestURL, output: output)
+        }
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(options.anchor)
         let label = anchorLabel(options.anchor)
@@ -805,7 +831,7 @@ public enum PresetStudy {
         guard candidateURLs.count <= 2 else { throw CalibrationError.invalidManifest("preset-study check takes at most two --candidate") }
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(anchorName)
-        let labels = ["candidate", "rival709"]
+        let labels = candidateLabels
         let candidates = try zip(labels, candidateURLs).map { label, url in
             (label: label, shape: try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: url)))
         }
@@ -836,125 +862,139 @@ public enum PresetStudy {
         try write(rows, to: output.appendingPathComponent("check.json"))
     }
 
+    /// The one-shot Test (calibrated-v10-youtube): one or two frozen candidates ("candidate", then "rival709"),
+    /// scored in one run. Refused if Test was opened before (`requireUnopenedTest`); every candidate is loaded (the
+    /// bytes hashed are the bytes decoded); Test is prepared once and may lose windows to the alignment policy only;
+    /// the seal names every candidate file with its SHA-256; then `testPlan`'s rows are scored, each appended to
+    /// `test.progress.jsonl` (header: manifest, anchor, beat, candidate SHA-256s, sorted prepared pair IDs), and
+    /// `test.json` holds every candidate's result (`candidateResult`).
+    ///
+    /// `resumeSealed` (`--resume-sealed`, opt-in, used only with the owner's explicit approval at run time): in place
+    /// of `requireUnopenedTest`, `requireResumableSeal`; the progress header must match; `test-resumed.json` is
+    /// written beside the seal before Test is prepared again (so a second resume is refused); the prepared pair IDs
+    /// must equal the header's; only the rows missing from the progress file are scored.
     static func test(
-        manifestURL: URL, output: URL, device: MTLDevice, candidateURL: URL, anchor anchorName: String = defaultAnchor,
-        beat beatName: String? = nil
+        manifestURL: URL, output: URL, device: MTLDevice, candidateURLs: [URL], anchor anchorName: String = defaultAnchor,
+        beat beatName: String?, resumeSealed: Bool = false
     ) async throws {
+        guard (1...candidateLabels.count).contains(candidateURLs.count) else {
+            throw CalibrationError.invalidManifest("preset-study test takes one or two --candidate")
+        }
+        guard Set(candidateURLs.map(\.standardizedFileURL.path)).count == candidateURLs.count else {
+            throw CalibrationError.invalidManifest("preset-study test: the two --candidate name the same file")
+        }
+        guard let beatName else {
+            throw CalibrationError.invalidManifest(
+                "preset-study test needs --beat: the candidate is judged against the anchor and the beat preset")
+        }
         let reportURL = output.appendingPathComponent("test.json")
-        // Test is opened once, for the candidate fixed by `search`.
-        try requireUnopenedTest(manifestURL: manifestURL, output: output)
+        let progressURL = output.appendingPathComponent(testProgressFile)
+        // Test is opened once, for the candidates fixed by `search`.
+        if resumeSealed {
+            try requireResumableSeal(manifestURL: manifestURL, output: output, candidates: candidateURLs)
+        } else {
+            try requireUnopenedTest(manifestURL: manifestURL, output: output)
+        }
         let (anchorID, anchor) = try anchorRow(anchorName)
-        let candidate = try JSONDecoder().decode(PresetStudyShape.self, from: Data(contentsOf: candidateURL))
+        let (beatID, beatShape) = try anchorRow(beatName)
+        let candidates = try zip(candidateLabels, candidateURLs).map { label, url in
+            let data = try Data(contentsOf: url)
+            return (label: label, url: url, sha256: sha256(data), shape: try JSONDecoder().decode(PresetStudyShape.self, from: data))
+        }
         let manifest = try PresetStudyManifest.load(from: manifestURL)
+        let manifestSHA256 = try ReproducibilityV2.sha256(url: manifestURL)
+        func header(testPairIDs: [String]) -> PresetStudyProgress.Header {
+            testProgressHeader(manifestSHA256: manifestSHA256, anchor: anchorName, beat: beatName,
+                               candidateSHA256: Dictionary(uniqueKeysWithValues: candidates.map { ($0.label, $0.sha256) }),
+                               testPairIDs: testPairIDs)
+        }
+        let plan = testPlan(candidates: candidates.map { ($0.label, $0.shape) }, anchorID: anchorID, anchor: anchor,
+                            beatID: beatID, beat: beatShape)
+        if resumeSealed {
+            // Everything but the pair IDs is known before Test is prepared again; those are checked after.
+            let recorded = try recordedProgressHeader(url: progressURL)
+            var expected = header(testPairIDs: [])
+            expected.fingerprint["testPairs"] = recorded.fingerprint["testPairs"]
+            let differing = PresetStudyProgress.differingKeys(recorded, expected)
+            guard differing.isEmpty else {
+                throw CalibrationError.incompleteEvaluation(
+                    "--resume-sealed refused: \(progressURL.path) was written with another \(differing.joined(separator: ", "))")
+            }
+            let progress = try PresetStudyProgress(url: progressURL, header: recorded, resume: true)
+            let scored = plan.map(\.0).filter { progress.contains(PresetStudyProgress.rowKey(split: "test", id: $0)) }
+            try recordResume(manifestURL: manifestURL, rowsAlreadyScored: scored)
+            log("resuming the sealed Test (owner-approved): \(scored.count) of \(plan.count) rows already scored")
+        }
         let testRecords = records(manifest, split: "test", manifestURL: manifestURL)
         guard !testRecords.isEmpty else { throw CalibrationError.invalidManifest("no Test pairs") }
         let repository = V2PreparedRepository(
             manifestURL: manifestURL, device: device, configuration: preparationConfiguration()
         )
-        log("prepare Test \(testRecords.count) (one-time)")
+        log("prepare Test \(testRecords.count) (\(resumeSealed ? "second and last time, --resume-sealed" : "one-time"))")
         var excluded: [String: String] = [:]
         let prepared = try await prepareTolerant(repository, testRecords, excluded: &excluded)
         repository.releaseCache()
         try requireOnlyAlignmentExclusions(excluded)
-        // Nothing of Test has been scored or printed yet. From here on it is
-        // spent, whether or not this run reaches its report.
-        try sealTest(manifestURL: manifestURL, output: output, candidateURL: candidateURL)
+        let pairIDs = prepared.map(\.record.id)
+        if !resumeSealed {
+            // Nothing of Test has been scored or printed yet. From here on it is
+            // spent, whether or not this run reaches its report.
+            try sealTest(manifestURL: manifestURL, output: output, sealed: candidates.map { (url: $0.url, sha256: $0.sha256) })
+        }
+        // Resumed: a header whose pair IDs differ from these is refused here.
+        var progress = try PresetStudyProgress(url: progressURL, header: header(testPairIDs: pairIDs), resume: resumeSealed)
         let engines = makeEngines(device: device, manifest: manifest)
-        let v5 = PresetStudyShape(preset: .calibratedV5)
-        let pw = scoringPaperWhiteNits
-        var plan: [(String, CalibrationParameters, PresetStudyShape?)] = [
-            (anchorID, anchor.parameters(paperWhiteNits: pw, decode: decode), anchor),
-            ("candidate-youtube", candidate.parameters(paperWhiteNits: pw, decode: decode), candidate),
-            ("decode-at-reference-white", declaredParameters(), nil),
-            ("v5-plain", historicalParameters(.calibratedV5, revision: .sceneRelativeV4), nil),
-            ("v2-plain", historicalParameters(.calibratedV2, revision: .legacyV2), nil),
-            // Skin protection and area-aware highlights on: the player's defaults
-            // until 2026-11-11. Its default since is skin protection off, so
-            // these rows are not what the player shows by default.
-            ("\(anchorID)-player", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), anchor),
-            ("candidate-youtube-player", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 1), candidate),
-            ("\(anchorID)-skin-only", anchor.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), anchor),
-            ("candidate-youtube-skin-only", candidate.parameters(paperWhiteNits: pw, decode: decode, skinProtection: 1), candidate),
-            // The player's "약하게" (weak) skin setting with area-aware highlights on.
-            ("candidate-youtube-player-skin-weak", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1, skinProtection: 0.5), candidate),
-        ]
-        if anchorID != "v5-youtube" {
-            // Reported, not gated.
-            plan.append(("v5-youtube", v5.parameters(paperWhiteNits: pw, decode: decode), v5))
-        }
-        var beatID: String?
-        if let beatName {
-            let (id, beatShape) = try anchorRow(beatName)
-            beatID = id
-            plan.append((id, beatShape.parameters(paperWhiteNits: pw, decode: decode), beatShape))
-            // The player's defaults since 2026-11-11: area-aware highlights on, skin protection off.
-            plan.append(("\(anchorID)-area", anchor.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), anchor))
-            plan.append(("\(id)-area", beatShape.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), beatShape))
-            plan.append(("candidate-youtube-area", candidate.parameters(paperWhiteNits: pw, decode: decode, areaAwareness: 1), candidate))
-        }
         var rows: [Row] = []
         for (id, parameters, shape) in plan {
+            let key = PresetStudyProgress.rowKey(split: "test", id: id)
+            if let row = try progress.decodedValue(Row.self, key: key) {
+                rows.append(row)
+                continue
+            }
             let row = try evaluate(engines, prepared, parameters, id: id, stage: "test", split: .frozen, shape: shape)
+            try progress.append(key: key, row)
             rows.append(row)
             log(String(format: "%@: Test absolute %.5f shape %.5f", id, row.metrics.objective, row.shapeMetrics.objective))
         }
-        func row(_ id: String) -> Row? { rows.first { $0.id == id } }
-        func ratios(_ a: String, _ b: String, shape: Bool = false) -> [String: Double] {
-            guard let x = row(a), let y = row(b) else { return [:] }
-            let numerator = shape ? x.shapePairObjectives : x.pairObjectives
-            let denominator = shape ? y.shapePairObjectives : y.pairObjectives
-            return numerator.reduce(into: [:]) { result, item in
-                if let base = denominator[item.key], base > 0 { result[item.key] = item.value / base }
-            }
+        let familyByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.contentFamily) })
+        let videoByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.video) })
+        let results = candidates.map {
+            candidateResult(label: $0.label, file: $0.url, sha256: $0.sha256, shape: $0.shape, rows: rows,
+                            anchorID: anchorID, beatID: beatID, anchorName: anchorName, beatName: beatName,
+                            familyByPairID: familyByID, videoByPairID: videoByID)
         }
-        var verdict = "INCOMPLETE"
-        if let beatName, let beatID {
-            if let c = row("candidate-youtube"), let a = row(anchorID), let b = row(beatID) {
-                verdict = Self.verdict(anchor: anchorName, beat: beatName, wins: beatsAll(c, [a, b]))
-                log(String(format: "verdict %@: absolute %.5f vs %@ %.5f / %@ %.5f; shape %.5f vs %.5f / %.5f", verdict,
-                           c.metrics.objective, anchorID, a.metrics.objective, beatID, b.metrics.objective,
+        func row(_ id: String) -> Row? { rows.first { $0.id == id } }
+        for result in results {
+            if let c = row("\(result.label)-youtube"), let a = row(anchorID), let b = row(beatID) {
+                log(String(format: "%@ verdict %@: absolute %.5f vs %@ %.5f / %@ %.5f; shape %.5f vs %.5f / %.5f", result.label,
+                           result.verdict, c.metrics.objective, anchorID, a.metrics.objective, beatID, b.metrics.objective,
                            c.shapeMetrics.objective, a.shapeMetrics.objective, b.shapeMetrics.objective))
             }
-        } else if anchorName == defaultAnchor {
-            if let c = row("candidate-youtube"), let b = row(anchorID), let p = row("v5-plain") {
-                let wins = [b, p].allSatisfy {
-                    c.metrics.objective < $0.metrics.objective && c.shapeMetrics.objective < $0.shapeMetrics.objective
-                }
-                verdict = Self.verdict(anchor: anchorName, wins: wins)
-                log(String(format: "verdict %@: absolute %.5f vs v5-youtube %.5f / v5-plain %.5f; shape %.5f vs %.5f / %.5f", verdict,
-                           c.metrics.objective, b.metrics.objective, p.metrics.objective,
-                           c.shapeMetrics.objective, b.shapeMetrics.objective, p.shapeMetrics.objective))
-            }
-        } else if let c = row("candidate-youtube"), let b = row(anchorID) {
-            let wins = c.metrics.objective < b.metrics.objective && c.shapeMetrics.objective < b.shapeMetrics.objective
-            verdict = Self.verdict(anchor: anchorName, wins: wins)
-            log(String(format: "verdict %@: absolute %.5f vs %@ %.5f; shape %.5f vs %.5f", verdict,
-                       c.metrics.objective, anchorID, b.metrics.objective, c.shapeMetrics.objective, b.shapeMetrics.objective))
-        }
-        let overAnchor = ratios("candidate-youtube", anchorID)
-        let shapeOverAnchor = ratios("candidate-youtube", anchorID, shape: true)
-        var families: [String: [String: Double]]?
-        if anchorName != defaultAnchor {
-            let familyByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.contentFamily) })
-            families = familySummary(absolute: overAnchor, shape: shapeOverAnchor, familyByPairID: familyByID)
-            for (family, summary) in (families ?? [:]).sorted(by: { $0.key < $1.key }) {
-                log(String(format: "%@: %d windows, absolute improves on %.0f%% (median ratio %.3f), shape improves on %.0f%% (median ratio %.3f)",
-                           family, Int(summary["windows"] ?? 0),
+            for (family, summary) in result.overAnchorByFamily.sorted(by: { $0.key < $1.key }) {
+                log(String(format: "%@ %@: %d windows, absolute improves on %.0f%% (median ratio %.3f), shape improves on %.0f%% (median ratio %.3f)",
+                           result.label, family, Int(summary["windows"] ?? 0),
                            (summary["absoluteImprovedShare"] ?? .nan) * 100, summary["absoluteMedianRatio"] ?? .nan,
                            (summary["shapeImprovedShare"] ?? .nan) * 100, summary["shapeMedianRatio"] ?? .nan))
             }
+            for upload in result.uploadsAboveBeat {
+                log(String(format: "%@ upload %@ above %.2f x %@ (reported, not gated): %.5f vs %.5f = %.3f over %d windows",
+                           result.label, upload.upload, uploadReportRatio, beatID, upload.candidate, upload.beat, upload.ratio,
+                           upload.windows))
+            }
         }
+        let first = results[0]
         let report = TestReport(
             generatedAt: ISO8601DateFormatter().string(from: Date()),
-            manifest: manifestURL.path, candidateFile: candidateURL.path, candidate: candidate,
-            successCriterion: successCriterion(anchor: anchorName, beat: beatName), verdict: verdict,
-            testPairs: prepared.map(\.record.id), excludedPairs: excluded, rows: rows,
+            manifest: manifestURL.path, candidateFile: first.file, candidate: first.shape,
+            successCriterion: testCriterion(anchor: anchorName, beat: beatName), verdict: first.verdict,
+            testPairs: pairIDs, excludedPairs: excluded, rows: rows,
             anchor: anchorName == defaultAnchor ? nil : anchorName,
-            candidateOverV5ByPair: overAnchor,
-            shapeCandidateOverV5ByPair: shapeOverAnchor,
-            playerDefaultsCandidateOverV5ByPair: ratios("candidate-youtube-player", "\(anchorID)-player"),
-            candidateOverAnchorByFamily: families,
-            candidateOverBeatByPair: beatID.map { ratios("candidate-youtube", $0) }
+            candidateOverV5ByPair: first.overAnchorByPair,
+            shapeCandidateOverV5ByPair: first.shapeOverAnchorByPair,
+            playerDefaultsCandidateOverV5ByPair: first.playerDefaultsOverAnchorByPair,
+            candidateOverAnchorByFamily: first.overAnchorByFamily,
+            candidateOverBeatByPair: first.overBeatByPair,
+            candidates: results
         )
         try write(report, to: reportURL)
     }
@@ -966,28 +1006,25 @@ public enum PresetStudy {
     }
 
     /// Throws when Test of this manifest was opened before (its seal exists),
-    /// or when the output directory already holds a Test report.
+    /// or when the output directory already holds a Test report or a Test
+    /// progress file (a Test opened for this directory that has no report yet).
     static func requireUnopenedTest(manifestURL: URL, output: URL) throws {
         let reportURL = output.appendingPathComponent("test.json")
+        let progressURL = output.appendingPathComponent(testProgressFile)
         let sealURL = testSealURL(manifestURL: manifestURL)
-        for url in [reportURL, sealURL] where FileManager.default.fileExists(atPath: url.path) {
+        for url in [reportURL, progressURL, sealURL] where FileManager.default.fileExists(atPath: url.path) {
             throw CalibrationError.incompleteEvaluation("Test was already evaluated: \(url.path)")
         }
     }
 
-    /// Writes the seal; fails if one exists, leaving it as it is.
+    /// Writes a seal naming one candidate file without its hash (the studies before the one-shot Test); fails if
+    /// one exists, leaving it as it is. `test` seals with `sealTest(manifestURL:output:candidates:)`.
     static func sealTest(manifestURL: URL, output: URL, candidateURL: URL) throws {
-        struct Seal: Encodable {
-            let openedAt: String, candidateFile: String, outputDirectory: String, note: String
-        }
-        let seal = Seal(
-            openedAt: ISO8601DateFormatter().string(from: Date()), candidateFile: candidateURL.path,
+        try writeSeal(TestSeal(
+            openedAt: ISO8601DateFormatter().string(from: Date()), candidateFile: candidateURL.path, candidates: nil,
             outputDirectory: output.path,
             note: "The Test split of the manifest in this directory has been read for this candidate. preset-study refuses to read it again."
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(seal).write(to: testSealURL(manifestURL: manifestURL), options: .withoutOverwriting)
+        ), manifestURL: manifestURL)
     }
 
     /// A Test pair may be left out by the alignment policy only.

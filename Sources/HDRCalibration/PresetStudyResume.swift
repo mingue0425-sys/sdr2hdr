@@ -54,7 +54,10 @@ extension PresetStudy {
         let fingerprint = preparationFingerprint().merging([
             "darkGateSHA256": darkGateSHA256 ?? "none",
             "trimTable": options.trimTable.studyName,
-            "colourForms": options.colourForms.map(\.studyName).joined(separator: ","),
+            // In the selection's challenger order (every colour-step form `--colour-forms` takes is one), so the order
+            // typed does not matter; any other form follows as given.
+            "colourForms": (challengerOrder.filter(options.colourForms.contains) +
+                options.colourForms.filter { !challengerOrder.contains($0) }).map(\.studyName).joined(separator: ","),
             "anchor": options.anchor,
             "beat": options.beat ?? "none",
             "youtubeTrimLUTV2RecordSHA256": HDRColorMath.youtubeTrimLUTV2RecordSHA256,

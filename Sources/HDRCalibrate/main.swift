@@ -236,7 +236,9 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate dataset-audit-preflight --manifest data_video/manifest-v4.json --output results/dataset-v4-final.json
       HDRCalibrate preset-study    --manifest data_video/kchoreo-4k/manifest.json --output-dir results/kchoreo-4k --phase search|check|test [--candidate results/kchoreo-4k/selected.json] [--anchor calibrated-v6-youtube] [--trim] [--local-rounds 2]
           (YouTube-HLG SDR scored as the player shows it: youtube-hlg-v2 decode + preset; search reads Tune/Validation only, test reads Test once;
-           --anchor is the preset the gates and the verdict compare against, --trim also searches the decode trim strengths)
+           --anchor is the preset the gates and the verdict compare against, --trim also searches the decode trim strengths;
+           check and test take up to two --candidate (selected.json, then rival-709.json) and test needs --beat;
+           --resume-sealed continues a sealed test once: use it only with the owner's explicit approval)
       HDRCalibrate dataset-import-live --root "/path/to/LIVE" --manifest data_video/manifest-v4.json --select 6 [--dry-run]
 
     The calibration tool never treats a missing or non-PQ HDR reference as ground truth.
