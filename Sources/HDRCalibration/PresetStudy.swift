@@ -55,6 +55,9 @@ public struct PresetStudyManifest: Codable, Sendable {
         public var contentFamily: String
         public var sdr: String
         public var hdr: String
+        /// SDR start minus HDR start of the window's sections (the v10 Test
+        /// manifest); nil in manifests that do not record it.
+        public var sdrMinusHDRStartSeconds: Double?
     }
 
     public var version: Int
@@ -255,7 +258,7 @@ public enum PresetStudy {
     }
 
     public static let defaultAnchor = "calibrated-v5"
-    public static let phases = ["search", "check", "test", "crosscheck", "dark-gate"]
+    public static let phases = ["search", "check", "test", "crosscheck", "dark-gate", "window-offsets"]
 
     public struct Options: Equatable, Sendable {
         public var manifestPath: String?
@@ -280,6 +283,8 @@ public enum PresetStudy {
         public var beat: String?
         /// `--trim-table grid|lut`: the table the tone × level grid's trim reads.
         public var trimTable: HDRYouTubeTrimTable = .grid
+        /// `--resume`: continue the phase's `*.progress.jsonl` instead of refusing it.
+        public var resume = false
 
         public init() {}
     }
@@ -384,6 +389,7 @@ public enum PresetStudy {
             case "--beat":
                 options.beat = try value().trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 _ = try anchorRow(options.beat!)
+            case "--resume": options.resume = true
             case "--v4-manifest": options.v4ManifestPath = try value()
             case "--exclude-families": options.excludedFamilies = try value().split(separator: ";").map(String.init)
             default: throw CalibrationError.invalidManifest("preset-study: unknown option \(arguments[index])")
@@ -397,9 +403,9 @@ public enum PresetStudy {
         let options = try parse(arguments: arguments)
         guard let outputDirectory = options.outputDirectory, let phase = options.phase else {
             throw CalibrationError.invalidManifest(
-                "usage: HDRCalibrate preset-study --manifest M --output-dir D --phase search|check|test|crosscheck|dark-gate " +
+                "usage: HDRCalibrate preset-study --manifest M --output-dir D --phase search|check|test|crosscheck|dark-gate|window-offsets " +
                     "[--candidate selected.json] [--global 128 --local 64 --local-rounds 1] [--anchor calibrated-v5] [--trim] " +
-                    "[--v4-manifest M --exclude-families \"A;B\"]"
+                    "[--v4-manifest M --exclude-families \"A;B\"] [--resume]"
             )
         }
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -419,6 +425,8 @@ public enum PresetStudy {
         }
         guard phases.contains(phase) else { throw CalibrationError.invalidManifest("preset-study: unknown phase \(phase)") }
         switch phase {
+        case "window-offsets":
+            try await windowOffsets(manifestURL: try manifest(), output: output, device: device, resume: options.resume)
         case "dark-gate":
             try await darkGate(manifestURL: try manifest(), output: output, device: device, anchor: options.anchor)
         case "search":

@@ -90,7 +90,7 @@ final class PresetStudyDarkGateTests: XCTestCase {
 
     func testDarkGateIsAPhase() {
         XCTAssertTrue(PresetStudy.phases.contains("dark-gate"))
-        XCTAssertEqual(PresetStudy.phases, ["search", "check", "test", "crosscheck", "dark-gate"])
+        XCTAssertEqual(PresetStudy.phases, ["search", "check", "test", "crosscheck", "dark-gate", "window-offsets"])
     }
 
     /// Tune and Validation together exceed the 16,384 IOSurfaces a process can
