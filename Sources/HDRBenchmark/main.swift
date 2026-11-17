@@ -29,6 +29,9 @@ private struct BenchmarkOptions {
     var chromaExpansion: Float = 1
     /// Both YouTube decode trim strengths (`--youtube-trim 0...1`); nil keeps the preset's.
     var youtubeTrim: Float?
+    /// The table the YouTube decode trim reads (`--youtube-trim-table NAME`,
+    /// `HDRYouTubeTrimTable(studyName:)`); nil keeps the preset's.
+    var youtubeTrimTable: HDRYouTubeTrimTable?
 
     init(arguments: [String]) {
         var index = 1
@@ -89,6 +92,13 @@ private struct BenchmarkOptions {
                         exit(2)
                     }
                     youtubeTrim = value
+                case "--youtube-trim-table":
+                    guard let parsed = HDRYouTubeTrimTable(studyName: arguments[index + 1]) else {
+                        let names = HDRYouTubeTrimTable.allCases.map(\.studyName).joined(separator: "|")
+                        FileHandle.standardError.write(Data("HDRBenchmark: unsupported --youtube-trim-table \(arguments[index + 1]) (\(names))\n".utf8))
+                        exit(2)
+                    }
+                    youtubeTrimTable = parsed
                 case "--gain-guidance":
                     guard let parsed = HDRGainGuidance(cliName: arguments[index + 1]) else {
                         FileHandle.standardError.write(Data("HDRBenchmark: unsupported --gain-guidance \(arguments[index + 1]) (off|noise-gated)\n".utf8))
@@ -445,6 +455,7 @@ private func run(options: BenchmarkOptions) throws {
         configuration.youtubeToneTrim = trim
         configuration.youtubeChromaTrim = trim
     }
+    if let table = options.youtubeTrimTable { configuration.youtubeTrimTable = table }
     let processor = try HDRProcessor(device: device, configuration: configuration)
     try processor.prepare(width: options.width, height: options.height)
     guard let queue = device.makeCommandQueue() else {
@@ -488,7 +499,7 @@ private func run(options: BenchmarkOptions) throws {
     let reconstructionLabel = options.chromaReconstructionMode == .nearest
         ? "nearest"
         : "siting-aware-bilinear"
-    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), area highlights: \(options.highlightAreaAwareness), broad surface sdr: \(options.broadSurfaceSDR), midtone anchor: \(options.midtoneAnchor ? "on" : "off"), sdr transfer: \(options.sdrTransfer?.cliName ?? "preset"), chroma expansion: \(options.chromaExpansion), youtube trim: \(configuration.youtubeToneTrim)/\(configuration.youtubeChromaTrim), warmup: \(options.warmup), measured: \(options.frames)")
+    print("size: \(options.width)x\(options.height), mode: \(options.mode.rawValue), precision: \(precisionLabel), chroma: \(reconstructionLabel), preset: \(options.preset), gain guidance: \(options.gainGuidance.isEnabled ? "r\(options.gainGuidance.radius) t\(options.gainGuidance.tolerance)" : "off"), area highlights: \(options.highlightAreaAwareness), broad surface sdr: \(options.broadSurfaceSDR), midtone anchor: \(options.midtoneAnchor ? "on" : "off"), sdr transfer: \(options.sdrTransfer?.cliName ?? "preset"), chroma expansion: \(options.chromaExpansion), youtube trim: \(configuration.youtubeToneTrim)/\(configuration.youtubeChromaTrim), youtube trim table: \(configuration.youtubeTrimTable.studyName), warmup: \(options.warmup), measured: \(options.frames)")
     print(String(format: "GPU p50: %.3f ms", gpuP50))
     print(String(format: "GPU p95: %.3f ms", gpuP95))
     print(String(format: "GPU p99: %.3f ms", gpuP99))
