@@ -163,18 +163,18 @@ final class YouTubeTrimLUTTests: XCTestCase {
         }
     }
 
-    /// Each table has its own kernels, built only when a frame needs them.
+    /// Each table (all five, v2's three forms included) has its own kernels, built only when a frame needs them.
     func testEachTableBuildsOnlyItsOwnKernels() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let buffer = try TrimTestSupport.makeBGRA(size: 2, bgr: (128, 160, 217))
-        let grid = try HDRProcessor(device: device, configuration: configuration(table: .grid))
-        _ = try TrimTestSupport.firstPixel(grid, buffer, device: device)
-        XCTAssertTrue(grid.trimKernelsLoaded(table: .grid))
-        XCTAssertFalse(grid.trimKernelsLoaded(table: .lut))
-        let lut = try HDRProcessor(device: device, configuration: configuration())
-        _ = try TrimTestSupport.firstPixel(lut, buffer, device: device)
-        XCTAssertTrue(lut.trimKernelsLoaded(table: .lut))
-        XCTAssertFalse(lut.trimKernelsLoaded(table: .grid))
+        XCTAssertEqual(HDRYouTubeTrimTable.allCases.count, 5)
+        for table in HDRYouTubeTrimTable.allCases {
+            let processor = try HDRProcessor(device: device, configuration: configuration(table: table))
+            _ = try TrimTestSupport.firstPixel(processor, buffer, device: device)
+            for other in HDRYouTubeTrimTable.allCases {
+                XCTAssertEqual(processor.trimKernelsLoaded(table: other), other == table, "\(table): \(other)")
+            }
+        }
         let off = try HDRProcessor(device: device, configuration: configuration(tone: 0, chroma: 0))
         _ = try TrimTestSupport.firstPixel(off, buffer, device: device)
         XCTAssertFalse(off.trimKernelsLoaded)

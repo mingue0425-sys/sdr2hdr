@@ -850,12 +850,13 @@ public final class HDRProcessor {
     /// (`MetalContext.kernels(youtubeTrim:)`).
     internal var trimKernelsLoaded: Bool { context.trimKernelsLoaded }
 
-    /// Whether the trim kernels reading `table` have been built.
+    /// Whether the trim kernels reading `table` have been built (one set per
+    /// table; v2's colour-step tables carry the colour step too).
     internal func trimKernelsLoaded(table: HDRYouTubeTrimTable) -> Bool { context.trimKernelsLoaded(table: table) }
 
-    /// Builds the trim kernels here, off the frame path, for a configuration
-    /// whose trim can be effective. A frame that needs them first builds them
-    /// itself.
+    /// Builds the trim kernels for the configuration's table here, off the
+    /// frame path, for a configuration whose trim can be effective. A frame
+    /// that needs them first builds them itself.
     private func prepareKernels(for configuration: HDRConfiguration) throws {
         guard configuration.youtubeToneTrim > 0 || configuration.youtubeChromaTrim > 0,
               configuration.sdrTransferInterpretation == .youtubeHLGDerivedInverseLuminanceGain else { return }
@@ -1209,8 +1210,10 @@ public final class HDRProcessor {
         }
 
         let isYUV = inputTextures.pixelFormat.isYUV
-        // Kernels with the YouTube decode trim compiled in only when this
-        // frame's trim is effective; every other frame runs code without it.
+        // Kernels with the YouTube decode trim (and, for youtube-hlg-lut-v2's
+        // forms (ii) and (iii), the colour step after the curve) compiled in
+        // only when this frame's trim is effective; every other frame runs
+        // code without either.
         let youtubeTrim = configuration.effectiveYouTubeTrim(
             for: resolvedColor.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation))
         let kernels = try context.kernels(youtubeTrim: youtubeTrim.tone > 0 || youtubeTrim.chroma > 0,

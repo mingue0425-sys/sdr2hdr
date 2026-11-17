@@ -123,8 +123,9 @@ internal final class MetalContext {
 
     /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
     static let youtubeTrimFunctionConstantIndex = 0
-    /// Index of `kYouTubeTrimLUTConstant`: the trim reads youtube-hlg-lut-v1.
-    static let youtubeTrimLUTFunctionConstantIndex = 1
+    /// Index of `kYouTubeTrimTableConstant` (uint): the table the trim reads,
+    /// `HDRYouTubeTrimTable.rawValue` (0 when the trim is off).
+    static let youtubeTrimTableFunctionConstantIndex = 1
 
     private let library: MTLLibrary
     private let plainKernels: Kernels
@@ -219,20 +220,12 @@ internal final class MetalContext {
     private static func makeKernels(
         library: MTLLibrary, device: MTLDevice, youtubeTrim: Bool, table: HDRYouTubeTrimTable
     ) throws -> Kernels {
-        // Until the shader reads youtube-hlg-lut-v2, refuse its tables rather
-        // than run the grid on the GPU while the CPU runs v2.
-        if youtubeTrim {
-            switch table {
-            case .grid, .lut: break
-            case .lutV2Chroma709, .lutV2ScaleICtCp, .lutV2Offsets:
-                throw HDRProcessorError.pipelineCreationFailed("youtube-hlg-lut-v2 is not in the shader yet")
-            }
-        }
         let constants = MTLFunctionConstantValues()
         var compiled = youtubeTrim
         constants.setConstantValue(&compiled, type: .bool, index: youtubeTrimFunctionConstantIndex)
-        var lut = youtubeTrim && table == .lut
-        constants.setConstantValue(&lut, type: .bool, index: youtubeTrimLUTFunctionConstantIndex)
+        // The table, and with tables 3 and 4 the colour step after the curve.
+        var tableValue: UInt32 = youtubeTrim ? table.rawValue : 0
+        constants.setConstantValue(&tableValue, type: .uint, index: youtubeTrimTableFunctionConstantIndex)
         func pipeline(_ name: String) throws -> MTLComputePipelineState {
             guard library.functionNames.contains(name) else {
                 throw HDRProcessorError.shaderFunctionMissing(name)

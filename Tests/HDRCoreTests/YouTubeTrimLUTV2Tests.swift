@@ -165,23 +165,6 @@ final class YouTubeTrimLUTV2Tests: XCTestCase {
         }
     }
 
-    func testV2TablesAreRefusedOnTheGPUForNow() throws {
-        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
-        let context = try MetalContext(device: device)
-        for table in Self.v2Tables {
-            XCTAssertThrowsError(try context.kernels(youtubeTrim: true, table: table), "\(table)") { error in
-                guard case HDRProcessorError.pipelineCreationFailed(let reason) = error else {
-                    return XCTFail("\(table): \(error)")
-                }
-                XCTAssertEqual(reason, "youtube-hlg-lut-v2 is not in the shader yet")
-            }
-            XCTAssertFalse(context.trimKernelsLoaded(table: table))
-            XCTAssertNoThrow(try context.kernels(youtubeTrim: false, table: table), "no trim, no table")
-        }
-        XCTAssertNoThrow(try context.kernels(youtubeTrim: true, table: .lut))
-        XCTAssertThrowsError(try HDRProcessor(device: device, configuration: configuration(.lutV2Offsets)))
-    }
-
     func testLuminanceShiftPerTable() {
         XCTAssertEqual(HDRColorMath.youtubeTrimLuminanceShift(for: .grid), 0)
         XCTAssertEqual(HDRColorMath.youtubeTrimLuminanceShift(for: .lut), HDRColorMath.youtubeTrimLUTLuminanceShift)
