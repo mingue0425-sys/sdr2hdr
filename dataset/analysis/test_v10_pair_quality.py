@@ -112,6 +112,24 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(mine['darkCount'], spike['darkN'])
         self.assertAlmostEqual(mine['darkSum'], spike['darkSum'], delta=1e-9 * max(1, abs(spike['darkSum'])))
 
+    def test_share8_parts_match_the_spike(self):
+        """The window rule's share8 counts equal v10_pair_qa.frame_parts' over the full standard sample (no
+        stride): same sample mask (0.02...0.99 in both renditions) and the same 8-level test."""
+        rng = np.random.default_rng(5)
+        hlg = np.clip(gradient(4) + rng.uniform(-0.05, 0.05, (H, W, 3)), 0, 1)
+        sdr = np.clip(hlg ** 1.3 + rng.normal(0, 0.03, (H, W, 3)), 0, 1)
+        sdr.reshape(-1, 3)[:700] = 0.995            # clipped in SDR only: outside the sample
+        hlg.reshape(-1, 3)[700:1400] = 0.01         # crushed in HLG only: outside the sample
+        tables = [t ** 1.25 for t in identity_tables()]
+        pred = tr.forward_apply(tables, hlg.reshape(-1, 3))
+        mine = pq.frame_parts(pred, sdr, hlg)
+        spike = qa.frame_parts(sdr, hlg, tables, 1)
+        self.assertEqual(mine['share8Count'], spike['n'])
+        self.assertEqual(mine['share8Over'], spike['over'])
+        self.assertLess(mine['share8Count'], H * W - 1400)
+        self.assertGreater(mine['share8Over'], 0)
+        self.assertLess(mine['share8Over'], mine['share8Count'])
+
     def test_fallback_below_500_dark_pixels(self):
         for over, want in ((55, 'fail'), (54, 'pass')):
             result = pq.verdict([parts(166, 166 * 3 * 20.0, over, 40), parts(166, 0.0, 0, 30),
@@ -244,29 +262,43 @@ def fake_run(calls):
     return run
 
 
+def validation_root(root, coarse=0.1, with_manifest_sha=True):
+    """Validation windows of uploads A, B, C (v3 manifest), aligner offsets, an identity frozen conversion."""
+    manifest = f'{root}/data_video/youtube-4k-v3/manifest.json'
+    pairs = [{'id': f'y4k_{v}_w20', 'video': v, 'split': 'validation',
+              'hdr': f'../youtube-4k-v2/{v}/{v}_hdr_w20_10s.mp4',
+              'sdr': f'../youtube-4k-v2/{v}/{v}_sdr_w20_10s.mp4', 'sdrMinusHDRStartSeconds': 0.0}
+             for v in ('A', 'B', 'C')]
+    write_json(manifest, {'pairs': pairs})
+    offsets = f'{root}/results/youtube-lut-v2/window-offsets.json'
+    report = {'windows': [{'pairID': p['id'], 'video': p['video'], 'split': 'validation', 'accepted': True,
+                           'coarseOffsetSeconds': coarse, 'hdrFirstSeconds': 0.0, 'sdrFirstSeconds': 0.0}
+                          for p in pairs]}
+    if with_manifest_sha:
+        report['manifestSHA256'] = sha256(manifest)
+    write_json(offsets, report)
+    write_json(f'{root}/{pq.FROZEN}', {'tables': [t.tolist() for t in identity_tables()]})
+    return offsets
+
+
+def run_b(root, offsets, calls):
+    with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
+        pq.main(['windows', root, '--split', 'validation', '--offsets', offsets, '--uploads', 'B'])
+
+
 class RunTests(unittest.TestCase):
     def test_uploads_option_limits_and_merges(self):
         with tempfile.TemporaryDirectory(dir=TMP) as root:
-            manifest = f'{root}/data_video/youtube-4k-v3/manifest.json'
-            pairs = [{'id': f'y4k_{v}_w20', 'video': v, 'split': 'validation',
-                      'hdr': f'../youtube-4k-v2/{v}/{v}_hdr_w20_10s.mp4',
-                      'sdr': f'../youtube-4k-v2/{v}/{v}_sdr_w20_10s.mp4', 'sdrMinusHDRStartSeconds': 0.0}
-                     for v in ('A', 'B', 'C')]
-            write_json(manifest, {'pairs': pairs})
-            offsets = f'{root}/results/youtube-lut-v2/window-offsets.json'
-            write_json(offsets, {'manifestSHA256': sha256(manifest), 'windows': [
-                {'pairID': p['id'], 'video': p['video'], 'split': 'validation', 'accepted': True,
-                 'coarseOffsetSeconds': 0.1, 'hdrFirstSeconds': 0.0, 'sdrFirstSeconds': 0.0} for p in pairs]})
-            write_json(f'{root}/{pq.FROZEN}', {'tables': [t.tolist() for t in identity_tables()]})
+            offsets = validation_root(root)
             frozen_sha = sha256(f'{root}/{pq.FROZEN}')
             a_verdict = {'statistic': 'darkBias', 'value': 1.0, 'verdict': 'pass', 'framesKept': 3,
                          'framesTotal': 3, 'darkPixels': 900, 'samplePixels': 9000}
             write_json(f'{root}/{pq.RECORD}', {'tuneCached': {'flagged': ['x']}, 'splits': {'validation': {
+                'offsetsSHA256': sha256(offsets),
                 'uploads': {'A': a_verdict}, 'failed': [], 'unchecked': [], 'windows': ['y4k_A_w20'],
                 'conversion': {'kind': 'frozen', 'file': pq.FROZEN, 'sha256': frozen_sha}}}})
             calls = []
-            with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
-                pq.main(['windows', root, '--split', 'validation', '--offsets', offsets, '--uploads', 'B'])
+            run_b(root, offsets, calls)
             self.assertEqual(len(calls), 2 * len(pq.TIMES))
             self.assertTrue(all('/B/' in c[c.index('-i') + 1] for c in calls))
             sdr_calls = [c for c in calls if '_sdr_' in os.path.basename(c[c.index('-i') + 1])]
@@ -280,6 +312,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(section['uploads']['B']['framesKept'], 3)
             self.assertEqual(section['windows'], ['y4k_A_w20', 'y4k_B_w20'])
             self.assertEqual(section['conversion']['sha256'], frozen_sha)
+            self.assertEqual(section['offsetsSHA256'], sha256(offsets))
             self.assertEqual(sorted(os.listdir(f'{root}/{pq.CACHE}/validation')), ['y4k_B_w20.json'])
             cached = pq.read_json(f'{root}/{pq.CACHE}/validation/y4k_B_w20.json')
             self.assertEqual(cached['conversionSHA256'], frozen_sha)
@@ -287,8 +320,54 @@ class RunTests(unittest.TestCase):
 
             # A second run reuses the cached window and decodes nothing.
             calls.clear()
-            with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
-                pq.main(['windows', root, '--split', 'validation', '--offsets', offsets, '--uploads', 'B'])
+            run_b(root, offsets, calls)
+            self.assertEqual(calls, [])
+
+    def test_cache_taken_at_other_sdr_times_is_refused(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            run_b(root, offsets, [])
+            os.remove(f'{root}/{pq.RECORD}')          # only the window cache stands in the way
+            validation_root(root, coarse=0.2)          # offsets regenerated: SDR times move by 0.1 s
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, calls)
+            self.assertIn('SDR', str(stop.exception))
+            self.assertEqual(calls, [])
+
+    def test_cache_with_wrong_frame_count_is_refused(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            run_b(root, offsets, [])
+            path = f'{root}/{pq.CACHE}/validation/y4k_B_w20.json'
+            cached = pq.read_json(path)
+            cached['frames'] = cached['frames'][:2]
+            write_json(path, cached)
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, calls)
+            self.assertIn('frames', str(stop.exception))
+            self.assertEqual(calls, [])
+
+    def test_offsets_without_manifest_hash_are_refused(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root, with_manifest_sha=False)
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                run_b(root, offsets, calls)
+            self.assertIn('manifestSHA256', str(stop.exception))
+            self.assertEqual(calls, [])
+
+    def test_section_with_other_offsets_is_not_merged(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as root:
+            offsets = validation_root(root)
+            run_b(root, offsets, [])
+            validation_root(root, coarse=0.2)
+            calls = []
+            with self.assertRaises(SystemExit) as stop:
+                with mock.patch.object(pq.subprocess, 'run', fake_run(calls)), quiet():
+                    pq.main(['windows', root, '--split', 'validation', '--offsets', offsets, '--uploads', 'C'])
+            self.assertIn('other offsets', str(stop.exception))
             self.assertEqual(calls, [])
 
     def test_test_split_refuses_an_opened_test(self):

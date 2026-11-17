@@ -248,10 +248,14 @@ def save_record(root, record):
 
 
 def load_offsets(root, path, manifest_path):
-    report = read_json(os.path.join(root, path))
-    if 'manifestSHA256' in report and report['manifestSHA256'] != sha256_file(manifest_path):
+    """{pairID: offset entry} and the report's SHA-256; the report must name the manifest's hash."""
+    path = os.path.join(root, path)
+    report = read_json(path)
+    if 'manifestSHA256' not in report:
+        raise SystemExit(f'{path} names no manifestSHA256; refusing offsets that cannot be tied to the manifest')
+    if report['manifestSHA256'] != sha256_file(manifest_path):
         raise SystemExit(f'{path} was measured on another manifest than {manifest_path}; stopping')
-    return {w['pairID']: w for w in report['windows']}
+    return {w['pairID']: w for w in report['windows']}, sha256_file(path)
 
 
 def check_test_manifest(root, manifest_path):
@@ -279,21 +283,27 @@ def conversions(root, split, videos):
 def window_parts(root, split, pair, manifest_dir, entry, tables, sha):
     """The window's per-frame sums, from its cache file or decoded now (and cached)."""
     path = os.path.join(root, CACHE, split, f'{pair["id"]}.json')
+    sdr_times = [sdr_seconds(t, split, entry, pair) for t in TIMES]
     if os.path.exists(path):
         cached = read_json(path)
         if cached['conversionSHA256'] != sha:
             raise SystemExit(f'{path} was computed with another conversion ({cached["conversionSHA256"]}, now '
                              f'{sha}); stopping, nothing deleted')
+        if len(cached['frames']) != len(TIMES) or not np.allclose(cached['hlgSeconds'], TIMES, rtol=0, atol=1e-9):
+            raise SystemExit(f'{path} holds {len(cached["frames"])} frames at HLG {cached["hlgSeconds"]} s, not '
+                             f'{len(TIMES)} at {list(TIMES)} s; stopping, nothing deleted')
+        if None in cached['sdrSeconds'] or None in sdr_times or not np.allclose(
+                cached['sdrSeconds'], sdr_times, rtol=0, atol=1e-9):
+            raise SystemExit(f'{path} was taken at SDR {cached["sdrSeconds"]} s, the current offsets give '
+                             f'{sdr_times} s; stopping, nothing deleted')
         return cached['frames']
     hlg_path = os.path.normpath(os.path.join(manifest_dir, pair['hdr']))
     sdr_path = os.path.normpath(os.path.join(manifest_dir, pair['sdr']))
-    frames, sdr_times = [], []
-    for t in TIMES:
-        st = sdr_seconds(t, split, entry, pair)
+    frames = []
+    for t, st in zip(TIMES, sdr_times):
         hlg = decode(hlg_path, t, 'bt2020')
         sdr = decode(sdr_path, st, 'bt709')
         frames.append(frame_parts(tr.forward_apply(tables, hlg.reshape(-1, 3)), sdr, hlg))
-        sdr_times.append(st)
         del hlg, sdr
     write_json(path, {'pairID': pair['id'], 'video': pair['video'], 'split': split, 'conversionSHA256': sha,
                       'hlgSeconds': list(TIMES), 'sdrSeconds': sdr_times, 'frames': frames})
@@ -308,11 +318,11 @@ def run_windows(root, split, offsets_path=None, uploads=None):
         check_test_manifest(root, manifest_path)
         if offsets_path:
             raise SystemExit('the Test uses the manifest offsets; --offsets is refused')
-        offsets = None
+        offsets, offsets_sha = None, None
     elif not offsets_path:
         raise SystemExit(f'{split} windows need --offsets (the aligner offsets)')
     else:
-        offsets = load_offsets(root, offsets_path, manifest_path)
+        offsets, offsets_sha = load_offsets(root, offsets_path, manifest_path)
     listed = [p for p in read_json(manifest_path)['pairs'] if p['split'] == split]
     videos = sorted({p['video'] for p in listed})
     if uploads:
@@ -326,6 +336,9 @@ def run_windows(root, split, offsets_path=None, uploads=None):
     if old and (old['conversion'].get('kind') != conversion['kind'] or (
             conversion['kind'] == 'frozen' and old['conversion'].get('sha256') != conversion['sha256'])):
         raise SystemExit(f'the {split} section was computed with another conversion; stopping')
+    if old and old.get('offsetsSHA256') != offsets_sha:
+        raise SystemExit(f'the {split} section was computed with other offsets ({old.get("offsetsSHA256")}, now '
+                         f'{offsets_sha}); stopping')
 
     by_upload = {v: [] for v in videos}
     manifest_dir = os.path.dirname(manifest_path)
@@ -336,7 +349,8 @@ def run_windows(root, split, offsets_path=None, uploads=None):
         print(f'{split} {n}/{len(pairs)} {pair["id"]}', flush=True)
 
     record = load_record(root)
-    section = {'manifest': MANIFESTS[split], 'uploads': {}, 'windows': [], 'conversion': conversion}
+    section = {'manifest': MANIFESTS[split], 'offsetsSHA256': offsets_sha, 'uploads': {}, 'windows': [],
+               'conversion': conversion}
     if old:
         section['uploads'] = {v: x for v, x in old['uploads'].items() if v not in videos}
         section['windows'] = [w for w in old['windows'] if qa.upload_of(w) not in videos]
