@@ -460,13 +460,15 @@ above are recorded here only):
 - **How to use it.** It is opt-in:
   - `HDRPlayer --preset calibrated-v10-youtube`;
   - the settings window's preset popup (재생 설정), or HDRWindow's 프리셋 menu;
-  - `HDRSample` and `HDRBenchmark` take the same `--preset`.
+  - `HDRSample` and `HDRBenchmark` take the same `--preset`, but they decode with the historical inverse OETF unless
+    given `--sdr-transfer youtube-hlg-v2` (as the benchmark command under "Reproduce" does). Without it the output
+    level, the table trim and the colour step do not apply, which leaves v6's curve on the plain decode.
 - **It belongs to `youtube-hlg-v2`, like v9.** Under `youtube-hlg` it resolves to v6, under any other decode to v5. The
   safe SDR fallback drops the level and the trim, and the colour step with it.
 - **The rival is not registered.** Rival (i) `lut-v2-709_t100_l1150` (`rival-709.json`) also beat v9. Its Test rows,
   peak (5.2469, scale 0.643) and cost (−0.01 ms over v9) are recorded in this report only.
-- **Both opt-in names are gone.** `experimental-youtube-v10-selected` and `experimental-youtube-v10-rival709` were
-  removed from the resolver, the configuration and the tests. `scripts/blind-ab.sh` and
+- **The interim names are gone.** The two interim opt-in names (see the plan) were removed from the resolver, the
+  configuration and the tests. `scripts/blind-ab.sh` and
   `scripts/render-youtube-preset-sheets.sh` now name `calibrated-v10-youtube` in their examples.
 - **The defaults are unchanged.** The player keeps `calibrated-v6-youtube` (`testPlayerDefaultIsStillV6`). The tools
   keep `calibrated-v5` (`productionDefault`, `testProductionDefaultIsStillV5`).

@@ -272,35 +272,32 @@ final class YouTubePresetTests: XCTestCase {
 
     /// `calibrated-v10-youtube`, the v10 Test winner the owner chose by eye
     /// (opt-in; the player default stays v6).
-    private let v10Candidates: [(name: String, preset: HDRConfiguration, table: HDRYouTubeTrimTable)] = [
-        ("calibrated-v10-youtube", .calibratedV10YouTube, .lutV2Offsets)
-    ]
+    private let v10Name = "calibrated-v10-youtube"
 
     /// v10 is listed (the popup and HDRWindow read `supportedPresetNames`),
     /// maps from its real peak, and follows the decode like v9; the player
     /// default stays v6.
     func testV10IsSelectable() throws {
-        XCTAssertEqual(HDRPresetResolver.configuration(for: "calibrated-v10-youtube"), .calibratedV10YouTube)
-        for (name, preset, table) in v10Candidates {
-            XCTAssertTrue(HDRPresetResolver.supportedPresetNames.contains(name), name)
-            var options = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", name])
-            XCTAssertTrue(options.decodeSwitchChangesPreset, name)
-            let v10 = try options.baseConfiguration()
-            XCTAssertEqual(v10.youtubeToneTrim, 1, name)
-            XCTAssertEqual(v10.youtubeChromaTrim, 1, name)
-            XCTAssertEqual(v10.youtubeTrimTable, table, name)
-            XCTAssertEqual(v10.youtubeOutputLevel, 6.933975, name)
-            let real = preset.effectivePresentationPeak(for: .youtubeHLGInverseLuminanceGain)
-            XCTAssertLessThan(real, preset.effectiveOutputCeiling(for: .youtubeHLGInverseLuminanceGain), name)
-            XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: v10, isStillImage: false), real, accuracy: 1e-4, name)
-            XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: v10, isStillImage: true),
-                           v10.masteringHeadroom, accuracy: 1e-6, name)
-            options.sdrTransferInterpretation = .youtubeHLGDerivedInverse
-            XCTAssertEqual(try options.baseConfiguration().youtubeToneTrim, 0, name)
-            XCTAssertEqual(try options.baseConfiguration().youtubeTrimTable, .grid, name)
-            options.sdrTransferInterpretation = .default
-            XCTAssertEqual(try options.baseConfiguration().youtubeOutputLevel, 1, name)
-        }
+        let preset = HDRConfiguration.calibratedV10YouTube
+        XCTAssertEqual(HDRPresetResolver.configuration(for: v10Name), preset)
+        XCTAssertTrue(HDRPresetResolver.supportedPresetNames.contains(v10Name))
+        var options = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", v10Name])
+        XCTAssertTrue(options.decodeSwitchChangesPreset)
+        let v10 = try options.baseConfiguration()
+        XCTAssertEqual(v10.youtubeToneTrim, 1)
+        XCTAssertEqual(v10.youtubeChromaTrim, 1)
+        XCTAssertEqual(v10.youtubeTrimTable, .lutV2Offsets)
+        XCTAssertEqual(v10.youtubeOutputLevel, 6.933975)
+        let real = preset.effectivePresentationPeak(for: .youtubeHLGInverseLuminanceGain)
+        XCTAssertLessThan(real, preset.effectiveOutputCeiling(for: .youtubeHLGInverseLuminanceGain))
+        XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: v10, isStillImage: false), real, accuracy: 1e-4)
+        XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: v10, isStillImage: true),
+                       v10.masteringHeadroom, accuracy: 1e-6)
+        options.sdrTransferInterpretation = .youtubeHLGDerivedInverse
+        XCTAssertEqual(try options.baseConfiguration().youtubeToneTrim, 0)
+        XCTAssertEqual(try options.baseConfiguration().youtubeTrimTable, .grid)
+        options.sdrTransferInterpretation = .default
+        XCTAssertEqual(try options.baseConfiguration().youtubeOutputLevel, 1)
         XCTAssertEqual(PlayerOptions.defaultPreset, "calibrated-v6-youtube")
     }
 
@@ -308,14 +305,12 @@ final class YouTubePresetTests: XCTestCase {
     /// no trim (so no colour step), plain headroom.
     func testV10SafeSDRFallbackDropsLevelAndTrim() {
         let sdr = DisplayCapabilities(screenName: "SDR", potentialHeadroom: 1, currentHeadroom: 1, referenceHeadroom: 1, refreshRate: 60)
-        for (name, preset, _) in v10Candidates {
-            let fallback = sdr.configuration(for: preset)
-            XCTAssertEqual(fallback.youtubeOutputLevel, 1, name)
-            XCTAssertEqual(fallback.youtubeToneTrim, 0, name)
-            XCTAssertEqual(fallback.youtubeChromaTrim, 0, name)
-            XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: fallback, isStillImage: false),
-                           fallback.masteringHeadroom, accuracy: 1e-6, name)
-        }
+        let fallback = sdr.configuration(for: .calibratedV10YouTube)
+        XCTAssertEqual(fallback.youtubeOutputLevel, 1)
+        XCTAssertEqual(fallback.youtubeToneTrim, 0)
+        XCTAssertEqual(fallback.youtubeChromaTrim, 0)
+        XCTAssertEqual(PlaybackController.presentationMasteringHeadroom(for: fallback, isStillImage: false),
+                       fallback.masteringHeadroom, accuracy: 1e-6)
     }
 
     /// Without active EDR v7 falls back like v6: no level, no trim.

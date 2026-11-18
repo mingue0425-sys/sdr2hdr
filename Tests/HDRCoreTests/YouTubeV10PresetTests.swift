@@ -48,13 +48,17 @@ final class YouTubeV10PresetTests: XCTestCase {
         XCTAssertEqual(rest, .calibratedV6YouTube, "v6's seven curve values", file: file, line: line)
     }
 
-    /// The opt-in names of the two Test winners were removed once the owner chose.
-    func testExperimentalV10NamesAreGone() {
-        for name in ["experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"] {
-            XCTAssertNil(HDRPresetResolver.configuration(for: name), name)
-            XCTAssertFalse(HDRPresetResolver.supportedPresetNames.contains(name), name)
-            XCTAssertFalse(HDRPresetResolver.youtubeDecodePresets.contains(name), name)
-            XCTAssertFalse(HDRPresetResolver.youtubeTrimPresets.contains(name), name)
+    /// Once the owner chose, the interim opt-in names of the two Test winners
+    /// were removed: the only v10 name in every preset list is
+    /// `calibrated-v10-youtube`.
+    func testOnlyV10NameIsCalibratedV10YouTube() {
+        let lists: [(String, [String])] = [
+            ("supportedPresetNames", HDRPresetResolver.supportedPresetNames),
+            ("youtubeDecodePresets", Array(HDRPresetResolver.youtubeDecodePresets)),
+            ("youtubeTrimPresets", Array(HDRPresetResolver.youtubeTrimPresets))
+        ]
+        for (label, names) in lists {
+            XCTAssertEqual(names.filter { $0.contains("v10") }, ["calibrated-v10-youtube"], label)
         }
     }
 
