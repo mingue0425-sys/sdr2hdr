@@ -206,13 +206,17 @@ final class PresetStudyTests: XCTestCase {
         XCTAssertThrowsError(try PresetStudy.requireUnopenedTest(manifestURL: old, output: second))
     }
 
-    /// A Test pair may be left out by the alignment policy only: any other
-    /// preparation failure would shrink Test silently and still seal a verdict.
+    /// A Test pair may be left out by the alignment policy (and, since 2026-11-18, a transient frame-read failure,
+    /// `PresetStudyTwoCandidateTests`) only: any other preparation failure would shrink Test silently and still
+    /// seal a verdict.
     func testTestRefusesExclusionsOtherThanAlignment() {
         let alignment = "alignmentFailed(\"y4k_x_w40: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.94\")"
-        XCTAssertNoThrow(try PresetStudy.requireOnlyAlignmentExclusions([:]))
-        XCTAssertNoThrow(try PresetStudy.requireOnlyAlignmentExclusions(["y4k_x_w40": alignment]))
-        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentExclusions([
+        func admit(_ excluded: [String: String]) throws {
+            _ = try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(excluded, frameReadFailed: [], usableUploads: 15)
+        }
+        XCTAssertNoThrow(try admit([:]))
+        XCTAssertNoThrow(try admit(["y4k_x_w40": alignment]))
+        XCTAssertThrowsError(try admit([
             "y4k_x_w40": alignment, "y4k_y_w20": "preparationFailed(\"could not allocate offline pixel buffer\")"
         ])) { error in
             XCTAssertTrue("\(error)".contains("y4k_y_w20"), "\(error)")

@@ -932,6 +932,10 @@ public enum CalibrationError: Error, LocalizedError {
     case metadataUnavailable(String)
     case alignmentFailed(String)
     case decodeFailed(String)
+    /// A transient failure while reading decoded frames (a pixel buffer that could not be allocated or locked, the
+    /// raw frame stream ending mid-frame or its pipe read failing), as opposed to `decodeFailed`'s input and
+    /// validation failures. The Test phase may exclude a window on this case only (owner, 2026-11-18).
+    case frameReadFailed(String)
     case outputWriteFailed(String)
     case invalidCandidate(String)
     case incompleteEvaluation(String)
@@ -944,6 +948,7 @@ public enum CalibrationError: Error, LocalizedError {
         case .metadataUnavailable(let reason): return "metadata unavailable: \(reason)"
         case .alignmentFailed(let reason): return "alignment failed: \(reason)"
         case .decodeFailed(let reason): return "decode failed: \(reason)"
+        case .frameReadFailed(let reason): return "frame read failed: \(reason)"
         case .outputWriteFailed(let reason): return "output write failed: \(reason)"
         case .invalidCandidate(let reason): return "invalid candidate: \(reason)"
         case .incompleteEvaluation(let reason): return "incomplete evaluation: \(reason)"

@@ -526,14 +526,17 @@ is above 1.25, reported only), colour ΔE ITP for v9 and each candidate, and the
 "Risks"). Below it: the list of uploads above 1.25 × v9 per candidate, the pooled rows, the player-settings rows
 (`-player`, area-aware highlights on), and the K-Choreo / fancam subsets, as in v9's report.
 
-### Amendment (owner, 2026-11-18): Test windows whose decode fails
+### Amendment (owner, 2026-11-18): Test windows whose frame read fails
 
-In the Test phase only, a window whose decode still fails after the retries (`CalibrationError.decodeFailed`) is
-excluded rather than fatal, decided before the seal and any score, and listed with its reason in `test.json`
-(`decodeExcludedPairs`) and in the progress header, so a `--resume-sealed` run with another exclusion set is refused.
-Aligner rejections stay excluded as before, any other preparation failure still stops the phase, and the phase stops
-before the seal if fewer than 15 Test uploads keep at least one scored window. The search, check and dark-gate phases
-are unchanged.
+In the Test phase only, a window whose frame read still fails after the retries for a transient reason is excluded
+rather than fatal: an offline pixel buffer that could not be allocated or locked, or the raw frame stream ending
+mid-frame or its pipe read failing (`CalibrationError.frameReadFailed`, controller ruling of the same day). This is
+decided before the seal and any score, and the window is listed with its reason in `test.json`
+(`frameReadExcludedPairs`) and in the progress header, so a `--resume-sealed` run with another exclusion set is refused.
+Aligner rejections stay excluded as before; every other failure, including all input and validation decode failures
+(colour metadata, missing track, ffprobe packet table, PTS provenance, proxy cache), still stops the phase, and the
+phase stops before the seal if fewer than 15 Test uploads keep at least one scored window. The search, check and
+dark-gate phases are unchanged.
 
 ## Judged by eye
 
