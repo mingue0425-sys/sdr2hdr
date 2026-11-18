@@ -234,9 +234,11 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate verify-prepared-plan --prepared-plan results/v6-prepared-evaluation-plan.json
       HDRCalibrate dataset-audit   --manifest data_video/manifest-v4.json --output results/dataset-v4-final.json
       HDRCalibrate dataset-audit-preflight --manifest data_video/manifest-v4.json --output results/dataset-v4-final.json
-      HDRCalibrate preset-study    --manifest data_video/kchoreo-4k/manifest.json --output-dir results/kchoreo-4k --phase search|check|test [--candidate results/kchoreo-4k/selected.json] [--anchor calibrated-v6-youtube] [--trim] [--local-rounds 2]
+      HDRCalibrate preset-study    --manifest data_video/kchoreo-4k/manifest.json --output-dir results/kchoreo-4k --phase search|check|test|crosscheck|dark-gate|window-offsets [--candidate results/kchoreo-4k/selected.json [--candidate results/kchoreo-4k/rival-709.json]] [--global 128 --local 64 --local-rounds 1] [--anchor calibrated-v6-youtube] [--trim] [--grid tone-level --dark-gate F --trim-table T --colour-forms lut-v2-scale,lut-v2-offsets --beat P] [--v4-manifest M --exclude-families "A;B"] [--resume] [--resume-sealed]
           (YouTube-HLG SDR scored as the player shows it: youtube-hlg-v2 decode + preset; search reads Tune/Validation only, test reads Test once;
            --anchor is the preset the gates and the verdict compare against, --trim also searches the decode trim strengths;
+           --grid searches the tone/level grid against the dark gate (from --phase dark-gate) under each --colour-forms form;
+           window-offsets and dark-gate are the preparation phases; crosscheck needs --v4-manifest; --resume continues search, check or dark-gate;
            check and test take up to two --candidate (selected.json, then rival-709.json) and test needs --beat;
            --resume-sealed continues a sealed test once: use it only with the owner's explicit approval)
       HDRCalibrate dataset-import-live --root "/path/to/LIVE" --manifest data_video/manifest-v4.json --select 6 [--dry-run]

@@ -916,8 +916,10 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// The core's ceiling, level x headroom, is unchanged. The grid presets
     /// reach within 2% of that ceiling and keep 1. The LUT darkens bright
     /// colours by different amounts, so a LUT preset's real peak sits well
-    /// below it; its scale is the measured peak over the ceiling, rounded up
-    /// (`YouTubeV9PresetTests` sweeps the codes and checks the bound).
+    /// below it; its scale is the measured peak over the ceiling, rounded up.
+    /// `TrimTestSupport.observedPeak` (HDRCoreTests) sweeps the codes for the
+    /// measured peak; `YouTubeV9PresetTests` and `YouTubeV10PresetTests`
+    /// check each preset's scale against it.
     public var youtubePeakScale: Float = 1
 
     /// The trim in effect for a resolved decode: the two strengths for

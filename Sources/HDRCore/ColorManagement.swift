@@ -575,7 +575,17 @@ public enum HDRColorMath {
         _ bt2020: SIMD3<Float>, signal: SIMD3<Float>, table: HDRYouTubeTrimTable, strength: Float
     ) -> SIMD3<Float> {
         guard table.hasColourStep else { return bt2020 }
-        guard strength > 0 else { return limitToDisplayP3(bt2020) }
+        let out = youtubeColourStepBeforeLimit(bt2020, signal: signal, table: table, strength: strength)
+        return SIMD3<Float>(limitToDisplayP3(out) ?? out)
+    }
+
+    /// Steps 1-4 of `youtubeColourStep` (a table with a colour step): the
+    /// colour before the Display P3 limit; the input itself at strength 0 or
+    /// when the step has no luminance to rescale to.
+    static func youtubeColourStepBeforeLimit(
+        _ bt2020: SIMD3<Float>, signal: SIMD3<Float>, table: HDRYouTubeTrimTable, strength: Float
+    ) -> SIMD3<Double> {
+        guard strength > 0 else { return SIMD3<Double>(bt2020) }
         let white = Double(youtubeColourStepWhiteNits)
         let nits = SIMD3<Double>(bt2020) * white
         var itp = ictcp(bt2020Nits: nits)
@@ -590,9 +600,8 @@ public enum HDRColorMath {
         }
         let moved = bt2020Nits(ictcp: itp)
         let before = simd_dot(nits, bt2020LuminanceDouble), after = simd_dot(moved, bt2020LuminanceDouble)
-        guard after > 1e-9, before > 0 else { return limitToDisplayP3(bt2020) }
-        let out = moved * (before / after) / white
-        return SIMD3<Float>(limitToDisplayP3(out) ?? out)
+        guard after > 1e-9, before > 0 else { return SIMD3<Double>(bt2020) }
+        return moved * (before / after) / white
     }
 
     /// (L, C) in log2 at a signal: bilinear over the two grids.

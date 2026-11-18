@@ -94,6 +94,12 @@ extension PresetStudy {
     /// is prepared once: its exclusions must all be aligner rejections and equal any recorded ones (else it throws,
     /// leaving the split as it was), then each row not recorded is scored, passed through `finish` (the gates, given
     /// the split's rows so far) and appended before the next. `release` runs after a prepared split.
+    ///
+    /// Phases run their splits through this one after another, so a split's prepared windows are dropped before the
+    /// next is prepared: a window keeps its frames in IOSurface-backed buffers, a process can create only 16,384, and
+    /// Tune and Validation together do not fit (youtube-4k-v3: 183 windows; about 162 fit). `release` drops the
+    /// engines' per-window evaluators, which keep those buffers alive through their processors (dark-gate run,
+    /// 2026-11-15).
     static func runSplit(
         split: String, phase: String, progress: inout PresetStudyProgress,
         nextStage: (Int, [Row]) throws -> [PlannedRow]?,

@@ -594,11 +594,10 @@ public enum PresetStudy {
     /// rival's); with no qualifying row it writes `search.json` and throws `NoCandidate`. Every row is recorded in
     /// `search.progress.jsonl` (`--resume`).
     static func search(manifestURL: URL, output: URL, device: MTLDevice, options: Options) async throws {
-        if options.searchGrid {
-            // The frozen shapes a Test was opened for (its report or progress in this directory) are not
-            // overwritten or removed by a later search: refused before anything is prepared or written.
-            try requireUnopenedTest(manifestURL: manifestURL, output: output)
-        }
+        // The frozen shapes a Test was opened for (its report or progress in this directory, or the manifest's
+        // seal) are not overwritten or removed by a later search, grid or seeded: refused before anything is
+        // prepared or written.
+        try requireUnopenedTest(manifestURL: manifestURL, output: output)
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let (anchorID, anchor) = try anchorRow(options.anchor)
         let label = anchorLabel(options.anchor)
@@ -872,7 +871,7 @@ public enum PresetStudy {
     /// bytes hashed are the bytes decoded); Test is prepared once and may lose windows to the alignment policy and,
     /// since 2026-11-18 (owner), to a transient frame-read failure that persisted after retries
     /// (`CalibrationError.frameReadFailed`; every other decode failure stops the phase), as long as at least 15
-    /// uploads keep a window (`admitAndSealTest`); the seal names every candidate file with its SHA-256; then
+    /// uploads then keep a window (`admitAndSealTest`); the seal names every candidate file with its SHA-256; then
     /// `testPlan`'s rows are scored, each appended to `test.progress.jsonl` (header: manifest, anchor, beat,
     /// candidate SHA-256s, sorted prepared pair IDs, sorted frame-read-excluded IDs when any), and `test.json` holds
     /// every candidate's result (`candidateResult`) and the frame-read exclusions (`frameReadExcludedPairs`).
@@ -947,8 +946,8 @@ public enum PresetStudy {
         repository.releaseCache()
         let pairIDs = prepared.map(\.record.id)
         let videoByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.video) })
-        // Alignment and transient frame-read exclusions only, and at least 15 usable uploads (owner, 2026-11-18);
-        // then the seal (not when resuming).
+        // Alignment and transient frame-read exclusions only, and at least 15 usable uploads when any frame read
+        // was excluded (owner, 2026-11-18); then the seal (not when resuming).
         let frameReadExcluded = try admitAndSealTest(
             excluded: excluded, frameReadFailed: frameReadFailed, preparedPairIDs: pairIDs, videoByPairID: videoByID,
             manifestURL: manifestURL, output: output, sealed: candidates.map { (url: $0.url, sha256: $0.sha256) },
@@ -1040,14 +1039,16 @@ public enum PresetStudy {
         ), manifestURL: manifestURL)
     }
 
-    /// The fewest Test uploads that must keep at least one scored window (owner, 2026-11-18).
+    /// The fewest Test uploads that must keep at least one scored window when frame-read exclusions are admitted
+    /// (owner, 2026-11-18: the condition for leaving such windows out).
     static let minimumTestUploads = 15
 
     /// The Test phase's guard, before the seal and any score (it replaces the alignment-only guard; owner,
     /// 2026-11-18): a Test window may be left out by the alignment policy (reason `alignmentFailed…`, as before) or
     /// because a transient frame read still failed after retries (its ID in `frameReadFailed`, classified by the
     /// error's case, `CalibrationError.frameReadFailed`, in `prepareInGroups`); any other failure, including every
-    /// `decodeFailed` (input and validation), stops the phase, and so do fewer than `minimumUploads` usable uploads.
+    /// `decodeFailed` (input and validation), stops the phase. When any frame-read exclusion is admitted, fewer than
+    /// `minimumUploads` usable uploads also stops it; a Test without one is admitted at any size, as before.
     /// Returns the frame-read exclusions (ID → reason).
     static func requireOnlyAlignmentOrFrameReadExclusions(
         _ excluded: [String: String], frameReadFailed: Set<String>, usableUploads: Int,
@@ -1060,7 +1061,7 @@ public enum PresetStudy {
             throw CalibrationError.incompleteEvaluation(
                 "Test not scored: pairs failed to prepare for a reason other than alignment or a transient frame-read failure (\(list))")
         }
-        guard usableUploads >= minimumUploads else {
+        guard frameRead.isEmpty || usableUploads >= minimumUploads else {
             throw CalibrationError.incompleteEvaluation(
                 "Test not scored: fewer than \(minimumUploads) usable Test uploads (\(usableUploads) keep a scored window; " +
                     "excluded: \(excluded.keys.sorted().joined(separator: ", ")))")
@@ -1286,28 +1287,6 @@ public enum PresetStudy {
     }
 
     /// The V4 runner's preparation (`V4CalibrationRunner.preparationConfiguration`).
-    /// Prepares one split, hands it to `use`, and drops it before preparing
-    /// the next. A prepared window keeps its frames in IOSurface-backed
-    /// buffers and a process can create only 16,384: Tune and Validation
-    /// together do not fit (youtube-4k-v3: 183 windows; about 162 fit).
-    ///
-    /// `release` runs after each split: the engines' per-window evaluators
-    /// keep that window's frame buffers alive through their processors, so
-    /// dropping the prepared pairs alone is not enough (dark-gate run,
-    /// 2026-11-15). Tune and Validation windows never share an evaluator.
-    static func eachSplit<Pair>(
-        _ splits: [String], prepare: (String) async throws -> [Pair], use: (String, [Pair]) async throws -> Void,
-        release: () -> Void
-    ) async throws {
-        for split in splits {
-            do {
-                let prepared = try await prepare(split)
-                try await use(split, prepared)
-            }
-            release()
-        }
-    }
-
     static func preparationConfiguration() -> V2SearchConfiguration {
         let v4 = V4CalibrationConfiguration()
         var value = V2SearchConfiguration()

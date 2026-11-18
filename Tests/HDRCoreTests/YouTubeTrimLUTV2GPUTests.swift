@@ -76,6 +76,48 @@ final class YouTubeTrimLUTV2GPUTests: XCTestCase {
         }
     }
 
+    /// calibrated-v10-youtube (`.lutV2Offsets` at strength 1) where the CPU's Display P3 limit moves a channel by
+    /// more than twice the tolerance: found by a short CPU search over saturated 8-bit codes, keeping the codes whose
+    /// output is the colour step's own (the stages after it leave them alone), so the limit's move reaches the output.
+    func testGPUMatchesTheCPUWhereTheDisplayP3LimitActs() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        var config = HDRConfiguration.calibratedV10YouTube
+        config.sdrTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
+        XCTAssertEqual(config.youtubeTrimTable, .lutV2Offsets)
+        XCTAssertEqual(config.youtubeChromaTrim, 1)
+        // Strength 0: the step is the limit alone, a no-op on the curve's in-gamut colours; its output is the
+        // step's input when nothing after the step acts.
+        var unstepped = config
+        unstepped.youtubeChromaTrim = 0
+        var limited: [(bgr: (UInt8, UInt8, UInt8), move: Float, channel: Int)] = []
+        let levels: [UInt8] = [0, 40, 90, 140, 200, 255]
+        for r in levels { for g in levels { for b in levels {
+            let signal = SIMD3<Float>(Float(r), Float(g), Float(b)) / 255
+            let cpu = HDRReference.process(signalRGB: signal, configuration: config)
+            let input = rgb(HDRReference.process(signalRGB: signal, configuration: unstepped))
+            let stepped = HDRColorMath.youtubeColourStep(input, signal: signal, table: .lutV2Offsets, strength: 1)
+            guard (0..<3).allSatisfy({ abs(stepped[$0] - cpu[$0]) <= 1e-4 * max(abs(cpu[$0]), 1) }) else { continue }
+            let before = HDRColorMath.youtubeColourStepBeforeLimit(input, signal: signal, table: .lutV2Offsets, strength: 1)
+            let moves = (0..<3).map { abs(Float(before[$0]) - stepped[$0]) / tolerance(cpu[$0]) }
+            let channel = (0..<3).max { moves[$0] < moves[$1] }!
+            if moves[channel] > 2 { limited.append(((b, g, r), moves[channel], channel)) }
+        } } }
+        XCTAssertFalse(limited.isEmpty, "precondition: some code has the Display P3 limit move a channel past 2x the tolerance")
+        let checked = limited.sorted { $0.move > $1.move }.prefix(6)
+        for item in checked {
+            let processor = try HDRProcessor(device: device, configuration: config)
+            let gpu = try TrimTestSupport.firstPixel(processor, try TrimTestSupport.makeBGRA(size: 2, bgr: item.bgr), device: device)
+            let signal = SIMD3<Float>(Float(item.bgr.2), Float(item.bgr.1), Float(item.bgr.0)) / 255
+            let cpu = HDRReference.process(signalRGB: signal, configuration: config)
+            for channel in 0..<3 {
+                XCTAssertEqual(gpu[channel], cpu[channel], accuracy: tolerance(cpu[channel]),
+                               "bgr=\(item.bgr) channel \(channel) (the limit moves channel \(item.channel) by \(item.move)x the tolerance)")
+            }
+        }
+        print("v2-gpu-p3-limit: \(limited.count) of \(levels.count * levels.count * levels.count) codes moved > 2x tolerance; "
+              + "checked \(checked.map { "bgr=\($0.bgr) \($0.move)x" }.joined(separator: ", "))")
+    }
+
     func testNV12AndP010MatchTheCPUReferenceForEachV2Form() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         // The shader's video-range BT.709 matrix (`ycbcrToRGB`), on the same codes.

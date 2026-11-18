@@ -327,11 +327,25 @@ final class PresetStudyTwoCandidateTests: XCTestCase {
         // A reason that only reads like a frame-read failure is not one: the error's case decides.
         XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(
             ["x_w20": Self.allocationReason], frameReadFailed: [], usableUploads: 15))
-        // Fewer than 15 usable uploads stops the phase.
+        // With a frame-read exclusion, fewer than 15 usable uploads stops the phase (the v10 Test).
         XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(
             excluded, frameReadFailed: ["v10_pw-4je6tgDc_w40"], usableUploads: 14)) { error in
             XCTAssertTrue("\(error)".contains("fewer than 15 usable Test uploads"), "\(error)")
         }
+    }
+
+    /// The 15-upload minimum is the owner's condition for admitting frame-read exclusions; a Test without any
+    /// (alignment exclusions only, or none) is admitted at any size, as before 2026-11-18.
+    func testUploadMinimumAppliesOnlyWithFrameReadExclusions() throws {
+        XCTAssertEqual(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions([:], frameReadFailed: [], usableUploads: 3), [:])
+        XCTAssertEqual(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(
+            ["t_w40": Self.alignmentReason], frameReadFailed: [], usableUploads: 14), [:])
+        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(
+            ["f_w20": Self.allocationReason], frameReadFailed: ["f_w20"], usableUploads: 14)) { error in
+            XCTAssertTrue("\(error)".contains("fewer than 15 usable Test uploads"), "\(error)")
+        }
+        XCTAssertEqual(try PresetStudy.requireOnlyAlignmentOrFrameReadExclusions(
+            ["f_w20": Self.allocationReason], frameReadFailed: ["f_w20"], usableUploads: 15), ["f_w20": Self.allocationReason])
     }
 
     func testUsableUploadsCountsUploadsKeepingAScoredWindow() {
@@ -453,7 +467,7 @@ final class PresetStudyTwoCandidateTests: XCTestCase {
 
     // MARK: - Search after the Test was opened (Task 14 review)
 
-    func testGridSearchRefusesAfterTheTestWasOpened() async throws {
+    func testEverySearchRefusesAfterTheTestWasOpened() async throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal device") }
         let searchManifest = directory.appendingPathComponent("search-manifest.json")
         try Data("""
@@ -469,17 +483,24 @@ final class PresetStudyTwoCandidateTests: XCTestCase {
             "--grid", "tone-level", "--dark-gate", gateURL.path, "--trim-table", "lut-v2-709",
             "--colour-forms", "lut-v2-scale,lut-v2-offsets", "--anchor", "calibrated-v6-youtube", "--beat", "calibrated-v9-youtube"
         ])
+        // The seeded search (no --grid) is refused the same way (final review, 2026-11-18).
+        let seeded = try PresetStudy.parse(arguments: [
+            "--dark-gate", gateURL.path, "--trim-table", "lut-v2-709", "--anchor", "calibrated-v6-youtube"
+        ])
+        XCTAssertFalse(seeded.searchGrid)
         let selectedBefore = try Data(contentsOf: candidateA)
-        for opened in ["test.json", PresetStudy.testProgressFile] {
-            let marker = output.appendingPathComponent(opened)
-            try Data("{}".utf8).write(to: marker)
-            do {
-                try await PresetStudy.search(manifestURL: searchManifest, output: output, device: device, options: options)
-                XCTFail("expected a refusal")
-            } catch {
-                XCTAssertTrue("\(error)".contains("already evaluated"), "\(error)")
+        for phaseOptions in [options, seeded] {
+            for marker in [output.appendingPathComponent("test.json"), output.appendingPathComponent(PresetStudy.testProgressFile),
+                           PresetStudy.testSealURL(manifestURL: searchManifest)] {
+                try Data("{}".utf8).write(to: marker)
+                do {
+                    try await PresetStudy.search(manifestURL: searchManifest, output: output, device: device, options: phaseOptions)
+                    XCTFail("expected a refusal (grid: \(phaseOptions.searchGrid), \(marker.lastPathComponent))")
+                } catch {
+                    XCTAssertTrue("\(error)".contains("already evaluated"), "\(error)")
+                }
+                try FileManager.default.removeItem(at: marker)
             }
-            try FileManager.default.removeItem(at: marker)
         }
         XCTAssertEqual(try Data(contentsOf: candidateA), selectedBefore)
         XCTAssertTrue(FileManager.default.fileExists(atPath: candidateB.path))

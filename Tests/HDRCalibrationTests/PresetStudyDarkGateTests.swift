@@ -95,23 +95,41 @@ final class PresetStudyDarkGateTests: XCTestCase {
 
     /// Tune and Validation together exceed the 16,384 IOSurfaces a process can
     /// create (youtube-4k-v3: 183 windows, about 162 fit), so a split's
-    /// prepared pairs are dropped before the next split is prepared.
+    /// prepared pairs are dropped before the next split is prepared: each
+    /// phase runs its splits through `runSplit` one after the other.
     func testSplitsAreHeldOneAtATime() async throws {
         final class Held { nonisolated(unsafe) static var live = 0; init() { Held.live += 1 }; deinit { Held.live -= 1 } }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("preset-study-splits-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var progress = try PresetStudyProgress(url: directory.appendingPathComponent("search.progress.jsonl"),
+                                               header: .init(phase: "search", manifestSHA256: "m", fingerprint: [:]),
+                                               resume: false)
         var mostLive = 0
         var seen: [String] = []
         // Evaluators cached per window keep that window's frame buffers alive
         // (dark-gate run, 2026-11-15): they are released after each split too.
         var evaluators: [Held] = []
-        try await PresetStudy.eachSplit(["tune", "validation"], prepare: { split in
-            seen.append("prepare \(split), evaluators \(evaluators.count)")
-            mostLive = max(mostLive, Held.live)
-            return (0..<(split == "tune" ? 5 : 4)).map { _ in Held() }
-        }, use: { split, pairs in
-            seen.append("\(split):\(pairs.count)")
-            evaluators = pairs
-            mostLive = max(mostLive, Held.live)
-        }, release: { evaluators = [] })
+        for split in ["tune", "validation"] {
+            _ = try await PresetStudy.runSplit(
+                split: split, phase: "search", progress: &progress,
+                nextStage: { index, _ in
+                    index == 0 ? [PresetStudy.PlannedRow(id: "a", stage: "grid", parameters: PresetStudy.declaredParameters(), shape: nil)] : nil
+                },
+                prepare: {
+                    seen.append("prepare \(split), evaluators \(evaluators.count)")
+                    mostLive = max(mostLive, Held.live)
+                    let pairs = (0..<(split == "tune" ? 5 : 4)).map { _ in Held() }
+                    return PresetStudy.PreparedSplit(excluded: [:]) { item in
+                        evaluators = pairs
+                        seen.append("\(split):\(pairs.count)")
+                        mostLive = max(mostLive, Held.live)
+                        return Self.row(id: item.id, split: split)
+                    }
+                },
+                finish: { $1 },
+                release: { evaluators = [] })
+        }
         XCTAssertEqual(seen, ["prepare tune, evaluators 0", "tune:5", "prepare validation, evaluators 0", "validation:4"])
         XCTAssertEqual(mostLive, 5)          // never 9: Tune was gone before Validation was prepared
         XCTAssertEqual(Held.live, 0)
