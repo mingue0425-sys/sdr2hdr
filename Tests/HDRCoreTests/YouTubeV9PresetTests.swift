@@ -9,26 +9,6 @@ import XCTest
 final class YouTubeV9PresetTests: XCTestCase {
     private let decode = HDRTransferFunction.youtubeHLGInverseLuminanceGain
 
-    /// The largest channel the core emits over a sweep of SDR codes (knots of
-    /// the 17^3 table and three points between each pair of them), at
-    /// temporal adaptation 1. The darkest scene average the state reaches
-    /// (0.001) adapts to just below 1, so no scene raises the highlight
-    /// strength above this. Scene statistics move only the shadow band, and
-    /// the area and skin reductions only lower the output.
-    private func observedPeak(_ preset: HDRConfiguration, steps: Int = 64) -> Float {
-        var configuration = preset
-        configuration.sdrTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
-        let strongest: Float = 1
-        XCTAssertLessThanOrEqual(HDRTemporalControlState.adaptation(for: 0.001), strongest)
-        var peak: Float = 0
-        for r in 0...steps { for g in 0...steps { for b in 0...steps {
-            let code = SIMD3<Float>(Float(r), Float(g), Float(b)) / Float(steps)
-            let out = HDRReference.process(signalRGB: code, configuration: configuration, temporalAdaptation: strongest)
-            peak = max(peak, max(out.x, max(out.y, out.z)))
-        } } }
-        return peak
-    }
-
     func testV9IsLutT095L1150OnV6() throws {
         let name = "calibrated-v9-youtube"
         XCTAssertTrue(HDRPresetResolver.supportedPresetNames.contains(name))
@@ -66,7 +46,7 @@ final class YouTubeV9PresetTests: XCTestCase {
     func testV9PresentationPeakIsItsRealPeak() {
         let v9 = HDRConfiguration.calibratedV9YouTube
         let peak = v9.effectivePresentationPeak(for: decode)
-        let observed = observedPeak(v9)
+        let observed = TrimTestSupport.observedPeak(v9)
         XCTAssertLessThanOrEqual(observed, peak)
         XCTAssertGreaterThan(observed, peak * 0.99)
         XCTAssertEqual(v9.effectiveOutputCeiling(for: decode), 8.03, accuracy: 0.01)
@@ -99,7 +79,7 @@ final class YouTubeV9PresetTests: XCTestCase {
             XCTAssertEqual(preset.youtubePeakScale, 1)
             let ceiling = preset.effectiveOutputCeiling(for: decode)
             XCTAssertEqual(preset.effectivePresentationPeak(for: decode), ceiling)
-            let observed = observedPeak(preset, steps: 32)
+            let observed = TrimTestSupport.observedPeak(preset, steps: 32)
             XCTAssertLessThanOrEqual(observed, ceiling)
             XCTAssertGreaterThan(observed, ceiling * 0.98)
         }
@@ -109,7 +89,7 @@ final class YouTubeV9PresetTests: XCTestCase {
     func testExperimentalLUTPresentationPeakIsItsRealPeak() {
         let preset = HDRConfiguration.experimentalYouTubeLUT
         let peak = preset.effectivePresentationPeak(for: decode)
-        let observed = observedPeak(preset)
+        let observed = TrimTestSupport.observedPeak(preset)
         XCTAssertLessThanOrEqual(observed, peak)
         XCTAssertGreaterThan(observed, peak * 0.99)
     }

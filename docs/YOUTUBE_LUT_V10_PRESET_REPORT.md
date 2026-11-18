@@ -244,7 +244,7 @@ The frozen shapes are `results/youtube-lut-v2/selected.json` and `rival-709.json
   - candidate: `trimTable` `lut-v2-offsets`;
   - rival: `lut-v2-709`.
 - Output level 6.933975, which is v6's level 4.263531 × 1.15 × exp2(0.5 × 1). The table's own luminance shift is 0.5.
-- The peak scale is not yet set (see "Peak").
+- Peak scale 0.659 (candidate) and 0.643 (rival), from each preset's measured peak (see "Peak").
 
 Like v9, both belong to the `youtube-hlg-v2` decode. The colour step runs only when the trim is in effect.
 
@@ -414,10 +414,39 @@ The Test needed three preparations:
 
 ## Peak
 
-*Placeholder until Task 21.* The new table makes white the brightest near-white code, which v9 did not. Task 21 will:
-- measure the real peak of each registered preset with the 65³ code sweep at temporal adaptation 1, through the whole
-  pipeline (colour step and P3 limit included);
-- set `youtubePeakScale` from that peak.
+Both presets have the same core ceiling, level × mastering headroom: 6.933975 × 1.177778 = 8.17× SDR white. The table
+darkens bright colours, so neither comes near it.
+
+Each preset's real peak was measured (`TrimTestSupport.observedPeak`, 2026-11-18):
+- a 65³ sweep over SDR codes at temporal adaptation 1, through the whole CPU reference, colour step and P3 limit included;
+- printed first, then pinned.
+
+| preset | ceiling | white (1, 1, 1) | real peak | at code | peak / ceiling | scale → presentation peak |
+|---|---:|---:|---:|---|---:|---:|
+| `experimental-youtube-v10-selected` (`lut-v2-offsets`) | 8.17 | 5.170 | 5.3775 | (1, 1, 0.75) | 0.65846 | 0.659 → 5.382 |
+| `experimental-youtube-v10-rival709` (`lut-v2-709`) | 8.17 | 5.170 | 5.2469 | (1, 1, 0.75) | 0.64248 | 0.643 → 5.251 |
+| `calibrated-v9-youtube`, for reference | 8.03 | 4.88 | 5.73 | (1, 1, 0.875) | — | 0.715 → 5.74 |
+
+- **The placeholder's expectation did not hold.** White is not the brightest code.
+  - In both presets the brightest output is a yellow-white, code (1, 1, 0.75): blue 48/64, the table's knot 12.
+  - Its neighbours on the blue axis, 44/64 to 49/64 (0.69 to 0.77), sit within 0.03 of it in both.
+  - White itself reaches 5.17×, brighter than v9's white (4.88×), but 3.9% below the candidate's peak and 1.5% below
+    the rival's.
+- The candidate's peak is 0.13 above the rival's at the same code. The two share the luminance table and differ only in
+  the colour part.
+- Each scale is the smallest three-decimal value whose presentation peak is at or above the observed peak: 0.658 and 0.642
+  would fall below it.
+
+The scale applies as for v9:
+- only while the tone trim is in effect;
+- other decodes, the SDR fallback and any player run with `--peak` or `--paper-white` get 1.
+
+The core's own ceiling is unchanged, so the output Test scored is unchanged.
+
+`YouTubeV10PresetTests` checks, per preset:
+- the 65³ bound and that the scale is the smallest such value;
+- the GPU path at the peak code (8-bit blue 191) and its knot neighbours, and at white: at or under the presentation
+  peak, with the peak code within 1% of it.
 
 ## Cost
 

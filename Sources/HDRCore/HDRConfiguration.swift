@@ -1328,6 +1328,53 @@ public struct HDRConfiguration: Sendable, Equatable {
         return configuration
     }()
 
+    /// `experimental-youtube-v10-selected`: `lut-v2-offsets_t100_l1150`, the
+    /// row the v10 search selected (`results/youtube-lut-v2/selected.json`).
+    /// v6's seven curve values with the decode trim reading
+    /// youtube-hlg-lut-v2 at tone 1 and chroma 1 (`.lutV2Offsets`: the new
+    /// luminance table plus two ICtCp colour offsets per knot, limited to
+    /// Display P3), and level 6.933975 (v6's level x 1.15 x exp2(0.5)).
+    /// - v10 one-shot Test (50 windows of 17 uploads,
+    ///   `results/youtube-lut-v2/test.json`, `CANDIDATE_BEATS_V9`): 0.0669
+    ///   absolute and 0.0669 shape, against v6's 0.0950 / 0.0971 and v9's
+    ///   0.0694 / 0.0697.
+    /// - Level x headroom is 8.17x SDR white, but the table darkens bright
+    ///   colours: the real 65^3 peak is 5.377x, a yellow-white near
+    ///   (1, 1, 0.75), and white itself reaches 5.17x (`youtubePeakScale`).
+    /// Opt-in until the owner chooses between it and
+    /// `experimentalYouTubeV10Rival709` by eye; the chosen one becomes
+    /// `calibrated-v10-youtube`. Like v9 it belongs to `youtube-hlg-v2`. See
+    /// `docs/YOUTUBE_LUT_V10_PRESET_REPORT.md`.
+    public static let experimentalYouTubeV10Selected: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeOutputLevel = 6.933975
+        configuration.youtubeToneTrim = 1
+        configuration.youtubeChromaTrim = 1
+        configuration.youtubeTrimTable = .lutV2Offsets
+        configuration.youtubePeakScale = 0.659
+        return configuration
+    }()
+
+    /// `experimental-youtube-v10-rival709`: `lut-v2-709_t100_l1150`, the v10
+    /// rival scored on Test by the owner's decision
+    /// (`results/youtube-lut-v2/rival-709.json`). Like
+    /// `experimentalYouTubeV10Selected` but the colour is v9's kind, a log2
+    /// chroma scale capped inside BT.709 (`.lutV2Chroma709`).
+    /// - v10 one-shot Test (`CANDIDATE_BEATS_V9`): 0.0687 absolute and 0.0688
+    ///   shape, against v9's 0.0694 / 0.0697.
+    /// - Level x headroom is 8.17x SDR white; the real 65^3 peak is 5.247x,
+    ///   at the same yellow-white (`youtubePeakScale`).
+    /// Opt-in until the owner chooses. Like v9 it belongs to `youtube-hlg-v2`.
+    public static let experimentalYouTubeV10Rival709: HDRConfiguration = {
+        var configuration = HDRConfiguration.calibratedV6YouTube
+        configuration.youtubeOutputLevel = 6.933975
+        configuration.youtubeToneTrim = 1
+        configuration.youtubeChromaTrim = 1
+        configuration.youtubeTrimTable = .lutV2Chroma709
+        configuration.youtubePeakScale = 0.643
+        return configuration
+    }()
+
     public func validated() throws -> HDRConfiguration {
         let finiteValues: [(String, Float)] = [
             ("paperWhiteNits", paperWhiteNits),

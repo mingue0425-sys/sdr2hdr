@@ -7,7 +7,8 @@ public enum HDRPresetResolver {
 
     public static var supportedPresetNames: [String] {
         ["natural", "hdr", "vivid", "calibrated-v1", "calibrated-v2", "calibrated-v4", "calibrated-v3-candidate", "calibrated-v5",
-         "calibrated-v6-youtube", "calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim", "experimental-youtube-lut"] +
+         "calibrated-v6-youtube", "calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim", "experimental-youtube-lut",
+         "experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"] +
             HDRV6ToneCurveCandidate.allCases.map(\.rawValue) +
             HDRV62ToneCurveCandidate.allCases.map(\.rawValue)
     }
@@ -35,6 +36,8 @@ public enum HDRPresetResolver {
         case "calibrated-v9-youtube": return .calibratedV9YouTube
         case "experimental-youtube-tone-trim": return .experimentalYouTubeToneTrim
         case "experimental-youtube-lut": return .experimentalYouTubeLUT
+        case "experimental-youtube-v10-selected": return .experimentalYouTubeV10Selected
+        case "experimental-youtube-v10-rival709": return .experimentalYouTubeV10Rival709
         default: return nil
         }
     }
@@ -42,13 +45,14 @@ public enum HDRPresetResolver {
     /// Presets calibrated for the YouTube HLG-derived decodes only.
     public static let youtubeDecodePresets: Set<String> = [
         "calibrated-v6-youtube", "calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim",
-        "experimental-youtube-lut"
+        "experimental-youtube-lut", "experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"
     ]
 
     /// The YouTube-decode presets whose decode trim was fitted to
     /// `youtube-hlg-v2`.
     static let youtubeTrimPresets: Set<String> = [
-        "calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim", "experimental-youtube-lut"
+        "calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim", "experimental-youtube-lut",
+        "experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"
     ]
 
     /// The preset for a playback decode. A YouTube-decode preset belongs to

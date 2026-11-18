@@ -5,6 +5,27 @@ import XCTest
 
 /// Uniform frames and first-pixel readback for the decode-trim GPU tests.
 enum TrimTestSupport {
+    /// The largest channel the core emits over a sweep of SDR codes (knots of
+    /// the 17^3 table and three points between each pair of them), at
+    /// temporal adaptation 1. The darkest scene average the state reaches
+    /// (0.001) adapts to just below 1, so no scene raises the highlight
+    /// strength above this. Scene statistics move only the shadow band, and
+    /// the area and skin reductions only lower the output. The sweep runs
+    /// the whole CPU reference, the v10 colour step and its P3 limit included.
+    static func observedPeak(_ preset: HDRConfiguration, steps: Int = 64) -> Float {
+        var configuration = preset
+        configuration.sdrTransferInterpretation = .youtubeHLGDerivedInverseLuminanceGain
+        let strongest: Float = 1
+        XCTAssertLessThanOrEqual(HDRTemporalControlState.adaptation(for: 0.001), strongest)
+        var peak: Float = 0
+        for r in 0...steps { for g in 0...steps { for b in 0...steps {
+            let code = SIMD3<Float>(Float(r), Float(g), Float(b)) / Float(steps)
+            let out = HDRReference.process(signalRGB: code, configuration: configuration, temporalAdaptation: strongest)
+            peak = max(peak, max(out.x, max(out.y, out.z)))
+        } } }
+        return peak
+    }
+
     static func firstPixel(_ processor: HDRProcessor, _ buffer: CVPixelBuffer, device: MTLDevice,
                            x: Int = 0, y: Int = 0) throws -> SIMD4<Float> {
         let command = try processor.makeCommandBuffer()
