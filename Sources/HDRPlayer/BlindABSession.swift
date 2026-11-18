@@ -32,9 +32,18 @@ public struct BlindABSession: Sendable {
     /// The file `finish()` writes: the assignment and the summary.
     public let assignmentURL: URL
     /// Written when the session starts, so a crash or force quit cannot lose
-    /// the assignment: base64 of `{"A","B","seed"}`, not readable at a
-    /// glance. Recover with `base64 -D -i FILE` or `unseal(_:)`.
+    /// the assignment: base64 of `{"first","second","seed"}` with the presets
+    /// in command-line order (already visible in `ps`). The assignment itself
+    /// is not stored; `unseal(_:)` recomputes it from the seed with `swaps`,
+    /// so the encoded text depends on the assignment only through the seed
+    /// digits. Do not open it unless recovering after a crash.
     public let sealURL: URL
+
+    public enum RecordError: Error, Equatable {
+        /// EDR is inactive: the SDR fallback drops the level and the trims,
+        /// so A and B render identically and a verdict means nothing.
+        case edrInactive
+    }
 
     public init(presets: BlindABPair, seed: UInt64, logDirectory: URL, now: @escaping @Sendable () -> Date) {
         let swapped = Self.swaps(seed: seed)
@@ -61,7 +70,8 @@ public struct BlindABSession: Sendable {
     public func writeSeal() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let sealed = try encoder.encode(Seal(A: presetA, B: presetB, seed: seed)).base64EncodedString() + "\n"
+        let pair = Self.swaps(seed: seed) ? (presetB, presetA) : (presetA, presetB)
+        let sealed = try encoder.encode(Seal(first: pair.0, second: pair.1, seed: seed)).base64EncodedString() + "\n"
         try FileManager.default.createDirectory(at: sealURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(sealed.utf8).write(to: sealURL, options: .atomic)
     }
@@ -71,8 +81,21 @@ public struct BlindABSession: Sendable {
         guard let data = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let seal = try JSONDecoder().decode(Seal.self, from: data)
-        return ["A": seal.A, "B": seal.B]
+        if let seal = try? JSONDecoder().decode(Seal.self, from: data) {
+            let swapped = swaps(seed: seal.seed)
+            return ["A": swapped ? seal.second : seal.first, "B": swapped ? seal.first : seal.second]
+        }
+        // Seals written before the command-line-order format.
+        let legacy = try JSONDecoder().decode(LegacySeal.self, from: data)
+        return ["A": legacy.A, "B": legacy.B]
+    }
+
+    /// The warning printed when a session starts on a display without active
+    /// EDR (verdicts are refused until EDR is active); nil when EDR is active.
+    public static func edrWarning(for display: DisplayCapabilities) -> String? {
+        guard !display.isActivelyUsingEDR else { return nil }
+        return "blind A/B: EDR is not active on \(display.screenName) (current headroom \(String(format: "%.3f", display.currentHeadroom))); "
+            + "A and B render identically in the SDR fallback, so verdicts are refused until EDR is active"
     }
 
     /// "A" or "B": the only name shown while the session runs.
@@ -88,15 +111,18 @@ public struct BlindABSession: Sendable {
         showsB.toggle()
     }
 
-    /// Appends one verdict to the log: label shown, verdict, video and
-    /// position. No preset name is written.
-    public mutating func record(_ verdict: Verdict, video: String, seconds: Double) throws {
+    /// Appends one verdict to the log: label shown, verdict, video, position
+    /// and the usable EDR headroom. No preset name is written. Throws
+    /// `RecordError.edrInactive`, writing nothing, while EDR is inactive.
+    public mutating func record(_ verdict: Verdict, video: String, seconds: Double, display: DisplayCapabilities) throws {
+        guard display.isActivelyUsingEDR else { throw RecordError.edrInactive }
         let line = LogLine(
             time: Self.timestamp(now()),
             showing: visibleLabel,
             verdict: verdict.rawValue,
             video: video,
-            seconds: seconds.isFinite ? seconds : 0
+            seconds: seconds.isFinite ? seconds : 0,
+            edrHeadroom: Double(display.usableHeadroom)
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -159,10 +185,16 @@ public struct BlindABSession: Sendable {
         ISO8601DateFormatter().string(from: date)
     }
 
+    /// Command-line order and the seed; never the assignment.
     private struct Seal: Codable {
+        var first: String
+        var second: String
+        var seed: UInt64
+    }
+
+    private struct LegacySeal: Decodable {
         var A: String
         var B: String
-        var seed: UInt64
     }
 
     private struct LogLine: Encodable {
@@ -171,6 +203,7 @@ public struct BlindABSession: Sendable {
         var verdict: String
         var video: String
         var seconds: Double
+        var edrHeadroom: Double
     }
 
     private struct Summary: Encodable {

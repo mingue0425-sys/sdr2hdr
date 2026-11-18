@@ -15,6 +15,9 @@ final class BlindABSessionTests: XCTestCase {
         return directory
     }
 
+    private let edr = DisplayCapabilities(screenName: "HDR", potentialHeadroom: 4, currentHeadroom: 2.5, referenceHeadroom: 1, refreshRate: 120)
+    private let sdr = DisplayCapabilities(screenName: "SDR", potentialHeadroom: 4, currentHeadroom: 1, referenceHeadroom: 1, refreshRate: 60)
+
     private func session(seed: UInt64, directory: URL) -> BlindABSession {
         BlindABSession(presets: pair, seed: seed, logDirectory: directory, now: fixedNow)
     }
@@ -49,10 +52,10 @@ final class BlindABSessionTests: XCTestCase {
     func testRecordWritesNoPresetName() throws {
         let directory = try makeDirectory()
         var blind = session(seed: 3, directory: directory)
-        try blind.record(.aBetter, video: "clip.mp4", seconds: 12.5)
+        try blind.record(.aBetter, video: "clip.mp4", seconds: 12.5, display: edr)
         blind.toggle()
-        try blind.record(.bBetter, video: "clip.mp4", seconds: 20)
-        try blind.record(.same, video: "other.mp4", seconds: 3.25)
+        try blind.record(.bBetter, video: "clip.mp4", seconds: 20, display: edr)
+        try blind.record(.same, video: "other.mp4", seconds: 3.25, display: edr)
 
         let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         XCTAssertEqual(Set(files.map(\.pathExtension)), ["jsonl", "seal"], "only the log and the seal exist before finish()")
@@ -72,6 +75,25 @@ final class BlindABSessionTests: XCTestCase {
         XCTAssertEqual(last["video"] as? String, "other.mp4")
         XCTAssertEqual(last["seconds"] as? Double, 3.25)
         XCTAssertEqual(last["showing"] as? String, "B")
+        XCTAssertEqual(last["edrHeadroom"] as? Double, 2.5, "each verdict carries the usable EDR headroom")
+    }
+
+    func testVerdictIsRefusedWhileEDRIsInactive() throws {
+        // Without EDR the level and trims are dropped, so A and B render
+        // identically: a verdict would compare a picture with itself.
+        let directory = try makeDirectory()
+        var blind = session(seed: 3, directory: directory)
+        XCTAssertNotNil(BlindABSession.edrWarning(for: sdr))
+        XCTAssertNil(BlindABSession.edrWarning(for: edr))
+        for display in [sdr, DisplayCapabilities.fallback] {
+            XCTAssertThrowsError(try blind.record(.aBetter, video: "clip.mp4", seconds: 1, display: display)) { error in
+                XCTAssertEqual(error as? BlindABSession.RecordError, .edrInactive)
+            }
+        }
+        XCTAssertEqual(blind.verdictCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: blind.logURL.path), "no verdict line is written")
+        try blind.record(.same, video: "clip.mp4", seconds: 2, display: edr)
+        XCTAssertEqual(blind.verdictCount, 1)
     }
 
     func testSealRecoversTheAssignment() throws {
@@ -87,22 +109,55 @@ final class BlindABSessionTests: XCTestCase {
         for name in [pair.first, pair.second] {
             XCTAssertFalse(sealed.contains(name), "the seal must not show \(name) in plain text")
         }
-        XCTAssertFalse(sealed.contains("A"+"\":"), "the seal is not readable JSON")
         let decoded = try XCTUnwrap(Data(base64Encoded: sealed.trimmingCharacters(in: .whitespacesAndNewlines)))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: decoded) as? [String: Any])
-        XCTAssertEqual(object["A"] as? String, presetA)
-        XCTAssertEqual(object["B"] as? String, presetB)
+        // Command-line order and the seed only: the assignment is recomputed.
+        XCTAssertNil(object["A"])
+        XCTAssertNil(object["B"])
+        XCTAssertEqual(object["first"] as? String, pair.first)
+        XCTAssertEqual(object["second"] as? String, pair.second)
         XCTAssertEqual(object["seed"] as? NSNumber, NSNumber(value: UInt64(19)))
         XCTAssertEqual(try BlindABSession.unseal(sealed), ["A": presetA, "B": presetB])
+
+        // Seals written before this format named A and B directly.
+        let legacy = Data(#"{"A":"x","B":"y","seed":5}"#.utf8).base64EncodedString()
+        XCTAssertEqual(try BlindABSession.unseal(legacy), ["A": "x", "B": "y"])
+    }
+
+    func testSealTextDependsOnTheAssignmentOnlyThroughTheSeed() throws {
+        let directory = try makeDirectory()
+        // Two seeds of the same digit count with opposite assignments.
+        let seeds = Array(UInt64(10)..<100)
+        let kept = try XCTUnwrap(seeds.first { !BlindABSession.swaps(seed: $0) })
+        let swapped = try XCTUnwrap(seeds.first { BlindABSession.swaps(seed: $0) })
+        let one = session(seed: kept, directory: directory)
+        let other = session(seed: swapped, directory: directory)
+        XCTAssertNotEqual(one.activePreset, other.activePreset, "the two sessions have opposite assignments")
+        let textOne = try String(contentsOf: one.sealURL, encoding: .utf8)
+        let textOther = try String(contentsOf: other.sealURL, encoding: .utf8)
+
+        // Decoded, the seals differ only in the seed digits.
+        let jsonOne = String(decoding: try XCTUnwrap(Data(base64Encoded: textOne.trimmingCharacters(in: .whitespacesAndNewlines))), as: UTF8.self)
+        let jsonOther = String(decoding: try XCTUnwrap(Data(base64Encoded: textOther.trimmingCharacters(in: .whitespacesAndNewlines))), as: UTF8.self)
+        XCTAssertEqual(jsonOne.replacingOccurrences(of: "\"seed\":\(kept)", with: "\"seed\":SEED"),
+                       jsonOther.replacingOccurrences(of: "\"seed\":\(swapped)", with: "\"seed\":SEED"))
+        // Encoded, everything before the seed digits is the same text, so
+        // no fixed base64 position names "A".
+        let seedOffset = try XCTUnwrap(jsonOne.range(of: "\"seed\":")).upperBound.utf16Offset(in: jsonOne)
+        let sharedPrefix = zip(textOne, textOther).prefix { $0 == $1 }.count
+        XCTAssertGreaterThanOrEqual(sharedPrefix, seedOffset / 3 * 4)
+
+        XCTAssertEqual(try BlindABSession.unseal(textOne), ["A": one.activePreset, "B": pair.first == one.activePreset ? pair.second : pair.first])
+        XCTAssertEqual(try BlindABSession.unseal(textOther), ["A": other.activePreset, "B": pair.first == other.activePreset ? pair.second : pair.first])
     }
 
     func testFinishRevealsTheAssignment() throws {
         let directory = try makeDirectory()
         var blind = session(seed: 11, directory: directory)
         let presetA = blind.activePreset
-        try blind.record(.aBetter, video: "clip.mp4", seconds: 1)
-        try blind.record(.aBetter, video: "clip.mp4", seconds: 2)
-        try blind.record(.same, video: "clip.mp4", seconds: 3)
+        try blind.record(.aBetter, video: "clip.mp4", seconds: 1, display: edr)
+        try blind.record(.aBetter, video: "clip.mp4", seconds: 2, display: edr)
+        try blind.record(.same, video: "clip.mp4", seconds: 3, display: edr)
         blind.toggle()
         let presetB = blind.activePreset
 

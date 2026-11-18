@@ -5,14 +5,21 @@
 #
 #   X  switch A/B      1  A better      2  B better      0  same  (numpad too)
 #   B, 6, 7 (named quick toggles) and Y (decode) are off; 1/2/0 beep while
-#   the SDR original (O) is shown. Command-Q (or closing the window, or
-#   Ctrl-C) quits and writes the assignment and a summary.
+#   the SDR original (O) is shown, and while EDR is not active (the SDR
+#   fallback renders A and B identically; a warning is printed at start).
+#   Command-Q (or closing the window, or Ctrl-C) quits and writes the
+#   assignment and a summary.
 #   Avoid D / --debug during a session (their numbers differ between A and B).
 #
 # Verdicts go to .build/blind-ab/blind-ab-<time>-<tag>.jsonl (no preset
-# names); the assignment to .build/blind-ab/blind-ab-<time>-<tag>-assignment.json.
-# After a crash or force quit, recover it from the seal written at start:
+# names; each line carries the EDR headroom); the assignment to
+# .build/blind-ab/blind-ab-<time>-<tag>-assignment.json.
+# Do not open the .seal unless recovering after a crash. It holds the two
+# presets in command-line order and the seed, not the assignment. After a
+# crash or force quit, decode it and recompute "A" from the seed:
 #   base64 -D -i .build/blind-ab/blind-ab-<time>-<tag>.seal
+#   (BlindABSession.unseal does this; by hand: SplitMix64 of the seed, top
+#   bit 1 means A = second, otherwise A = first)
 #
 # Usage: scripts/blind-ab.sh VIDEO PRESET_A PRESET_B [extra HDRPlayer options]
 #   e.g. scripts/blind-ab.sh clip.mp4 calibrated-v10-youtube calibrated-v9-youtube

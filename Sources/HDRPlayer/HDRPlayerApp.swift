@@ -387,6 +387,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         // classifying a pre-play frame as the first playback frame.
         window.metalView.updateScreenCapabilities()
         window.metalView.startDisplayLink()
+        if blindSession != nil, let warning = BlindABSession.edrWarning(for: window.metalView.displayCapabilities) {
+            fputs("\(warning)\n", stderr)
+        }
         if options.debug {
             print("source resolution: \(Int(info.encodedSize.width))x\(Int(info.encodedSize.height)), display size: \(Int(info.displaySize.width))x\(Int(info.displaySize.height)), nominal fps: \(info.nominalFrameRate > 0 ? String(format: "%.3f", info.nominalFrameRate) : "VFR"), audio: \(info.hasAudioTrack ? "yes" : "no")")
             print(window.metalView.displayCapabilities.logDescription)
@@ -464,11 +467,17 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             // A verdict compares A with B, not with the SDR original (O).
             guard !options.showsSDROriginal else { NSSound.beep(); return }
             let seconds = controller?.currentSeconds ?? 0
+            // Without EDR the SDR fallback drops the level and the trims, so
+            // A and B are the same picture; `record` refuses the verdict.
+            let display = controller?.displayCapabilities ?? .fallback
             do {
-                try session.record(verdict, video: window?.displayName ?? "unknown", seconds: seconds)
+                try session.record(verdict, video: window?.displayName ?? "unknown", seconds: seconds, display: display)
                 blindSession = session
                 print("blind A/B: verdict \(verdict.rawValue) at \(String(format: "%.1f", seconds)) s (\(session.verdictCount) so far)")
                 updateTitle()
+            } catch BlindABSession.RecordError.edrInactive {
+                fputs("blind A/B: verdict refused: EDR is not active, so A and B render identically\n", stderr)
+                NSSound.beep()
             } catch {
                 fputs("blind A/B: the verdict was not written: \(error.localizedDescription)\n", stderr)
                 NSSound.beep()
