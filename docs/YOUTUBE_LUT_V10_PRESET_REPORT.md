@@ -65,7 +65,7 @@ Each upload's windows are averaged, as the record's `uploadRatios` does. The tab
 - "dark bias" is the pair-quality statistic in 8-bit levels (`dataset/analysis/v10-pair-quality-v1.json`,
   `splits.test`). Every Test upload used `darkBias`, and none is unchecked.
 - "group" marks correlated uploads, as listed under "Risks" in the design:
-  - **A**: Mintt, the three BABYMONSTER solos from one Kuala Lumpur concert plus IVE in Kuala Lumpur;
+  - **A**: Mintt in Kuala Lumpur: the three BABYMONSTER solos from one concert (2026-11-14) and IVE (2026-04-04);
   - **B**: kimbilly, two uploads from one festival day;
   - **C**: Blackpink in the front row, two uploads from one JENNIE show.
 - "family" is the manifest's `contentFamily`.
@@ -113,18 +113,21 @@ Uploads worse than v9 at all (absolute, windows averaged):
 | `klrqOlvJMJ8` | 0.958 | 1.002 |
 
 - Three of the four uploads where the candidate is worse than v9 are group A's BABYMONSTER solos, which come from one
-  concert. Pooled, group A (12 windows) is at 1.030 for the candidate and 1.049 for the rival.
+  concert (2026-11-14). Pooled, group A (12 windows, with IVE's `FtB55uqyfw0`) is at 1.030 for the candidate and 1.049
+  for the rival.
 - `TOgyt-t6opM` is the one upload where v9 itself is worse than v6 (0.1569 against 0.1367).
 - The best upload is `wbR3EJcd6jA`: 0.742 for the candidate and 0.880 for the rival.
 
 Colour (ΔE ITP, colour part) per upload:
 - **Candidate:** lower than v9 on every upload. The ratios run from 0.587 (`QlwjuQ41qVQ`) to 0.969.
-- **Rival:** above v9 on 5 uploads, by at most 0.2%, and 0.979–1.000 elsewhere. Its colour is v9's colour.
+- **Rival:** close to v9's colour: −0.9% pooled, and per upload 0.979–1.002 × v9 (above v9 on 5 uploads, by at most
+  0.2%).
 
 ### Correlated uploads
 
-The 17 uploads come from 12 independent stages, counting each group as one.
-- Weighting each stage equally changes little:
+Counting each correlated group as one unit, the 17 uploads make 12 units. Group A spans two Kuala Lumpur concerts but is
+counted once, as the design groups it.
+- Weighting each unit equally changes little:
   - candidate/v9 is 0.944 absolute and 0.939 shape;
   - rival/v9 is 0.973 absolute and 0.968 shape.
 - Leaving out any one upload and pooling the rest changes neither verdict.
@@ -160,8 +163,10 @@ The 17 uploads come from 12 independent stages, counting each group as one.
 
 - The two candidates share the luminance table, the tone and the level, so their tone numbers are equal.
   - Against v9 they are slightly better on luminance, midtones, diffuse white and dark slope.
-  - They are equal on shadows and highlights.
-  - They are worse on highlight under-reach (0.096 against 0.089, +8%) and slightly worse on structure.
+  - They are slightly worse on shadows (+2.0%: 0.03729 against 0.03658), structure (+1.9%) and temporal flicker
+    (+2.3%), and within 0.3% of v9 on highlights.
+  - They are worse on highlight under-reach (0.096 against 0.089, +8%).
+  - Shadow lift share is up 16% (0.00125 against 0.00108); in absolute terms it stays tiny.
 - The candidate's colour step is what separates the two. Against v9:
   - over-saturated share −20%, under-saturated share −39%;
   - hue p95 −6.5%, skin-like hue −13%;
@@ -169,10 +174,29 @@ The 17 uploads come from 12 independent stages, counting each group as one.
 - Near-black contrast loss stays above v6's (0.362 against 0.318), as it did for v8 and v9.
 - One window has no dark-slope score in any row, so the dark-slope mean is over 49 windows.
 
-### Player settings (`-player` rows)
+### Player settings
 
-`-player` is the player's defaults, with area-aware highlights and skin protection on (`PresetStudyTestReport.swift`,
-the `-player` plan entries).
+Which rows are the player's defaults (`PresetStudyTestReport.swift`, the plan comments;
+`Sources/HDRPlayer/PlayerOptions.swift`, `skinProtection = .off`, `areaHighlights = .on`):
+- **`-area` rows: today's defaults** (since 2026-11-11), with area-aware highlights on and skin protection off.
+- **`-player` rows: the defaults until 2026-11-11**, with area-aware highlights and skin protection both on.
+
+**Under today's defaults both candidates beat v9 and v6** (`-area` rows):
+
+| row | absolute | shape | colour |
+|---|---:|---:|---:|
+| `v6-youtube-area` | 0.0958 | 0.0972 | 11.94 |
+| `v9-youtube-area` | 0.0694 | 0.0697 | 10.38 |
+| `candidate-youtube-area` | 0.0669 | 0.0669 | 8.16 |
+| `rival709-youtube-area` | 0.0687 | 0.0688 | 10.29 |
+
+- Candidate: −3.6% absolute and −4.0% shape against v9; −30.2% and −31.1% against v6.
+- Rival: −0.9% and −1.3% against v9; −28.2% and −29.2% against v6.
+- Area-aware highlights change neither the candidates nor v9: each `-area` row equals its preset row, so these
+  margins are the preset margins. For v6 they change the result slightly (0.0958 against 0.0950).
+- Per window against `v9-youtube-area`, 41 of 50 windows improve for the candidate and 37 for the rival.
+
+**With skin protection on** (the defaults until 2026-11-11):
 
 | row | absolute | shape | colour |
 |---|---:|---:|---:|
@@ -181,21 +205,19 @@ the `-player` plan entries).
 | `rival709-youtube-player` | 0.1090 | 0.1082 | 10.28 |
 | `candidate-youtube-player-skin-weak` (skin protection 0.5) | 0.0801 | 0.0795 | 8.16 |
 | `rival709-youtube-player-skin-weak` | 0.0821 | 0.0814 | 10.29 |
-| `candidate-youtube-skin-only` | 0.1068 | 0.1061 | 8.16 |
-| `candidate-youtube-area` | 0.0669 | 0.0669 | 8.16 |
-| `v6-youtube-skin-only` / `v6-youtube-area` | 0.1346 / 0.0958 | 0.1335 / 0.0972 | 11.90 / 11.94 |
-| `v9-youtube-area` | 0.0694 | 0.0697 | 10.38 |
+| `candidate-youtube-skin-only` (skin on, area off) | 0.1068 | 0.1061 | 8.16 |
+| `v6-youtube-skin-only` | 0.1346 | 0.1335 | 11.90 |
 
-- **Under the player's defaults both candidates are much worse than under preset settings.**
+- **With skin protection on, both candidates are much worse than under preset settings.**
   - Candidate: 1.60 × its preset row. Rival: 1.59 ×.
+  - At the weak setting (skin protection 0.5, area on) the factor is about 1.20 (0.0801 and 0.0821).
   - The whole drop comes from skin protection:
     - each candidate's `-skin-only` row equals its `-player` row (to 1e-9);
     - its `-area` row equals its preset row.
   - v6 shows the same pattern: `-skin-only` 0.1346 against `-player` 0.1354.
-- Under player settings both still beat v6's player row in 48 of 50 windows (median ratio 0.753 for the candidate and
-  0.764 for the rival).
-- The study has no v9 row under player settings, only `v9-youtube-area`, which equals v9's preset row. So the
-  candidates are not compared with v9 under the player's defaults.
+- With skin protection on, both still beat v6 with skin protection on (`v6-youtube-player`) in 48 of 50 windows. The
+  median ratio is 0.753 for the candidate and 0.764 for the rival.
+- The study has no v9 row with skin protection on. So the candidates are not compared with v9 under that setting.
 
 ### K-Choreo and fancam subsets (pooled, windows averaged)
 
@@ -258,11 +280,11 @@ Like v9, both belong to the `youtube-hlg-v2` decode. The colour step runs only w
 **Window offsets** (`results/youtube-lut-v2/window-offsets.json`). The aligner's coarse offset was recorded for each
 youtube-4k-v3 Tune and Validation window:
 - Tune: 92 of 96 windows accepted. Validation: 82 of 87.
-- Of the 174 accepted windows, 162 have the manifest's offset.
+- Of the 174 accepted windows, 158 have the manifest's offset to the millisecond. Four more differ by 0.3–0.7 ms.
 - 9 differ by about −1/30 s (two frames at 59.94 fps): `a2RiqFAohlo` w20/w70, `jIv-ebTYGrU` w20/w40, `BVf-pipXhN8`
   w40/w70, `On3ZB7DhJrA` w70 and `nI6Zp5P13Ow` w40/w70. These are the five uploads named under "Limits".
 - `oKLGob5kZDY` w20 differs by +0.167 s.
-- Two windows differ by 1 ms.
+- Two windows differ by 1 ms (`a2RiqFAohlo` w40, `oKLGob5kZDY` w70).
 
 ## The table (youtube-hlg-lut-v2)
 
@@ -319,7 +341,7 @@ Constraints and acceptance (`youtube-hlg-lut-v2-fit.json`, `-checks.json`; colou
 | v9 | 0.0610 | 0.0623 | 8.24 | 0.0641 | 0.0649 | 10.72 |
 | (iii) `lut-v2-offsets_t100_l1150` | **0.0535** | **0.0535** | **6.56** | **0.0593** | **0.0594** | **8.68** |
 | (ii) `lut-v2-scale_t100_l1150` | 0.0548 | 0.0548 | 7.42 | 0.0598 | 0.0598 | 9.37 |
-| (i) `lut-v2-709_t100_l1150` | 0.0574 | 0.0574 | 8.22 | 0.0611 | 0.0611 | 10.66 |
+| (i) `lut-v2-709_t100_l1150` | 0.0573 | 0.0573 | 8.22 | 0.0611 | 0.0611 | 10.66 |
 
 - v9 was re-scored on the filtered set. Its Validation 0.0641 is not comparable with the 0.0727 in v9's report, which
   was measured on the unfiltered 82 windows.
@@ -436,14 +458,17 @@ median of two runs):
     0.70, 0.05939 at 0.95 and 0.05935 at 1.00.
   - An optimum above 1 is possible but would be small. The grid was not widened after the fact.
 - **Cost.** The candidate's colour step is in the accepted band (+1.42 ms), 0.08 ms under the limit.
-- **Player defaults.** Under the player's defaults both candidates score about 1.6 × their preset rows. All of it comes
-  from skin protection.
-  - They still beat v6 there.
-  - They were not compared with v9 under player settings.
+- **Player settings.**
+  - Under today's player defaults (area-aware highlights on, skin protection off) both candidates beat v9 and v6 by
+    their preset margins.
+  - With skin protection on (the defaults until 2026-11-11), both score about 1.6 × their preset rows, and about 1.20 ×
+    at the weak setting.
+  - They still beat v6 with skin protection on, but the study has no v9 row with skin protection on.
 - **Coarse evidence.** Every window is scored on proxies about 320 px wide, so small saturated lights are averaged
   toward neutral. This holds for the colour yardstick and for the selection's 8% colour margin too.
-- **Correlated uploads.** The 17 Test uploads are 12 independent stages. On group A (one Kuala Lumpur concert, four
-  uploads) both candidates are worse than v9: 1.030 and 1.049.
+- **Correlated uploads.** The 17 Test uploads make 12 units when each correlated group counts once. On group A (Mintt
+  in Kuala Lumpur: three BABYMONSTER solos from 2026-11-14 and IVE from 2026-04-04, four uploads) both candidates are
+  worse than v9: 1.030 and 1.049.
 - **K-Choreo subset.** On 3 uploads (9 windows) neither candidate beats v9 pooled, driven by `2bBCbhwxUVU`.
 - **Shared songs and channel.** Several Test songs appear in Tune/Validation as other performances, and KBS Kpop is a
   Tune channel.
