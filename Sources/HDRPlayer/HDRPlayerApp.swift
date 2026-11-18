@@ -90,9 +90,15 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        if blindSession != nil {
+        if let blindSession {
             installQuitSignalHandlers()
             print("blind A/B: X switches A/B, 1 = A better, 2 = B better, 0 = same; quit (Command-Q) to reveal")
+            if !FileManager.default.fileExists(atPath: blindSession.sealURL.path) {
+                fputs("blind A/B: the sealed assignment could not be written to \(blindSession.sealURL.path); a crash would lose it\n", stderr)
+            }
+            if options.sdrTransferInterpretation != .youtubeHLGDerivedInverseLuminanceGain {
+                fputs("blind A/B: the decode is \(options.sdrTransferInterpretation.cliName), fixed for the session; YouTube presets may resolve to the same preset under it\n", stderr)
+            }
         }
         if let settingsStore {
             let shared = SharedPlayerSettings(store: settingsStore)
@@ -455,6 +461,8 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             applyPreset(session.activePreset, persist: false, blindLabel: session.visibleLabel)
             print("blind A/B: showing \(session.visibleLabel)")
         case .verdict(let verdict):
+            // A verdict compares A with B, not with the SDR original (O).
+            guard !options.showsSDROriginal else { NSSound.beep(); return }
             let seconds = controller?.currentSeconds ?? 0
             do {
                 try session.record(verdict, video: window?.displayName ?? "unknown", seconds: seconds)
@@ -479,6 +487,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             print("blind A/B verdict log: \(session.logURL.path)")
         } catch {
             fputs("blind A/B: the assignment was not written: \(error.localizedDescription)\n", stderr)
+            fputs("blind A/B result: \(session.revealDescription)\n", stderr)
         }
     }
 
@@ -538,6 +547,11 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     /// Selects an SDR decode (settings panel, Y).
     func applySDRTransfer(_ next: HDRSDRTransferInterpretation, persist: Bool = true) {
         guard controller?.isStillImage != true else { NSSound.beep(); return }
+        // The decode is fixed for a blind comparison: under the non-YouTube
+        // decodes both YouTube presets resolve to calibrated-v5, so A and B
+        // would be the same picture. The session's decode comes from the
+        // options at launch, never through here.
+        guard blindSession == nil else { NSSound.beep(); return }
         leaveSDROriginal(nil)
         if next != .youtubeHLGDerivedInverseLuminanceGain { lastNonYouTubeDecode = next }
         options.sdrTransferInterpretation = next
@@ -635,7 +649,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     func applySharedSettings(_ values: SharedPlayerSettingsValues) {
         // A blind comparison keeps its own two presets.
         if blindSession == nil, values.preset != options.preset { applyPreset(values.preset, persist: false) }
-        if values.sdrTransfer != options.sdrTransferInterpretation { applySDRTransfer(values.sdrTransfer, persist: false) }
+        if blindSession == nil, values.sdrTransfer != options.sdrTransferInterpretation {
+            applySDRTransfer(values.sdrTransfer, persist: false)
+        }
         if values.skinProtection != options.skinProtection { applySkinProtection(values.skinProtection, persist: false) }
         if values.areaHighlights != options.areaHighlights { applyAreaHighlights(values.areaHighlights, persist: false) }
         refreshSettingsPanel()
@@ -652,7 +668,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(toggleYouTubeDecode(_:)) {
             menuItem.state = youTubeDecodeIsOn ? .on : .off
-            return controller?.isStillImage != true
+            return controller?.isStillImage != true && blindSession == nil
         }
         if menuItem.action == #selector(toggleSDROriginal(_:)) {
             menuItem.state = options.showsSDROriginal ? .on : .off

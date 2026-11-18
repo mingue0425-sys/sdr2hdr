@@ -31,6 +31,10 @@ public struct BlindABSession: Sendable {
     public let logURL: URL
     /// The file `finish()` writes: the assignment and the summary.
     public let assignmentURL: URL
+    /// Written when the session starts, so a crash or force quit cannot lose
+    /// the assignment: base64 of `{"A","B","seed"}`, not readable at a
+    /// glance. Recover with `base64 -D -i FILE` or `unseal(_:)`.
+    public let sealURL: URL
 
     public init(presets: BlindABPair, seed: UInt64, logDirectory: URL, now: @escaping @Sendable () -> Date) {
         let swapped = Self.swaps(seed: seed)
@@ -48,6 +52,27 @@ public struct BlindABSession: Sendable {
         let stem = "blind-ab-\(formatter.string(from: startedAt))-\(tag)"
         logURL = logDirectory.appendingPathComponent("\(stem).jsonl")
         assignmentURL = logDirectory.appendingPathComponent("\(stem)-assignment.json")
+        sealURL = logDirectory.appendingPathComponent("\(stem).seal")
+        // Best effort here; `writeSeal()` reports a failure to the caller.
+        try? writeSeal()
+    }
+
+    /// Writes the sealed assignment (see `sealURL`).
+    public func writeSeal() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let sealed = try encoder.encode(Seal(A: presetA, B: presetB, seed: seed)).base64EncodedString() + "\n"
+        try FileManager.default.createDirectory(at: sealURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(sealed.utf8).write(to: sealURL, options: .atomic)
+    }
+
+    /// The assignment `["A": …, "B": …]` from a seal file's text.
+    public static func unseal(_ text: String) throws -> [String: String] {
+        guard let data = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let seal = try JSONDecoder().decode(Seal.self, from: data)
+        return ["A": seal.A, "B": seal.B]
     }
 
     /// "A" or "B": the only name shown while the session runs.
@@ -134,6 +159,12 @@ public struct BlindABSession: Sendable {
         ISO8601DateFormatter().string(from: date)
     }
 
+    private struct Seal: Codable {
+        var A: String
+        var B: String
+        var seed: UInt64
+    }
+
     private struct LogLine: Encodable {
         var time: String
         var showing: String
@@ -157,18 +188,20 @@ public struct BlindABSession: Sendable {
 public enum BlindABKeyAction: Equatable, Sendable {
     /// X: switch between A and B.
     case switchPreset
-    /// 1: A better, 2: B better, 0: same.
+    /// 1: A better, 2: B better, 0: same (also on the numeric keypad).
     case verdict(BlindABSession.Verdict)
-    /// B, 6 and 7 would show a named preset.
+    /// B, 6 and 7 would show a named preset; Y would change the decode.
     case disabled
 
     public init?(keyCode: UInt16) {
         switch keyCode {
         case 7: self = .switchPreset
-        case 18: self = .verdict(.aBetter)
-        case 19: self = .verdict(.bBetter)
-        case 29: self = .verdict(.same)
-        case 11, 22, 26: self = .disabled
+        case 18, 83: self = .verdict(.aBetter)  // 1, numpad 1
+        case 19, 84: self = .verdict(.bBetter)  // 2, numpad 2
+        case 29, 82: self = .verdict(.same)     // 0, numpad 0
+        // B, 6 and 7 show named presets; Y changes the decode, under which
+        // both presets can resolve to the same one.
+        case 11, 22, 26, 16: self = .disabled
         default: return nil
         }
     }

@@ -215,7 +215,7 @@ public struct PlayerOptions: Equatable, Sendable {
 
         Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off (back to the last other decode), O SDR original on/off,
         B quick V2/V4 A/B toggle, 6 quick V4/V6 candidate toggle, 7 quick V4/V6.2 candidate toggle, D diagnostic dump, Shift-drag generic ROI, Up/Down volume,
-        Command-Q quit. Blind A/B: X switch A/B, 1 A better, 2 B better, 0 same (B, 6 and 7 are off); the assignment is written on quit.
+        Command-Q quit. Blind A/B: X switch A/B, 1 A better, 2 B better, 0 same (B, 6, 7 and Y are off); the assignment is written on quit.
         """
     }
 

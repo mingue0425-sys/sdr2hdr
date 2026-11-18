@@ -3,12 +3,16 @@
 # and "B" (which is which is drawn at random); the window title, the console
 # and the settings panel never name them.
 #
-#   X  switch A/B      1  A better      2  B better      0  same
-#   B, 6 and 7 (named quick toggles) are off. Command-Q (or closing the
-#   window, or Ctrl-C) quits and writes the assignment and a summary.
+#   X  switch A/B      1  A better      2  B better      0  same  (numpad too)
+#   B, 6, 7 (named quick toggles) and Y (decode) are off; 1/2/0 beep while
+#   the SDR original (O) is shown. Command-Q (or closing the window, or
+#   Ctrl-C) quits and writes the assignment and a summary.
+#   Avoid D / --debug during a session (their numbers differ between A and B).
 #
 # Verdicts go to .build/blind-ab/blind-ab-<time>-<tag>.jsonl (no preset
 # names); the assignment to .build/blind-ab/blind-ab-<time>-<tag>-assignment.json.
+# After a crash or force quit, recover it from the seal written at start:
+#   base64 -D -i .build/blind-ab/blind-ab-<time>-<tag>.seal
 #
 # Usage: scripts/blind-ab.sh VIDEO PRESET_A PRESET_B [extra HDRPlayer options]
 #   e.g. scripts/blind-ab.sh clip.mp4 experimental-youtube-v10-selected calibrated-v9-youtube

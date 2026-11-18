@@ -55,8 +55,9 @@ final class BlindABSessionTests: XCTestCase {
         try blind.record(.same, video: "other.mp4", seconds: 3.25)
 
         let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        XCTAssertEqual(files.count, 1, "only the verdict log exists before finish()")
-        let text = try String(contentsOf: try XCTUnwrap(files.first), encoding: .utf8)
+        XCTAssertEqual(Set(files.map(\.pathExtension)), ["jsonl", "seal"], "only the log and the seal exist before finish()")
+        XCTAssertEqual(files.count, 2)
+        let text = try String(contentsOf: blind.logURL, encoding: .utf8)
         let lines = text.split(separator: "\n")
         XCTAssertEqual(lines.count, 3)
         for name in [pair.first, pair.second] {
@@ -71,6 +72,28 @@ final class BlindABSessionTests: XCTestCase {
         XCTAssertEqual(last["video"] as? String, "other.mp4")
         XCTAssertEqual(last["seconds"] as? Double, 3.25)
         XCTAssertEqual(last["showing"] as? String, "B")
+    }
+
+    func testSealRecoversTheAssignment() throws {
+        let directory = try makeDirectory()
+        var blind = session(seed: 19, directory: directory)
+        let presetA = blind.activePreset
+        blind.toggle()
+        let presetB = blind.activePreset
+        XCTAssertEqual(blind.sealURL.pathExtension, "seal")
+        XCTAssertEqual(blind.sealURL.deletingPathExtension().lastPathComponent,
+                       blind.logURL.deletingPathExtension().lastPathComponent, "the seal sits next to its log")
+        let sealed = try String(contentsOf: blind.sealURL, encoding: .utf8)
+        for name in [pair.first, pair.second] {
+            XCTAssertFalse(sealed.contains(name), "the seal must not show \(name) in plain text")
+        }
+        XCTAssertFalse(sealed.contains("A"+"\":"), "the seal is not readable JSON")
+        let decoded = try XCTUnwrap(Data(base64Encoded: sealed.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: decoded) as? [String: Any])
+        XCTAssertEqual(object["A"] as? String, presetA)
+        XCTAssertEqual(object["B"] as? String, presetB)
+        XCTAssertEqual(object["seed"] as? NSNumber, NSNumber(value: UInt64(19)))
+        XCTAssertEqual(try BlindABSession.unseal(sealed), ["A": presetA, "B": presetB])
     }
 
     func testFinishRevealsTheAssignment() throws {

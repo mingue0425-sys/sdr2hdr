@@ -259,13 +259,16 @@ public final class PlayerSettingsPanel: NSObject {
     static let blindPresetTitle = "블라인드 A/B 중 (숨김)"
 
     /// `blind`: a blind comparison runs, so the preset popup shows
-    /// `blindPresetTitle` and is disabled instead of showing the preset.
+    /// `blindPresetTitle` and is disabled instead of showing the preset, and
+    /// the SDR decode popup is disabled.
     public func show(preset: String, sdrTransfer: HDRSDRTransferInterpretation, upscale: HDRUpscaleMode,
                      skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights, isStillImage: Bool = false,
                      blind: Bool = false) {
         if let index = HDRAreaHighlights.allCases.firstIndex(of: areaHighlights) { areaPopup.selectItem(at: index) }
-        // Images are sRGB: the SDR decode choice applies to video only.
-        sdrPopup.isEnabled = !isStillImage
+        // Images are sRGB: the SDR decode choice applies to video only. A
+        // blind comparison keeps its decode (both presets could resolve to
+        // the same one under another).
+        sdrPopup.isEnabled = !isStillImage && !blind
         if let index = HDRSkinProtection.allCases.firstIndex(of: skinProtection) { skinPopup.selectItem(at: index) }
         let blindIndex = presetPopup.itemArray.firstIndex(where: { $0.representedObject == nil })
         if blind {

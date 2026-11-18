@@ -430,12 +430,49 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(BlindABKeyAction(keyCode: 18), .verdict(.aBetter))
         XCTAssertEqual(BlindABKeyAction(keyCode: 19), .verdict(.bBetter))
         XCTAssertEqual(BlindABKeyAction(keyCode: 29), .verdict(.same))
-        for disabled: UInt16 in [11, 22, 26] {
+        XCTAssertEqual(BlindABKeyAction(keyCode: 83), .verdict(.aBetter), "numpad 1")
+        XCTAssertEqual(BlindABKeyAction(keyCode: 84), .verdict(.bBetter), "numpad 2")
+        XCTAssertEqual(BlindABKeyAction(keyCode: 82), .verdict(.same), "numpad 0")
+        // B, 6, 7 name presets; Y would change the decode, under which both
+        // presets resolve to the same one.
+        for disabled: UInt16 in [11, 22, 26, 16] {
             XCTAssertEqual(BlindABKeyAction(keyCode: disabled), .disabled)
         }
-        for passThrough: UInt16 in [49, 123, 124, 3, 31, 16, 2] {
+        for passThrough: UInt16 in [49, 123, 124, 3, 31, 2] {
             XCTAssertNil(BlindABKeyAction(keyCode: passThrough))
         }
+    }
+
+    /// The decode is fixed for a blind session: under any non-YouTube decode
+    /// both presets resolve to calibrated-v5, so A and B would be the same.
+    @MainActor
+    func testBlindABLocksTheDecode() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("blind-ab-app-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let pair = BlindABPair(first: "experimental-youtube-v10-selected", second: "calibrated-v9-youtube")
+        var options = PlayerOptions()
+        options.blindAB = pair
+        options.blindABSeed = 5
+        options.blindABLog = directory.path
+        let store = InMemorySettingsStore()
+        let app = HDRPlayerApplication(options: options, documentMode: true, settingsStore: store)
+        XCTAssertTrue([pair.first, pair.second].contains(app.options.preset))
+        let preset = app.options.preset
+
+        app.applySDRTransfer(.bt709InverseOETFShadowToe)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .youtubeHLGDerivedInverseLuminanceGain)
+        app.toggleYouTubeDecode(nil)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .youtubeHLGDerivedInverseLuminanceGain)
+        app.applySharedSettings(SharedPlayerSettingsValues(
+            preset: "calibrated-v6-youtube", sdrTransfer: .bt709InverseOETFSceneLinear,
+            skinProtection: .on, areaHighlights: .weak
+        ))
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .youtubeHLGDerivedInverseLuminanceGain)
+        XCTAssertEqual(app.options.preset, preset)
+        XCTAssertEqual(app.options.skinProtection, .on, "other shared settings still apply")
+        XCTAssertNil(store.string(forKey: HDRPlayerApplication.sdrTransferDefaultsKey))
+        XCTAssertNil(store.string(forKey: HDRPlayerApplication.presetDefaultsKey))
     }
 
     @MainActor
