@@ -257,7 +257,150 @@ final class PresetStudyTwoCandidateTests: XCTestCase {
                                                                         negativeInfinity: "-Infinity", nan: "NaN")
         let report = try decoder.decode(PresetStudy.TestReport.self, from: Data(contentsOf: url))
         XCTAssertNil(report.candidates)
+        XCTAssertNil(report.decodeExcludedPairs)
         XCTAssertEqual(report.verdict, "CANDIDATE_BEATS_V8")
+    }
+
+    // MARK: - Decode exclusions (Task 19a, owner 2026-11-18)
+
+    private static let alignmentReason =
+        "alignmentFailed(\"t_w40: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.94\")"
+
+    /// A pair whose decode still fails when retried on its own is excluded and classified by the error's case;
+    /// alignment and other failures are excluded too but not classified as decode failures.
+    func testPreparationClassifiesDecodeFailuresByErrorCase() async throws {
+        struct Other: Error {}
+        func record(_ id: String) -> PairRecord {
+            PairRecord(id: id, sdr: "s", hdr: "h", license: "l", source: "s", expectedRelation: .sameSource, notes: nil, split: .frozen)
+        }
+        var excluded: [String: String] = [:]
+        var decodeFailed: Set<String> = []
+        var calls: [[String]] = []
+        let prepared: [String] = try await PresetStudy.prepareInGroups(
+            ["a", "d", "l", "o"].map(record), excluded: &excluded, decodeFailed: &decodeFailed,
+            prepare: { group in
+                calls.append(group.map(\.id))
+                if group.contains(where: { $0.id == "d" }) {
+                    throw CalibrationError.decodeFailed("could not allocate offline pixel buffer")
+                }
+                if group.contains(where: { $0.id == "l" }) { throw CalibrationError.alignmentFailed("l: policy=REJECT") }
+                if group.contains(where: { $0.id == "o" }) { throw Other() }
+                return group.map(\.id)
+            },
+            releaseCache: {}
+        )
+        XCTAssertEqual(prepared, ["a"])
+        XCTAssertEqual(calls, [["a", "d", "l"], ["a"], ["d"], ["l"], ["o"], ["o"]], "the group fails, then each pair is retried alone")
+        XCTAssertEqual(Set(excluded.keys), ["d", "l", "o"])
+        XCTAssertEqual(decodeFailed, ["d"])
+        XCTAssertEqual(excluded["d"], "decodeFailed(\"could not allocate offline pixel buffer\")")
+    }
+
+    func testTestAdmitsAlignmentAndDecodeExclusionsOnly() throws {
+        let decode = "decodeFailed(\"could not allocate offline pixel buffer\")"
+        let excluded = ["t_w40": Self.alignmentReason, "v10_pw-4je6tgDc_w40": decode]
+        let listed = try PresetStudy.requireOnlyAlignmentOrDecodeExclusions(
+            excluded, decodeFailed: ["v10_pw-4je6tgDc_w40"], usableUploads: 15)
+        XCTAssertEqual(listed, ["v10_pw-4je6tgDc_w40": decode])
+        XCTAssertEqual(try PresetStudy.requireOnlyAlignmentOrDecodeExclusions([:], decodeFailed: [], usableUploads: 18), [:])
+        // Another non-alignment failure still stops the phase, named in the error.
+        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrDecodeExclusions(
+            excluded.merging(["o_w20": "outputWriteFailed(\"disk full\")"]) { a, _ in a },
+            decodeFailed: ["v10_pw-4je6tgDc_w40"], usableUploads: 15)) { error in
+            XCTAssertTrue("\(error)".contains("o_w20"), "\(error)")
+            XCTAssertFalse("\(error)".contains("v10_pw-4je6tgDc_w40"), "\(error)")
+        }
+        // A reason that only reads like a decode failure is not classified as one: the error's case decides.
+        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrDecodeExclusions(
+            ["x_w20": decode], decodeFailed: [], usableUploads: 15))
+        // Fewer than 15 usable uploads stops the phase.
+        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentOrDecodeExclusions(
+            excluded, decodeFailed: ["v10_pw-4je6tgDc_w40"], usableUploads: 14)) { error in
+            XCTAssertTrue("\(error)".contains("fewer than 15 usable Test uploads"), "\(error)")
+        }
+        // The old guard, kept for the other phases, still refuses decode failures.
+        XCTAssertThrowsError(try PresetStudy.requireOnlyAlignmentExclusions(excluded))
+    }
+
+    func testUsableUploadsCountsUploadsKeepingAScoredWindow() {
+        let video = ["a_w20": "a", "a_w40": "a", "b_w20": "b"]
+        XCTAssertEqual(PresetStudy.usableUploads(preparedPairIDs: ["a_w20", "a_w40", "b_w20"], videoByPairID: video), 2)
+        XCTAssertEqual(PresetStudy.usableUploads(preparedPairIDs: ["a_w40"], videoByPairID: video), 1)
+        XCTAssertEqual(PresetStudy.usableUploads(preparedPairIDs: [], videoByPairID: video), 0)
+    }
+
+    private func sealedFiles() throws -> [(url: URL, sha256: String)] {
+        [(url: candidateA, sha256: try sha256(candidateA)), (url: candidateB, sha256: try sha256(candidateB))]
+    }
+
+    func testFewerThanFifteenUsableUploadsStopsBeforeTheSeal() throws {
+        // 15 uploads, one of which loses its only window to a decode failure: 14 usable.
+        var video: [String: String] = [:]
+        for index in 0..<15 { video["u\(index)_w20"] = "u\(index)" }
+        let prepared = (1..<15).map { "u\($0)_w20" }
+        let excluded = ["u0_w20": "decodeFailed(\"could not allocate offline pixel buffer\")"]
+        let seal = PresetStudy.testSealURL(manifestURL: manifest)
+        XCTAssertThrowsError(try PresetStudy.admitAndSealTest(
+            excluded: excluded, decodeFailed: ["u0_w20"], preparedPairIDs: prepared, videoByPairID: video,
+            manifestURL: manifest, output: output, sealed: sealedFiles(), resumeSealed: false)) { error in
+            XCTAssertTrue("\(error)".contains("fewer than 15 usable Test uploads"), "\(error)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: seal.path), "no seal before the admission passes")
+        // Another failure also stops before the seal.
+        XCTAssertThrowsError(try PresetStudy.admitAndSealTest(
+            excluded: ["u0_w20": "invalidManifest(\"x\")"], decodeFailed: [], preparedPairIDs: prepared + ["u0_w40"],
+            videoByPairID: video.merging(["u0_w40": "u0"]) { a, _ in a },
+            manifestURL: manifest, output: output, sealed: sealedFiles(), resumeSealed: false))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: seal.path))
+        // With u0's other window scored, 15 uploads are usable: the decode exclusion is listed and the seal written.
+        let listed = try PresetStudy.admitAndSealTest(
+            excluded: excluded, decodeFailed: ["u0_w20"], preparedPairIDs: prepared + ["u0_w40"],
+            videoByPairID: video.merging(["u0_w40": "u0"]) { a, _ in a },
+            manifestURL: manifest, output: output, sealed: sealedFiles(), resumeSealed: false)
+        XCTAssertEqual(listed, excluded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: seal.path))
+    }
+
+    func testResumeHeaderDiffersWhenTheDecodeExclusionsDiffer() throws {
+        func header(_ decodeExcluded: [String]) throws -> PresetStudyProgress.Header {
+            PresetStudy.testProgressHeader(
+                manifestSHA256: try sha256(manifest), anchor: "calibrated-v6-youtube", beat: "calibrated-v9-youtube",
+                candidateSHA256: ["candidate": try sha256(candidateA)], testPairIDs: ["u1_w20"],
+                decodeExcludedPairIDs: decodeExcluded)
+        }
+        // No decode exclusion: the header is the one written before Task 19a.
+        XCTAssertEqual(try header([]), PresetStudy.testProgressHeader(
+            manifestSHA256: try sha256(manifest), anchor: "calibrated-v6-youtube", beat: "calibrated-v9-youtube",
+            candidateSHA256: ["candidate": try sha256(candidateA)], testPairIDs: ["u1_w20"]))
+        XCTAssertEqual(try header(["u2_w40", "u1_w40"]).fingerprint["testDecodeExcluded"], "u1_w40,u2_w40")
+        let url = output.appendingPathComponent(PresetStudy.testProgressFile)
+        _ = try PresetStudyProgress(url: url, header: try header(["u1_w40"]), resume: false)
+        // Same scored pairs, another decode-exclusion set (none, or another window): refused.
+        for other in [[], ["u2_w40"], ["u1_w40", "u2_w40"]] {
+            XCTAssertThrowsError(try PresetStudyProgress(url: url, header: try header(other), resume: true)) { error in
+                XCTAssertTrue("\(error)".contains("fingerprint.testDecodeExcluded"), "\(error)")
+            }
+        }
+        XCTAssertNoThrow(try PresetStudyProgress(url: url, header: try header(["u1_w40"]), resume: true))
+    }
+
+    func testTestReportListsDecodeExclusionsAndOldReportsDecode() throws {
+        let shape = try PresetStudy.anchorRow("calibrated-v9-youtube").shape
+        var report = PresetStudy.TestReport(
+            generatedAt: "t", manifest: "m", candidateFile: "c", candidate: shape, successCriterion: "s", verdict: "v",
+            testPairs: ["a_w20"], excludedPairs: ["a_w40": "decodeFailed(\"x\")"], rows: [], anchor: nil,
+            candidateOverV5ByPair: [:], shapeCandidateOverV5ByPair: [:], playerDefaultsCandidateOverV5ByPair: [:])
+        XCTAssertNil(report.decodeExcludedPairs)
+        report.decodeExcludedPairs = ["a_w40": "decodeFailed(\"x\")"]
+        let encoded = try JSONEncoder().encode(report)
+        XCTAssertEqual(try JSONDecoder().decode(PresetStudy.TestReport.self, from: encoded).decodeExcludedPairs,
+                       ["a_w40": "decodeFailed(\"x\")"])
+        // A report written before the field existed decodes with it nil.
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "decodeExcludedPairs")
+        let old = try JSONDecoder().decode(PresetStudy.TestReport.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(old.decodeExcludedPairs)
+        XCTAssertEqual(old.excludedPairs, ["a_w40": "decodeFailed(\"x\")"])
     }
 
     // MARK: - Search after the Test was opened (Task 14 review)

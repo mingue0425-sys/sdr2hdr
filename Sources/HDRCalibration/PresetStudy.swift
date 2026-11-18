@@ -254,7 +254,12 @@ public enum PresetStudy {
         /// The first candidate's verdict; each candidate's is in `candidates`.
         public var verdict: String
         public var testPairs: [String]
+        /// Every Test window the preparation left out, before any score (alignment policy, and since 2026-11-18 a
+        /// decode that failed after retries), ID → reason.
         public var excludedPairs: [String: String]
+        /// The part of `excludedPairs` left out because its decode failed after retries (owner, 2026-11-18); nil in
+        /// reports written before.
+        public var decodeExcludedPairs: [String: String]?
         public var rows: [Row]
         /// The anchor preset (`--anchor`); nil in the first study's report (`calibrated-v5`).
         public var anchor: String?
@@ -864,10 +869,12 @@ public enum PresetStudy {
 
     /// The one-shot Test (calibrated-v10-youtube): one or two frozen candidates ("candidate", then "rival709"),
     /// scored in one run. Refused if Test was opened before (`requireUnopenedTest`); every candidate is loaded (the
-    /// bytes hashed are the bytes decoded); Test is prepared once and may lose windows to the alignment policy only;
-    /// the seal names every candidate file with its SHA-256; then `testPlan`'s rows are scored, each appended to
-    /// `test.progress.jsonl` (header: manifest, anchor, beat, candidate SHA-256s, sorted prepared pair IDs), and
-    /// `test.json` holds every candidate's result (`candidateResult`).
+    /// bytes hashed are the bytes decoded); Test is prepared once and may lose windows to the alignment policy and,
+    /// since 2026-11-18 (owner), to a decode that failed after retries, as long as at least 15 uploads keep a window
+    /// (`admitAndSealTest`); the seal names every candidate file with its SHA-256; then `testPlan`'s rows are
+    /// scored, each appended to `test.progress.jsonl` (header: manifest, anchor, beat, candidate SHA-256s, sorted
+    /// prepared pair IDs, sorted decode-excluded IDs when any), and `test.json` holds every candidate's result
+    /// (`candidateResult`) and the decode exclusions (`decodeExcludedPairs`).
     ///
     /// `resumeSealed` (`--resume-sealed`, opt-in, used only with the owner's explicit approval at run time): in place
     /// of `requireUnopenedTest`, `requireResumableSeal`; the progress header must match; `test-resumed.json` is
@@ -903,18 +910,20 @@ public enum PresetStudy {
         }
         let manifest = try PresetStudyManifest.load(from: manifestURL)
         let manifestSHA256 = try ReproducibilityV2.sha256(url: manifestURL)
-        func header(testPairIDs: [String]) -> PresetStudyProgress.Header {
+        func header(testPairIDs: [String], decodeExcludedPairIDs: [String]) -> PresetStudyProgress.Header {
             testProgressHeader(manifestSHA256: manifestSHA256, anchor: anchorName, beat: beatName,
                                candidateSHA256: Dictionary(uniqueKeysWithValues: candidates.map { ($0.label, $0.sha256) }),
-                               testPairIDs: testPairIDs)
+                               testPairIDs: testPairIDs, decodeExcludedPairIDs: decodeExcludedPairIDs)
         }
         let plan = testPlan(candidates: candidates.map { ($0.label, $0.shape) }, anchorID: anchorID, anchor: anchor,
                             beatID: beatID, beat: beatShape)
         if resumeSealed {
-            // Everything but the pair IDs is known before Test is prepared again; those are checked after.
+            // Everything but the pair IDs and the decode-excluded IDs is known before Test is prepared again; those
+            // are checked after.
             let recorded = try recordedProgressHeader(url: progressURL)
-            var expected = header(testPairIDs: [])
+            var expected = header(testPairIDs: [], decodeExcludedPairIDs: [])
             expected.fingerprint["testPairs"] = recorded.fingerprint["testPairs"]
+            expected.fingerprint[testDecodeExcludedKey] = recorded.fingerprint[testDecodeExcludedKey]
             let differing = PresetStudyProgress.differingKeys(recorded, expected)
             guard differing.isEmpty else {
                 throw CalibrationError.incompleteEvaluation(
@@ -932,17 +941,21 @@ public enum PresetStudy {
         )
         log("prepare Test \(testRecords.count) (\(resumeSealed ? "second and last time, --resume-sealed" : "one-time"))")
         var excluded: [String: String] = [:]
-        let prepared = try await prepareTolerant(repository, testRecords, excluded: &excluded)
+        var decodeFailed: Set<String> = []
+        let prepared = try await prepareTolerant(repository, testRecords, excluded: &excluded, decodeFailed: &decodeFailed)
         repository.releaseCache()
-        try requireOnlyAlignmentExclusions(excluded)
         let pairIDs = prepared.map(\.record.id)
-        if !resumeSealed {
-            // Nothing of Test has been scored or printed yet. From here on it is
-            // spent, whether or not this run reaches its report.
-            try sealTest(manifestURL: manifestURL, output: output, sealed: candidates.map { (url: $0.url, sha256: $0.sha256) })
-        }
-        // Resumed: a header whose pair IDs differ from these is refused here.
-        var progress = try PresetStudyProgress(url: progressURL, header: header(testPairIDs: pairIDs), resume: resumeSealed)
+        let videoByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.video) })
+        // Alignment and decode-after-retries exclusions only, and at least 15 usable uploads (owner, 2026-11-18);
+        // then the seal (not when resuming).
+        let decodeExcluded = try admitAndSealTest(
+            excluded: excluded, decodeFailed: decodeFailed, preparedPairIDs: pairIDs, videoByPairID: videoByID,
+            manifestURL: manifestURL, output: output, sealed: candidates.map { (url: $0.url, sha256: $0.sha256) },
+            resumeSealed: resumeSealed)
+        // Resumed: a header whose pair IDs or decode-excluded IDs differ from these is refused here.
+        var progress = try PresetStudyProgress(
+            url: progressURL, header: header(testPairIDs: pairIDs, decodeExcludedPairIDs: Array(decodeExcluded.keys)),
+            resume: resumeSealed)
         let engines = makeEngines(device: device, manifest: manifest)
         var rows: [Row] = []
         for (id, parameters, shape) in plan {
@@ -957,7 +970,6 @@ public enum PresetStudy {
             log(String(format: "%@: Test absolute %.5f shape %.5f", id, row.metrics.objective, row.shapeMetrics.objective))
         }
         let familyByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.contentFamily) })
-        let videoByID = Dictionary(uniqueKeysWithValues: manifest.pairs.map { ($0.id, $0.video) })
         let results = candidates.map {
             candidateResult(label: $0.label, file: $0.url, sha256: $0.sha256, shape: $0.shape, rows: rows,
                             anchorID: anchorID, beatID: beatID, anchorName: anchorName, beatName: beatName,
@@ -987,7 +999,7 @@ public enum PresetStudy {
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             manifest: manifestURL.path, candidateFile: first.file, candidate: first.shape,
             successCriterion: testCriterion(anchor: anchorName, beat: beatName), verdict: first.verdict,
-            testPairs: pairIDs, excludedPairs: excluded, rows: rows,
+            testPairs: pairIDs, excludedPairs: excluded, decodeExcludedPairs: decodeExcluded, rows: rows,
             anchor: anchorName == defaultAnchor ? nil : anchorName,
             candidateOverV5ByPair: first.overAnchorByPair,
             shapeCandidateOverV5ByPair: first.shapeOverAnchorByPair,
@@ -1027,13 +1039,69 @@ public enum PresetStudy {
         ), manifestURL: manifestURL)
     }
 
-    /// A Test pair may be left out by the alignment policy only.
+    /// A pair may be left out by the alignment policy only. Since 2026-11-18 the Test phase uses
+    /// `requireOnlyAlignmentOrDecodeExclusions`; this guard is kept as it was.
     static func requireOnlyAlignmentExclusions(_ excluded: [String: String]) throws {
         let others = excluded.filter { !$0.value.hasPrefix("alignmentFailed") }
         guard others.isEmpty else {
             let list = others.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; ")
             throw CalibrationError.incompleteEvaluation("Test not scored: pairs failed to prepare for a reason other than alignment (\(list))")
         }
+    }
+
+    /// The fewest Test uploads that must keep at least one scored window (owner, 2026-11-18).
+    static let minimumTestUploads = 15
+
+    /// The Test phase's guard (owner, 2026-11-18), before the seal and any score: a Test window may be left out by
+    /// the alignment policy (reason `alignmentFailed…`, as before) or because its decode failed after retries (its
+    /// ID in `decodeFailed`, classified by the error's case in `prepareInGroups`); any other failure stops the
+    /// phase, and so do fewer than `minimumUploads` usable uploads. Returns the decode exclusions (ID → reason).
+    static func requireOnlyAlignmentOrDecodeExclusions(
+        _ excluded: [String: String], decodeFailed: Set<String>, usableUploads: Int,
+        minimumUploads: Int = minimumTestUploads
+    ) throws -> [String: String] {
+        let decode = excluded.filter { decodeFailed.contains($0.key) }
+        let others = excluded.filter { !$0.value.hasPrefix("alignmentFailed") && decode[$0.key] == nil }
+        guard others.isEmpty else {
+            let list = others.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; ")
+            throw CalibrationError.incompleteEvaluation(
+                "Test not scored: pairs failed to prepare for a reason other than alignment or a decode failure (\(list))")
+        }
+        guard usableUploads >= minimumUploads else {
+            throw CalibrationError.incompleteEvaluation(
+                "Test not scored: fewer than \(minimumUploads) usable Test uploads (\(usableUploads) keep a scored window; " +
+                    "excluded: \(excluded.keys.sorted().joined(separator: ", ")))")
+        }
+        return decode
+    }
+
+    /// The uploads (the manifest's `video`; a window it does not name is its own upload, as in `uploadRatios`)
+    /// that keep at least one prepared, so scored, Test window.
+    static func usableUploads(preparedPairIDs: [String], videoByPairID: [String: String]) -> Int {
+        Set(preparedPairIDs.map { videoByPairID[$0] ?? $0 }).count
+    }
+
+    /// The Test admission, then the seal (not when resuming a sealed run): `requireOnlyAlignmentOrDecodeExclusions`
+    /// over the prepared windows' uploads, one log line per decode exclusion, then `sealTest`. Nothing is sealed
+    /// when the admission throws. Returns the decode exclusions.
+    static func admitAndSealTest(
+        excluded: [String: String], decodeFailed: Set<String>, preparedPairIDs: [String], videoByPairID: [String: String],
+        manifestURL: URL, output: URL, sealed: [(url: URL, sha256: String)], resumeSealed: Bool
+    ) throws -> [String: String] {
+        let usable = usableUploads(preparedPairIDs: preparedPairIDs, videoByPairID: videoByPairID)
+        let decodeExcluded = try requireOnlyAlignmentOrDecodeExclusions(
+            excluded, decodeFailed: decodeFailed, usableUploads: usable)
+        for (id, reason) in decodeExcluded.sorted(by: { $0.key < $1.key }) {
+            log("Test excludes \(id): decode failed after retries (\(reason))")
+        }
+        log("Test admitted: \(preparedPairIDs.count) windows of \(usable) uploads; \(excluded.count) excluded " +
+            "(\(decodeExcluded.count) decode, \(excluded.count - decodeExcluded.count) alignment)")
+        if !resumeSealed {
+            // Nothing of Test has been scored or printed yet. From here on it is
+            // spent, whether or not this run reaches its report.
+            try sealTest(manifestURL: manifestURL, output: output, sealed: sealed)
+        }
+        return decodeExcluded
     }
 
     /// Reported, not gated: per content family and over all windows ("all"),
@@ -1164,8 +1232,18 @@ public enum PresetStudy {
     static func prepareTolerant(
         _ repository: V2PreparedRepository, _ records: [PairRecord], excluded: inout [String: String]
     ) async throws -> [PreparedPair] {
+        var decodeFailed: Set<String> = []
+        return try await prepareTolerant(repository, records, excluded: &excluded, decodeFailed: &decodeFailed)
+    }
+
+    /// `prepareTolerant`, also naming in `decodeFailed` the excluded pairs whose last error (the pair retried on
+    /// its own, after the decoder's own attempts) was `CalibrationError.decodeFailed`.
+    static func prepareTolerant(
+        _ repository: V2PreparedRepository, _ records: [PairRecord], excluded: inout [String: String],
+        decodeFailed: inout Set<String>
+    ) async throws -> [PreparedPair] {
         try await prepareInGroups(
-            records, excluded: &excluded,
+            records, excluded: &excluded, decodeFailed: &decodeFailed,
             prepare: { try await repository.prepare(records: $0).map { $0.releasingDecodedSequences() } },
             releaseCache: { repository.releaseCache() }
         )
@@ -1173,6 +1251,18 @@ public enum PresetStudy {
 
     static func prepareInGroups<Pair>(
         _ records: [PairRecord], excluded: inout [String: String],
+        prepare: ([PairRecord]) async throws -> [Pair],
+        releaseCache: () -> Void
+    ) async throws -> [Pair] {
+        var decodeFailed: Set<String> = []
+        return try await prepareInGroups(records, excluded: &excluded, decodeFailed: &decodeFailed,
+                                         prepare: prepare, releaseCache: releaseCache)
+    }
+
+    /// `decodeFailed` gets the IDs of the excluded pairs whose error is `CalibrationError.decodeFailed`: classified
+    /// by the error's case where it is caught, not by the reason text.
+    static func prepareInGroups<Pair>(
+        _ records: [PairRecord], excluded: inout [String: String], decodeFailed: inout Set<String>,
         prepare: ([PairRecord]) async throws -> [Pair],
         releaseCache: () -> Void
     ) async throws -> [Pair] {
@@ -1194,6 +1284,7 @@ public enum PresetStudy {
                     result += try await prepare([record])
                 } catch {
                     excluded[record.id] = "\(error)"
+                    if case CalibrationError.decodeFailed = error { decodeFailed.insert(record.id) }
                     log("excluded \(record.id): \(error)")
                 }
             }

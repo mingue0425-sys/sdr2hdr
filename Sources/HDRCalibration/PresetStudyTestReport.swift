@@ -193,15 +193,24 @@ extension PresetStudy {
         try encoder.encode(seal).write(to: testSealURL(manifestURL: manifestURL), options: .withoutOverwriting)
     }
 
+    /// The progress header's key for the sorted IDs of the Test windows excluded because their decode failed.
+    static let testDecodeExcludedKey = "testDecodeExcluded"
+
     /// `test.progress.jsonl`'s header: the manifest, the anchor and beat, each candidate file's SHA-256 by label,
-    /// the sorted prepared Test pair IDs, the v2 table record and the preparation.
+    /// the sorted prepared Test pair IDs, the v2 table record and the preparation; and, when any, the sorted IDs of
+    /// the windows excluded because their decode failed after retries (absent when none, so a header without decode
+    /// exclusions is the one written before 2026-11-18).
     static func testProgressHeader(
-        manifestSHA256: String, anchor: String, beat: String, candidateSHA256: [String: String], testPairIDs: [String]
+        manifestSHA256: String, anchor: String, beat: String, candidateSHA256: [String: String], testPairIDs: [String],
+        decodeExcludedPairIDs: [String] = []
     ) -> PresetStudyProgress.Header {
         var header = checkProgressHeader(manifestSHA256: manifestSHA256, anchor: anchor, candidateSHA256: candidateSHA256)
         header.phase = "test"
         header.fingerprint["beat"] = beat
         header.fingerprint["testPairs"] = testPairIDs.sorted().joined(separator: ",")
+        if !decodeExcludedPairIDs.isEmpty {
+            header.fingerprint[testDecodeExcludedKey] = decodeExcludedPairIDs.sorted().joined(separator: ",")
+        }
         return header
     }
 

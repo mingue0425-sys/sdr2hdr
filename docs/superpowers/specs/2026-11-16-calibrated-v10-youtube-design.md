@@ -526,6 +526,15 @@ is above 1.25, reported only), colour ΔE ITP for v9 and each candidate, and the
 "Risks"). Below it: the list of uploads above 1.25 × v9 per candidate, the pooled rows, the player-settings rows
 (`-player`, area-aware highlights on), and the K-Choreo / fancam subsets, as in v9's report.
 
+### Amendment (owner, 2026-11-18): Test windows whose decode fails
+
+In the Test phase only, a window whose decode still fails after the retries (`CalibrationError.decodeFailed`) is
+excluded rather than fatal, decided before the seal and any score, and listed with its reason in `test.json`
+(`decodeExcludedPairs`) and in the progress header, so a `--resume-sealed` run with another exclusion set is refused.
+Aligner rejections stay excluded as before, any other preparation failure still stops the phase, and the phase stops
+before the seal if fewer than 15 Test uploads keep at least one scored window. The search, check and dark-gate phases
+are unchanged.
+
 ## Judged by eye
 
 The score weighs saturation but not hue or colour beyond BT.709 directly, so the owner's eye is part of the decision.
