@@ -137,6 +137,17 @@ public struct PlayerOptions: Equatable, Sendable {
     /// Shows the source as plain SDR (the O key): standard decode, no
     /// expansion. A viewing state, not a setting: never parsed or stored.
     public var showsSDROriginal = false
+    /// A blind comparison of two presets (`--blind-ab FIRST,SECOND`): the
+    /// player shows them only as "A" and "B" and writes the assignment on quit.
+    public var blindAB: BlindABPair?
+    /// Where the blind session writes its verdict log and, on quit, the
+    /// assignment (`--blind-ab-log DIR`). `parse` resolves it to an absolute
+    /// path and creates it when a session is requested.
+    public var blindABLog: String = PlayerOptions.defaultBlindABLog
+    /// Fixes the blind assignment (`--blind-ab-seed N`, for tests); nil draws
+    /// it from `SystemRandomNumberGenerator`.
+    public var blindABSeed: UInt64?
+    public static let defaultBlindABLog = ".build/blind-ab"
 
     public init(
         inputURL: URL? = nil,
@@ -196,6 +207,7 @@ public struct PlayerOptions: Equatable, Sendable {
           HDRPlayer <youtube.webm> [--convert-dir DIR | --no-convert]   (VP9/AV1 inputs are converted once to HEVC)
           HDRPlayer <video-file> --controlled-ab --debug --diagnostic-roi x,y,width,height
           HDRPlayer <video-file> --paper-white 203 --peak 1000
+          HDRPlayer <video-file> --blind-ab PRESET,PRESET [--blind-ab-log DIR]   (blind comparison shown as A/B; default log .build/blind-ab)
           HDRPlayer --edr-test-pattern [--play-for 5]
 
         SDR is decoded as a YouTube HDR (HLG) rendition by default (youtube-hlg-v2); Y switches to the last other decode
@@ -203,7 +215,7 @@ public struct PlayerOptions: Equatable, Sendable {
 
         Controls: Space play/pause, Left/Right seek 5s, F fullscreen, Esc exit fullscreen, Y YouTube HDR decode on/off (back to the last other decode), O SDR original on/off,
         B quick V2/V4 A/B toggle, 6 quick V4/V6 candidate toggle, 7 quick V4/V6.2 candidate toggle, D diagnostic dump, Shift-drag generic ROI, Up/Down volume,
-        Command-Q quit.
+        Command-Q quit. Blind A/B: X switch A/B, 1 A better, 2 B better, 0 same (B, 6 and 7 are off); the assignment is written on quit.
         """
     }
 
@@ -334,6 +346,18 @@ public struct PlayerOptions: Equatable, Sendable {
                 let seconds = try parsePositive(value)
                 options.playFor = TimeInterval(seconds)
                 index += 2
+            case "--blind-ab":
+                let value = try valueAfter(argument, arguments: arguments, index: index)
+                options.blindAB = try parseBlindABPair(value)
+                index += 2
+            case "--blind-ab-log":
+                options.blindABLog = try valueAfter(argument, arguments: arguments, index: index)
+                index += 2
+            case "--blind-ab-seed":
+                let value = try valueAfter(argument, arguments: arguments, index: index)
+                guard let seed = UInt64(value) else { throw HDRPlayerCLIError.invalidNumber(value) }
+                options.blindABSeed = seed
+                index += 2
             case "--mode":
                 let value = try valueAfter(argument, arguments: arguments, index: index)
                 guard value.lowercased() == "edr" else {
@@ -363,6 +387,14 @@ public struct PlayerOptions: Equatable, Sendable {
         }
         if options.edrTestPattern {
             options.inputURL = nil
+        }
+        // Relative to the working directory at launch, like every other path.
+        options.blindABLog = URL(fileURLWithPath: options.blindABLog, isDirectory: true).standardizedFileURL.path
+        if options.blindAB != nil {
+            guard !options.controlledAB, !options.controlledV6 else {
+                throw HDRPlayerCLIError.invalidOption("--blind-ab cannot be combined with a controlled comparison (it shows named presets)")
+            }
+            try FileManager.default.createDirectory(atPath: options.blindABLog, withIntermediateDirectories: true)
         }
         return options
     }
@@ -430,6 +462,21 @@ public struct PlayerOptions: Equatable, Sendable {
             throw HDRPlayerCLIError.invalidOption("\(option) requires a value")
         }
         return arguments[index + 1]
+    }
+
+    private static func parseBlindABPair(_ value: String) throws -> BlindABPair {
+        let names = value.split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        guard names.count == 2 else {
+            throw HDRPlayerCLIError.invalidOption("--blind-ab needs two presets: FIRST,SECOND")
+        }
+        for name in names where !HDRPresetResolver.supportedPresetNames.contains(name) {
+            throw HDRPlayerCLIError.unsupportedPreset(name)
+        }
+        guard names[0] != names[1] else {
+            throw HDRPlayerCLIError.invalidOption("--blind-ab needs two different presets")
+        }
+        return BlindABPair(first: names[0], second: names[1])
     }
 
     private static func parsePositive(_ value: String) throws -> Float {

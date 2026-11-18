@@ -392,6 +392,53 @@ final class PlayerLogicTests: XCTestCase {
     }
 
     @MainActor
+    func testBlindABDisablesNamedToggles() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal device unavailable")
+        }
+        let controller = try PlaybackController(url: nil, configuration: .calibratedV4, device: device)
+        XCTAssertNil(controller.blindLabel)
+        var options = PlayerOptions(preset: "experimental-youtube-v10-selected")
+        options.areaHighlights = .weak
+        let blind = try options.baseConfiguration()
+        XCTAssertTrue(controller.showBlindPreset(blind, label: "A"))
+        XCTAssertEqual(controller.blindLabel, "A")
+        XCTAssertEqual(controller.activePresetName, "A")
+        XCTAssertEqual(controller.processor.diagnosticPresetLabel, "A")
+        let shown = controller.processor.configuration
+        XCTAssertEqual(shown.highlightAreaAwareness, HDRAreaHighlights.weak.strength, "player settings stay as set")
+
+        // B, 6 and 7 would show a named preset: they change nothing.
+        _ = controller.toggleABPreset()
+        XCTAssertEqual(controller.processor.configuration, shown)
+        XCTAssertEqual(controller.toggleV6Preset(), "A")
+        XCTAssertFalse(controller.activeV6PresetIsOn)
+        XCTAssertEqual(controller.toggleV62Preset(), "A")
+        XCTAssertFalse(controller.activeV62PresetIsOn)
+        XCTAssertEqual(controller.processor.configuration, shown)
+        XCTAssertEqual(controller.activePresetName, "A")
+
+        // Switching keeps the blind label on every path.
+        XCTAssertTrue(controller.showBlindPreset(try PlayerOptions(preset: "calibrated-v9-youtube").baseConfiguration(), label: "B"))
+        XCTAssertEqual(controller.activePresetName, "B")
+        XCTAssertEqual(controller.processor.diagnosticPresetLabel, "B")
+        controller.setBaseConfiguration(shown)
+        XCTAssertEqual(controller.processor.diagnosticPresetLabel, "B")
+
+        // Keys while a session is active.
+        XCTAssertEqual(BlindABKeyAction(keyCode: 7), .switchPreset)
+        XCTAssertEqual(BlindABKeyAction(keyCode: 18), .verdict(.aBetter))
+        XCTAssertEqual(BlindABKeyAction(keyCode: 19), .verdict(.bBetter))
+        XCTAssertEqual(BlindABKeyAction(keyCode: 29), .verdict(.same))
+        for disabled: UInt16 in [11, 22, 26] {
+            XCTAssertEqual(BlindABKeyAction(keyCode: disabled), .disabled)
+        }
+        for passThrough: UInt16 in [49, 123, 124, 3, 31, 16, 2] {
+            XCTAssertNil(BlindABKeyAction(keyCode: passThrough))
+        }
+    }
+
+    @MainActor
     func testControlledV6ToggleChangesPresentationSourceOnly() throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
             throw XCTSkip("Metal device unavailable")

@@ -130,7 +130,12 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         return description
     }
 
+    /// "A" or "B" while a blind comparison runs (`showBlindPreset`); the
+    /// diagnostics then name only this label.
+    public private(set) var blindLabel: String?
+
     public var activePresetName: String {
+        if let blindLabel { return blindLabel }
         if controlledV6ComparisonEnabled || quickV6ModeActive {
             return activeV6PresetIsOn ? activeV6Candidate.rawValue : HDRABPreset.calibratedV4.rawValue
         }
@@ -677,9 +682,18 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         activeV6PresetIsOn = false
         activeV62PresetIsOn = false
         activeABPreset = configuration == HDRConfiguration.calibratedV2 ? .calibratedV2 : .calibratedV4
-        processor.diagnosticPresetLabel = activeABPreset.rawValue
+        processor.diagnosticPresetLabel = blindLabel ?? activeABPreset.rawValue
         updateDisplayCapabilities(displayCapabilities)
         return true
+    }
+
+    /// Shows one preset of a blind comparison: `setBaseConfiguration` with
+    /// the diagnostics labelled `label` ("A"/"B") from now on. The quick
+    /// toggles (B, 6, 7) name their presets, so they stay off afterwards.
+    @discardableResult
+    public func showBlindPreset(_ configuration: HDRConfiguration, label: String) -> Bool {
+        blindLabel = label
+        return setBaseConfiguration(configuration)
     }
 
     public func seek(by seconds: Double) {
@@ -740,6 +754,10 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     /// controlled comparison uses the two independent processors below.
     @discardableResult
     public func toggleABPreset() -> HDRABPreset {
+        guard blindLabel == nil else {
+            print("quick preset toggles are off during a blind comparison")
+            return activeABPreset
+        }
         guard !controlledV6ComparisonEnabled else {
             print("V2/V4 A/B is unavailable while controlled V6 comparison is active")
             return activeABPreset
@@ -775,6 +793,10 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     /// source/timestamp on independent temporal and scene state.
     @discardableResult
     public func toggleV6Preset() -> String {
+        guard blindLabel == nil else {
+            print("quick preset toggles are off during a blind comparison")
+            return activePresetName
+        }
         let enable = !activeV6PresetIsOn
         activeV6PresetIsOn = enable
         if enable { activeV62PresetIsOn = false }
@@ -812,6 +834,10 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     /// controlled V2/V4 and V4/V6 paths remain the exact comparison modes.
     @discardableResult
     public func toggleV62Preset() -> String {
+        guard blindLabel == nil else {
+            print("quick preset toggles are off during a blind comparison")
+            return activePresetName
+        }
         guard !controlledComparisonEnabled else {
             print("V6.2 candidate toggle is unavailable while controlled comparison is active")
             return activePresetName

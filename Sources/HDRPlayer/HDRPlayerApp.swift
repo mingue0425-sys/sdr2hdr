@@ -19,6 +19,13 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     private var conversionPanel: ConversionPanel?
     private var controlsTimer: Timer?
     private var settingsPanel: PlayerSettingsPanel?
+    /// The blind comparison (`--blind-ab`). While it runs the preset is
+    /// shown only as "A"/"B": in the title, the diagnostics, the console and
+    /// the settings panel. The assignment is written on quit.
+    private var blindSession: BlindABSession?
+    /// Ctrl-C and SIGTERM quit through `applicationWillTerminate`, so a blind
+    /// session still writes its assignment.
+    private var quitSignalSources: [DispatchSourceSignal] = []
     static let sdrTransferDefaultsKey = "HDRPlayerSDRTransfer"
     static let presetDefaultsKey = "HDRPlayerPreset"
     static let upscaleDefaultsKey = "HDRPlayerUpscale"
@@ -57,6 +64,19 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
                 options.areaHighlights = level
             }
         }
+        if let pair = options.blindAB {
+            var random = SystemRandomNumberGenerator()
+            let session = BlindABSession(
+                presets: pair,
+                seed: options.blindABSeed ?? random.next(),
+                logDirectory: URL(fileURLWithPath: options.blindABLog, isDirectory: true),
+                now: { Date() }
+            )
+            blindSession = session
+            // The first picture is already the blind one; `startPlayback`
+            // then labels it through `applyPreset`.
+            options.preset = session.activePreset
+        }
         self.options = options
         if options.sdrTransferInterpretation != .youtubeHLGDerivedInverseLuminanceGain {
             lastNonYouTubeDecode = options.sdrTransferInterpretation
@@ -70,6 +90,10 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        if blindSession != nil {
+            installQuitSignalHandlers()
+            print("blind A/B: X switches A/B, 1 = A better, 2 = B better, 0 = same; quit (Command-Q) to reveal")
+        }
         if let settingsStore {
             let shared = SharedPlayerSettings(store: settingsStore)
             shared.onOutsideChange = { [weak self] values in self?.applySharedSettings(values) }
@@ -304,6 +328,10 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             }
             self.window = window
             self.controller = controller
+            if let blindSession {
+                applyPreset(blindSession.activePreset, persist: false, blindLabel: blindSession.visibleLabel)
+                view.onBlindABKey = { [weak self] action in self?.handleBlindABKey(action) }
+            }
             updateTitle()
             let bar = window.content.bar
             bar.onTogglePlay = { [weak controller] in controller?.togglePlayPause() }
@@ -335,6 +363,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        finishBlindSession()
         metricsTimer?.invalidate()
         playForTimer?.invalidate()
         controller?.stop()
@@ -413,6 +442,58 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         }
     }
 
+    // MARK: - Blind A/B
+
+    private func handleBlindABKey(_ action: BlindABKeyAction) {
+        guard var session = blindSession else { return }
+        switch action {
+        case .disabled:
+            NSSound.beep()
+        case .switchPreset:
+            session.toggle()
+            blindSession = session
+            applyPreset(session.activePreset, persist: false, blindLabel: session.visibleLabel)
+            print("blind A/B: showing \(session.visibleLabel)")
+        case .verdict(let verdict):
+            let seconds = controller?.currentSeconds ?? 0
+            do {
+                try session.record(verdict, video: window?.displayName ?? "unknown", seconds: seconds)
+                blindSession = session
+                print("blind A/B: verdict \(verdict.rawValue) at \(String(format: "%.1f", seconds)) s (\(session.verdictCount) so far)")
+                updateTitle()
+            } catch {
+                fputs("blind A/B: the verdict was not written: \(error.localizedDescription)\n", stderr)
+                NSSound.beep()
+            }
+        }
+    }
+
+    /// Writes the assignment and the summary; the only place they appear.
+    private func finishBlindSession() {
+        guard let session = blindSession else { return }
+        blindSession = nil
+        do {
+            let url = try session.finish()
+            print("blind A/B result: \(session.revealDescription)")
+            print("blind A/B assignment: \(url.path)")
+            print("blind A/B verdict log: \(session.logURL.path)")
+        } catch {
+            fputs("blind A/B: the assignment was not written: \(error.localizedDescription)\n", stderr)
+        }
+    }
+
+    private func installQuitSignalHandlers() {
+        for number in [SIGINT, SIGTERM] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
+            source.resume()
+            quitSignalSources.append(source)
+        }
+    }
+
     // MARK: - YouTube HDR decode
 
     private var youTubeDecodeIsOn: Bool {
@@ -480,14 +561,14 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         settingsPanel = panel
         panel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
                    skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
-                           isStillImage: controller?.isStillImage == true)
+                   isStillImage: controller?.isStillImage == true, blind: blindSession != nil)
     }
 
     private func refreshSettingsPanel() {
         guard let settingsPanel else { return }
         settingsPanel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
                            skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
-                           isStillImage: controller?.isStillImage == true)
+                           isStillImage: controller?.isStillImage == true, blind: blindSession != nil)
     }
 
     private func makeSettingsPanel() -> PlayerSettingsPanel {
@@ -504,13 +585,23 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         return panel
     }
 
-    private func applyPreset(_ name: String, persist: Bool = true) {
+    /// Selects a preset, keeping every other player setting. `blindLabel`
+    /// ("A"/"B") shows a blind comparison's preset under that label only:
+    /// nothing is stored or printed. During a blind comparison no other
+    /// preset can be selected.
+    private func applyPreset(_ name: String, persist: Bool = true, blindLabel: String? = nil) {
+        guard blindSession == nil || blindLabel != nil else { NSSound.beep(); return }
         let next = options.applying { $0.preset = name }
         do {
             let configuration = try next.baseConfiguration()
             options = next
-            controller?.setBaseConfiguration(configuration)
+            if let blindLabel {
+                controller?.showBlindPreset(configuration, label: blindLabel)
+            } else {
+                controller?.setBaseConfiguration(configuration)
+            }
             updateTitle()
+            guard blindLabel == nil else { return }
             if persist { settingsStore?.set(name, forKey: Self.presetDefaultsKey) }
             if options.debug { print("preset: \(name)") }
         } catch {
@@ -542,7 +633,8 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     /// that differ, through the same paths as the settings panel, without
     /// writing them back.
     func applySharedSettings(_ values: SharedPlayerSettingsValues) {
-        if values.preset != options.preset { applyPreset(values.preset, persist: false) }
+        // A blind comparison keeps its own two presets.
+        if blindSession == nil, values.preset != options.preset { applyPreset(values.preset, persist: false) }
         if values.sdrTransfer != options.sdrTransferInterpretation { applySDRTransfer(values.sdrTransfer, persist: false) }
         if values.skinProtection != options.skinProtection { applySkinProtection(values.skinProtection, persist: false) }
         if values.areaHighlights != options.areaHighlights { applyAreaHighlights(values.areaHighlights, persist: false) }
@@ -575,9 +667,13 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         let current = controller?.sdrTransferInterpretation ?? options.sdrTransferInterpretation
         let plain = current == .bt709InverseOETFShadowToe ? "영화·드라마 SDR (Y)" : "일반 SDR (Y)"
         let mode = controller?.isStillImage == true ? "이미지" : (youTubeDecodeIsOn ? "YouTube HDR 해석 (Y)" : plain)
+        // A blind comparison names only its label.
+        let blind = blindSession.map {
+            " — 블라인드 \($0.visibleLabel) (X 전환 · 1 A 우세 · 2 B 우세 · 0 같음 · 판정 \($0.verdictCount))"
+        } ?? ""
         window.title = options.showsSDROriginal
-            ? "\(window.displayName) — SDR 원본 (O)"
-            : "\(window.displayName) — \(mode)"
+            ? "\(window.displayName) — SDR 원본 (O)\(blind)"
+            : "\(window.displayName) — \(mode)\(blind)"
     }
 
     private func makeMainMenu() -> NSMenu {

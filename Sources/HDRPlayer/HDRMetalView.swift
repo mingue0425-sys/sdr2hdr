@@ -10,6 +10,9 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
     public let renderer: HDRPresentationRenderer
 
     public weak var playbackController: PlaybackController?
+    /// Set while a blind comparison runs: X, 1, 2 and 0 go here, and B, 6
+    /// and 7 (which would show a named preset) arrive as `.disabled`.
+    public var onBlindABKey: ((BlindABKeyAction) -> Void)?
     public private(set) var displayCapabilities = DisplayCapabilities.fallback
 
     private var displayLink: CAMetalDisplayLink?
@@ -193,6 +196,12 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
     public override func keyDown(with event: NSEvent) {
         guard let playbackController else {
             super.keyDown(with: event)
+            return
+        }
+        if let onBlindABKey, !event.modifierFlags.contains(.command),
+           let action = BlindABKeyAction(keyCode: event.keyCode) {
+            // A held key records one verdict, not one per repeat.
+            if !event.isARepeat { onBlindABKey(action) }
             return
         }
         switch event.keyCode {

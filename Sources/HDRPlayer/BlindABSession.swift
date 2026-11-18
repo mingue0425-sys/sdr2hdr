@@ -1,0 +1,175 @@
+import Foundation
+
+/// The two presets of a blind comparison (`--blind-ab FIRST,SECOND`), in
+/// command-line order. The order says nothing about which one is "A".
+public struct BlindABPair: Equatable, Sendable {
+    public var first: String
+    public var second: String
+
+    public init(first: String, second: String) {
+        self.first = first
+        self.second = second
+    }
+}
+
+/// A blind A/B comparison between two presets. The seed decides which preset
+/// is "A"; only "A" and "B" are ever shown, and the verdict log carries no
+/// preset name. `finish()` writes the assignment next to the log.
+public struct BlindABSession: Sendable {
+    public enum Verdict: String, Codable, Sendable {
+        case aBetter = "A", bBetter = "B", same
+    }
+
+    private let presetA: String
+    private let presetB: String
+    private let seed: UInt64
+    private let now: @Sendable () -> Date
+    private let startedAt: Date
+    private var showsB = false
+    private var counts: [Verdict: Int] = [:]
+    /// The JSON-Lines verdict log (no preset names).
+    public let logURL: URL
+    /// The file `finish()` writes: the assignment and the summary.
+    public let assignmentURL: URL
+
+    public init(presets: BlindABPair, seed: UInt64, logDirectory: URL, now: @escaping @Sendable () -> Date) {
+        let swapped = Self.swaps(seed: seed)
+        presetA = swapped ? presets.second : presets.first
+        presetB = swapped ? presets.first : presets.second
+        self.seed = seed
+        self.now = now
+        startedAt = now()
+        // The file name carries the start time and a random tag, never the seed.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let tag = UUID().uuidString.prefix(8).lowercased()
+        let stem = "blind-ab-\(formatter.string(from: startedAt))-\(tag)"
+        logURL = logDirectory.appendingPathComponent("\(stem).jsonl")
+        assignmentURL = logDirectory.appendingPathComponent("\(stem)-assignment.json")
+    }
+
+    /// "A" or "B": the only name shown while the session runs.
+    public var visibleLabel: String { showsB ? "B" : "A" }
+
+    /// The preset behind `visibleLabel`. Applied to the engine; never printed.
+    public var activePreset: String { showsB ? presetB : presetA }
+
+    /// Verdicts recorded so far.
+    public var verdictCount: Int { counts.values.reduce(0, +) }
+
+    public mutating func toggle() {
+        showsB.toggle()
+    }
+
+    /// Appends one verdict to the log: label shown, verdict, video and
+    /// position. No preset name is written.
+    public mutating func record(_ verdict: Verdict, video: String, seconds: Double) throws {
+        let line = LogLine(
+            time: Self.timestamp(now()),
+            showing: visibleLabel,
+            verdict: verdict.rawValue,
+            video: video,
+            seconds: seconds.isFinite ? seconds : 0
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(line)
+        data.append(0x0A)
+        try FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: logURL.path) {
+            let handle = try FileHandle(forWritingTo: logURL)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+        } else {
+            try data.write(to: logURL, options: .atomic)
+        }
+        counts[verdict, default: 0] += 1
+    }
+
+    /// Writes the assignment and a summary of the verdicts; returns the file.
+    @discardableResult
+    public func finish() throws -> URL {
+        let a = counts[.aBetter, default: 0]
+        let b = counts[.bBetter, default: 0]
+        let same = counts[.same, default: 0]
+        var preferred = [presetA: a, presetB: b]
+        preferred["same"] = same
+        let summary = Summary(
+            assignment: ["A": presetA, "B": presetB],
+            verdicts: ["A": a, "B": b, "same": same],
+            preferred: preferred,
+            seed: seed,
+            started: Self.timestamp(startedAt),
+            finished: Self.timestamp(now()),
+            log: logURL.path
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try FileManager.default.createDirectory(at: assignmentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(summary).write(to: assignmentURL, options: .atomic)
+        return assignmentURL
+    }
+
+    /// One line per verdict for the console at the end of a session.
+    public var revealDescription: String {
+        let a = counts[.aBetter, default: 0]
+        let b = counts[.bBetter, default: 0]
+        let same = counts[.same, default: 0]
+        return "A = \(presetA), B = \(presetB); A better \(a), B better \(b), same \(same)"
+    }
+
+    /// SplitMix64 of the seed; its top bit decides the assignment.
+    static func swaps(seed: UInt64) -> Bool {
+        var z = seed &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z ^= z >> 31
+        return z >> 63 == 1
+    }
+
+    private static func timestamp(_ date: Date) -> String {
+        ISO8601DateFormatter().string(from: date)
+    }
+
+    private struct LogLine: Encodable {
+        var time: String
+        var showing: String
+        var verdict: String
+        var video: String
+        var seconds: Double
+    }
+
+    private struct Summary: Encodable {
+        var assignment: [String: String]
+        var verdicts: [String: Int]
+        var preferred: [String: Int]
+        var seed: UInt64
+        var started: String
+        var finished: String
+        var log: String
+    }
+}
+
+/// What a key does while a blind session is active; nil passes the key on.
+public enum BlindABKeyAction: Equatable, Sendable {
+    /// X: switch between A and B.
+    case switchPreset
+    /// 1: A better, 2: B better, 0: same.
+    case verdict(BlindABSession.Verdict)
+    /// B, 6 and 7 would show a named preset.
+    case disabled
+
+    public init?(keyCode: UInt16) {
+        switch keyCode {
+        case 7: self = .switchPreset
+        case 18: self = .verdict(.aBetter)
+        case 19: self = .verdict(.bBetter)
+        case 29: self = .verdict(.same)
+        case 11, 22, 26: self = .disabled
+        default: return nil
+        }
+    }
+}

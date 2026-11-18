@@ -255,14 +255,29 @@ public final class PlayerSettingsPanel: NSObject {
         panel.setContentSize(stack.fittingSize)
     }
 
+    /// The preset popup's entry during a blind comparison; it names no preset.
+    static let blindPresetTitle = "블라인드 A/B 중 (숨김)"
+
+    /// `blind`: a blind comparison runs, so the preset popup shows
+    /// `blindPresetTitle` and is disabled instead of showing the preset.
     public func show(preset: String, sdrTransfer: HDRSDRTransferInterpretation, upscale: HDRUpscaleMode,
-                     skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights, isStillImage: Bool = false) {
+                     skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights, isStillImage: Bool = false,
+                     blind: Bool = false) {
         if let index = HDRAreaHighlights.allCases.firstIndex(of: areaHighlights) { areaPopup.selectItem(at: index) }
         // Images are sRGB: the SDR decode choice applies to video only.
         sdrPopup.isEnabled = !isStillImage
         if let index = HDRSkinProtection.allCases.firstIndex(of: skinProtection) { skinPopup.selectItem(at: index) }
-        if let index = presetPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == preset }) {
-            presetPopup.selectItem(at: index)
+        let blindIndex = presetPopup.itemArray.firstIndex(where: { $0.representedObject == nil })
+        if blind {
+            if blindIndex == nil { presetPopup.insertItem(withTitle: Self.blindPresetTitle, at: 0) }
+            presetPopup.selectItem(at: 0)
+            presetPopup.isEnabled = false
+        } else {
+            if let blindIndex { presetPopup.removeItem(at: blindIndex) }
+            presetPopup.isEnabled = true
+            if let index = presetPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == preset }) {
+                presetPopup.selectItem(at: index)
+            }
         }
         sdrPopup.selectItem(at: Self.sdrChoices.firstIndex(where: { $0.0 == sdrTransfer }) ?? 1)
         if let index = HDRUpscaleMode.allCases.firstIndex(of: upscale) { upscalePopup.selectItem(at: index) }
