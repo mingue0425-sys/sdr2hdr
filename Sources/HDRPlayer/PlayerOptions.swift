@@ -87,7 +87,8 @@ public struct PlayerOptions: Equatable, Sendable {
     /// `calibrated-v7-youtube` (v6 plus the decode trim),
     /// `calibrated-v8-youtube` (v6 with the decode trim at tone 0.9, searched
     /// under the dark gate), `calibrated-v9-youtube` (v6 with the static 17^3
-    /// LUT trim at tone 0.95, searched the same way) and
+    /// LUT trim at tone 0.95, searched the same way), `calibrated-v10-youtube`
+    /// (v6 with youtube-hlg-lut-v2 and its ICtCp colour offsets at tone 1) and
     /// `experimental-youtube-tone-trim` / `experimental-youtube-lut` (not
     /// calibrated) are selectable with `--preset` or in settings; none is the
     /// default.

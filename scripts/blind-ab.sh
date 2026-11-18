@@ -15,7 +15,7 @@
 #   base64 -D -i .build/blind-ab/blind-ab-<time>-<tag>.seal
 #
 # Usage: scripts/blind-ab.sh VIDEO PRESET_A PRESET_B [extra HDRPlayer options]
-#   e.g. scripts/blind-ab.sh clip.mp4 experimental-youtube-v10-selected calibrated-v9-youtube
+#   e.g. scripts/blind-ab.sh clip.mp4 calibrated-v10-youtube calibrated-v9-youtube
 set -euo pipefail
 if [ "$#" -lt 3 ]; then
   echo "usage: $0 VIDEO PRESET_A PRESET_B [extra HDRPlayer options]" >&2

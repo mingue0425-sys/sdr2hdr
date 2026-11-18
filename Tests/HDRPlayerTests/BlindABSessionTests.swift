@@ -4,7 +4,7 @@ import XCTest
 @testable import HDRPlayerKit
 
 final class BlindABSessionTests: XCTestCase {
-    private let pair = BlindABPair(first: "experimental-youtube-v10-selected", second: "calibrated-v9-youtube")
+    private let pair = BlindABPair(first: "calibrated-v10-youtube", second: "calibrated-v9-youtube")
     private let fixedNow: @Sendable () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }
 
     private func makeDirectory() throws -> URL {
@@ -123,7 +123,7 @@ final class BlindABSessionTests: XCTestCase {
         let directory = try makeDirectory().appendingPathComponent("logs", isDirectory: true)
         let options = try PlayerOptions.parse(arguments: [
             "HDRPlayer", "/tmp/video.mp4", "--sdr-transfer", "youtube-hlg-v2",
-            "--blind-ab", "experimental-youtube-v10-selected,Calibrated-V9-YouTube",
+            "--blind-ab", "calibrated-v10-youtube,Calibrated-V9-YouTube",
             "--blind-ab-log", directory.path, "--blind-ab-seed", "42"
         ])
         XCTAssertEqual(options.blindAB, pair)
@@ -142,7 +142,7 @@ final class BlindABSessionTests: XCTestCase {
         XCTAssertEqual(PlayerOptions().blindABLog, ".build/blind-ab")
 
         XCTAssertThrowsError(try PlayerOptions.parse(arguments: [
-            "HDRPlayer", "/tmp/video.mp4", "--blind-ab", "experimental-youtube-v10-selected,no-such-preset"
+            "HDRPlayer", "/tmp/video.mp4", "--blind-ab", "calibrated-v10-youtube,no-such-preset"
         ])) { error in
             XCTAssertEqual(error as? HDRPlayerCLIError, .unsupportedPreset("no-such-preset"))
         }
@@ -150,7 +150,7 @@ final class BlindABSessionTests: XCTestCase {
             XCTAssertThrowsError(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--blind-ab", bad]), bad)
         }
         XCTAssertThrowsError(try PlayerOptions.parse(arguments: [
-            "HDRPlayer", "/tmp/video.mp4", "--blind-ab", "calibrated-v9-youtube,experimental-youtube-v10-selected",
+            "HDRPlayer", "/tmp/video.mp4", "--blind-ab", "calibrated-v9-youtube,calibrated-v10-youtube",
             "--controlled-ab"
         ]), "a controlled comparison shows its own named presets")
         XCTAssertThrowsError(try PlayerOptions.parse(arguments: [

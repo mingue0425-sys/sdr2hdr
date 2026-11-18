@@ -38,9 +38,9 @@ final class YouTubeTrimTests: XCTestCase {
             XCTAssertEqual(preset.youtubeToneTrim, 0)
             XCTAssertEqual(preset.youtubeChromaTrim, 0)
         }
-        // Seven presets have a trim: calibrated-v7/v8/v9-youtube, the experimental tone-trim and LUT ones and the two v10 ones.
-        let trimmed = ["calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "experimental-youtube-tone-trim",
-                       "experimental-youtube-lut", "experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"]
+        // Six presets have a trim: calibrated-v7/v8/v9/v10-youtube and the experimental tone-trim and LUT ones.
+        let trimmed = ["calibrated-v7-youtube", "calibrated-v8-youtube", "calibrated-v9-youtube", "calibrated-v10-youtube",
+                       "experimental-youtube-tone-trim", "experimental-youtube-lut"]
         for name in trimmed {
             XCTAssertGreaterThan(HDRPresetResolver.configuration(for: name)?.youtubeToneTrim ?? 0, 0, name)
             XCTAssertGreaterThan(HDRPresetResolver.configuration(for: name)?.youtubeChromaTrim ?? 0, 0, name)

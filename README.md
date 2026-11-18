@@ -216,6 +216,22 @@ equivalent ffmpeg command instead.
 - Known limit: pure white comes out about 13% dimmer than a slightly yellow near-white, so a warm clipped light can show a slightly dimmer core. See the report.
 - Same decode rules as v7 and v8. GPU: 3.48 ms per 4K frame on an M2 (v8 3.29 ms, v6 2.72 ms).
 
+**Preset `calibrated-v10-youtube` (opt-in: `--preset calibrated-v10-youtube` or the settings window; the default stays v6).**
+- v6 with the decode correction read from a new static 17³ table (youtube-hlg-lut-v2), fitted only on uploads that pass a pair-quality check, plus two ICtCp colour offsets per knot limited to Display P3, at tone 1 and chroma 1. Chosen by v9's tone × level search and gates and by the owner by eye over a BT.709-capped rival.
+- One-shot Test, 17 new 4K uploads (3 KBS Kpop, 14 fancams; 50 windows) seen by no calibration, fit or search (`docs/YOUTUBE_LUT_V10_PRESET_REPORT.md`):
+
+  | | on screen (absolute) | shape only |
+  |---|---:|---:|
+  | `calibrated-v6-youtube` | 0.0950 | 0.0971 |
+  | `calibrated-v9-youtube` | 0.0694 | 0.0697 |
+  | `calibrated-v10-youtube` | **0.0669** | **0.0669** |
+
+- About 4% better than v9 on Test (8% on Validation), and mostly colour: the colour part of ΔE ITP falls by 21% against v9 (8.16 against 10.38), with fewer over- and under-saturated pixels. 41 of 50 windows improve on v9; none is more than 10% worse.
+- On the three KBS Kpop uploads alone it does not beat v9 (+0.6%), and on the four Mintt fancams from Kuala Lumpur (three from one concert) it is 3% worse. See the report.
+- The player maps from its real peak, about 5.38× SDR white, not level × headroom (8.17×).
+- Same decode rules as v7–v9. GPU: +1.42 ms per 4K frame over v9 on an M2 (4.90 ms against 3.48 ms).
+- Making v10 the player's default is a planned follow-up; until then the default stays `calibrated-v6-youtube`.
+
 **Preset `experimental-youtube-tone-trim` (opt-in, experimental).**
 - v6 with the same decode correction at tone 0.75 and chroma 1 and the level raised by 10%. Shadows and dark backgrounds are darker, as in the HDR rendition.
 - It is not a calibrated preset. On Validation it scores 0.085 against v6's 0.101 (absolute) and 0.085 against 0.105 (shape), but v7's search did not select it (it failed one Tune gate, black crush) and it was never scored on Test. Under v8's new dark gate it passes every gate (it is v8's grid point `grid_t075_l1100`); v8 is the stronger tone setting that search selected. Near-black contrast loss and structure error are higher than v6's. See "A stronger candidate the gate rejected" in the report.

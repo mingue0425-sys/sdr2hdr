@@ -13,7 +13,7 @@
 #
 # Usage: scripts/render-youtube-preset-sheets.sh
 #        BASE=calibrated-v5 COMPARE=calibrated-v6-youtube OUT=.build/tmp/youtube-preset-sheets scripts/render-youtube-preset-sheets.sh
-#        BASE=calibrated-v9-youtube COMPARE=experimental-youtube-v10-selected SHEET_COLOUR=p3 \
+#        BASE=calibrated-v9-youtube COMPARE=calibrated-v10-youtube SHEET_COLOUR=p3 \
 #          WINDOWS_FILE=.build/tmp/v10-sheet-windows.txt MANIFEST=data_video/youtube-4k-v10/manifest.json \
 #          OUT=.build/tmp/youtube-v10-sheets scripts/render-youtube-preset-sheets.sh
 # Output: $OUT/<pair id>_t<seconds>_<BASE>_vs_<COMPARE>.png (not committed); an existing one is skipped (resume).

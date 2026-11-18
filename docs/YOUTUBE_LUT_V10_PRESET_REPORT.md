@@ -36,12 +36,14 @@ static 17³ table, youtube-hlg-lut-v2, at tone 1 and output level 6.933975:
     - rival: −4.7% → −0.9%.
 - The candidate beats the rival by 2.7% on both yardsticks and by 20.7% on colour. It is better in 46 of 50 windows; the
   worst window is `RIDOa6abW0c` w70 at 1.013.
-- **Outcome rule (owner).** Both candidates passed, so the owner chooses between them by eye (see "Judged by eye" in
+- **Outcome rule (owner).** Both candidates passed, so the owner chose between them by eye (see "Judged by eye" in
   the design), and the chosen one is registered as `calibrated-v10-youtube`.
-  - Until then, Task 21 registers both as opt-in presets: `experimental-youtube-v10-selected` and
-    `experimental-youtube-v10-rival709`.
+  - **The owner chose candidate (iii)** `lut-v2-offsets_t100_l1150` (gate (d), 2026-11-18). It is registered, opt-in,
+    as `calibrated-v10-youtube` (`HDRConfiguration.calibratedV10YouTube`). See "Owner's choice".
+  - Between the Test and the choice, both were registered as opt-in presets for the sheets and the blind A/B. Those two
+    names were removed when v10 was registered.
   - The player default stays `calibrated-v6-youtube`.
-  - The eye can choose only between these two, because both passed. No other row of the search can be promoted.
+  - The eye could choose only between these two, because both passed. No other row of the search can be promoted.
 
 Per window, absolute yardstick:
 
@@ -423,8 +425,8 @@ Each preset's real peak was measured (`TrimTestSupport.observedPeak`, 2026-11-18
 
 | preset | ceiling | white (1, 1, 1) | real peak | at code | peak / ceiling | scale → presentation peak |
 |---|---:|---:|---:|---|---:|---:|
-| `experimental-youtube-v10-selected` (`lut-v2-offsets`) | 8.17 | 5.170 | 5.3775 | (1, 1, 0.75) | 0.65846 | 0.659 → 5.382 |
-| `experimental-youtube-v10-rival709` (`lut-v2-709`) | 8.17 | 5.170 | 5.2469 | (1, 1, 0.75) | 0.64248 | 0.643 → 5.251 |
+| `calibrated-v10-youtube`, candidate (iii) (`lut-v2-offsets`) | 8.17 | 5.170 | 5.3775 | (1, 1, 0.75) | 0.65846 | 0.659 → 5.382 |
+| rival (i) (`lut-v2-709`), not registered | 8.17 | 5.170 | 5.2469 | (1, 1, 0.75) | 0.64248 | 0.643 → 5.251 |
 | `calibrated-v9-youtube`, for reference | 8.03 | 4.88 | 5.73 | (1, 1, 0.875) | — | 0.715 → 5.74 |
 
 - **The placeholder's expectation did not hold.** White is not the brightest code.
@@ -443,10 +445,48 @@ The scale applies as for v9:
 
 The core's own ceiling is unchanged, so the output Test scored is unchanged.
 
-`YouTubeV10PresetTests` checks, per preset:
+`YouTubeV10PresetTests` checks, for `calibrated-v10-youtube` (the rival's checks went with its preset name; its values
+above are recorded here only):
 - the 65³ bound and that the scale is the smallest such value;
 - the GPU path at the peak code (8-bit blue 191) and its knot neighbours, and at white: at or under the presentation
   peak, with the peak code within 1% of it.
+
+## Owner's choice
+
+**At gate (d) (2026-11-18) the owner chose candidate (iii), `lut-v2-offsets_t100_l1150`.** It is registered as
+`calibrated-v10-youtube`.
+- **What it is.** It is `results/youtube-lut-v2/selected.json`: v6's seven curve values, youtube-hlg-lut-v2 with the
+  ICtCp colour offsets (`.lutV2Offsets`) at tone 1 and chroma 1, level 6.933975, peak scale 0.659.
+- **How to use it.** It is opt-in:
+  - `HDRPlayer --preset calibrated-v10-youtube`;
+  - the settings window's preset popup (재생 설정), or HDRWindow's 프리셋 menu;
+  - `HDRSample` and `HDRBenchmark` take the same `--preset`.
+- **It belongs to `youtube-hlg-v2`, like v9.** Under `youtube-hlg` it resolves to v6, under any other decode to v5. The
+  safe SDR fallback drops the level and the trim, and the colour step with it.
+- **The rival is not registered.** Rival (i) `lut-v2-709_t100_l1150` (`rival-709.json`) also beat v9. Its Test rows,
+  peak (5.2469, scale 0.643) and cost (−0.01 ms over v9) are recorded in this report only.
+- **Both opt-in names are gone.** `experimental-youtube-v10-selected` and `experimental-youtube-v10-rival709` were
+  removed from the resolver, the configuration and the tests. `scripts/blind-ab.sh` and
+  `scripts/render-youtube-preset-sheets.sh` now name `calibrated-v10-youtube` in their examples.
+- **The defaults are unchanged.** The player keeps `calibrated-v6-youtube` (`testPlayerDefaultIsStillV6`). The tools
+  keep `calibrated-v5` (`productionDefault`, `testProductionDefaultIsStillV5`).
+
+**Display P3 sheets** (`scripts/render-youtube-preset-sheets.sh`, `SHEET_COLOUR=p3`; not committed). They are in
+`.build/tmp/youtube-v10-sheets/`: 36 sheets, 16-bit.
+- Six Validation windows, each at 2 s and 7 s (`scripts/pick_v10_sheet_windows.py`). Three windows have the largest
+  skin share and three the largest share outside BT.709.
+- Three comparisons: v9 against each candidate, and rival against candidate.
+- The sheets were made under the old opt-in names.
+
+**Blind A/B tallies: not shared yet.** The owner has not shared any `scripts/blind-ab.sh` summaries. The choice above
+was made at gate (d) without them.
+
+## Next steps
+
+- **Make v10 the player's default (owner: yes, as a follow-up).** This plan does not change it. The follow-up changes
+  `PlayerOptions.defaultPreset` and the tests that pin v6 (`testPlayerDefaultIsStillV6` and the default checks in
+  `YouTubePresetTests`). The tools' default stays `calibrated-v5`.
+- Add the blind A/B tallies to this report if the owner shares them.
 
 ## Cost
 

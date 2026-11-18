@@ -398,7 +398,7 @@ final class PlayerLogicTests: XCTestCase {
         }
         let controller = try PlaybackController(url: nil, configuration: .calibratedV4, device: device)
         XCTAssertNil(controller.blindLabel)
-        var options = PlayerOptions(preset: "experimental-youtube-v10-selected")
+        var options = PlayerOptions(preset: "calibrated-v10-youtube")
         options.areaHighlights = .weak
         let blind = try options.baseConfiguration()
         XCTAssertTrue(controller.showBlindPreset(blind, label: "A"))
@@ -450,7 +450,7 @@ final class PlayerLogicTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("blind-ab-app-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        let pair = BlindABPair(first: "experimental-youtube-v10-selected", second: "calibrated-v9-youtube")
+        let pair = BlindABPair(first: "calibrated-v10-youtube", second: "calibrated-v9-youtube")
         var options = PlayerOptions()
         options.blindAB = pair
         options.blindABSeed = 5

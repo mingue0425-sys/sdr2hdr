@@ -270,16 +270,17 @@ final class YouTubePresetTests: XCTestCase {
                        fallback.masteringHeadroom, accuracy: 1e-6)
     }
 
-    /// The two v10 Test winners, opt-in until the owner chooses one by eye.
+    /// `calibrated-v10-youtube`, the v10 Test winner the owner chose by eye
+    /// (opt-in; the player default stays v6).
     private let v10Candidates: [(name: String, preset: HDRConfiguration, table: HDRYouTubeTrimTable)] = [
-        ("experimental-youtube-v10-selected", .experimentalYouTubeV10Selected, .lutV2Offsets),
-        ("experimental-youtube-v10-rival709", .experimentalYouTubeV10Rival709, .lutV2Chroma709)
+        ("calibrated-v10-youtube", .calibratedV10YouTube, .lutV2Offsets)
     ]
 
-    /// Each v10 candidate is listed (the popup and HDRWindow read
-    /// `supportedPresetNames`), maps from its real peak, and follows the
-    /// decode like v9; the player default stays v6.
+    /// v10 is listed (the popup and HDRWindow read `supportedPresetNames`),
+    /// maps from its real peak, and follows the decode like v9; the player
+    /// default stays v6.
     func testV10IsSelectable() throws {
+        XCTAssertEqual(HDRPresetResolver.configuration(for: "calibrated-v10-youtube"), .calibratedV10YouTube)
         for (name, preset, table) in v10Candidates {
             XCTAssertTrue(HDRPresetResolver.supportedPresetNames.contains(name), name)
             var options = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", name])
@@ -303,7 +304,7 @@ final class YouTubePresetTests: XCTestCase {
         XCTAssertEqual(PlayerOptions.defaultPreset, "calibrated-v6-youtube")
     }
 
-    /// Without active EDR each v10 candidate falls back like v6: no level,
+    /// Without active EDR v10 falls back like v6: no level,
     /// no trim (so no colour step), plain headroom.
     func testV10SafeSDRFallbackDropsLevelAndTrim() {
         let sdr = DisplayCapabilities(screenName: "SDR", potentialHeadroom: 1, currentHeadroom: 1, referenceHeadroom: 1, refreshRate: 60)

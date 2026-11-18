@@ -3,13 +3,11 @@ import simd
 import XCTest
 @testable import HDRCore
 
-/// The two frozen v10 candidates, both of which beat v6 and v9 on the v10
+/// `calibrated-v10-youtube`: `lut-v2-offsets_t100_l1150`
+/// (`results/youtube-lut-v2/selected.json`), the frozen candidate the owner
+/// chose by eye at gate (d) (2026-11-18). It beat v6 and v9 on the v10
 /// one-shot Test (`results/youtube-lut-v2/test.json`, `CANDIDATE_BEATS_V9`).
-/// Until the owner chooses one by eye, both are opt-in experimental presets:
-/// - `experimental-youtube-v10-selected`: `lut-v2-offsets_t100_l1150`
-///   (`results/youtube-lut-v2/selected.json`);
-/// - `experimental-youtube-v10-rival709`: `lut-v2-709_t100_l1150`
-///   (`results/youtube-lut-v2/rival-709.json`).
+/// The rival (`lut-v2-709_t100_l1150`) is recorded in the report only.
 final class YouTubeV10PresetTests: XCTestCase {
     private let decode = HDRTransferFunction.youtubeHLGInverseLuminanceGain
 
@@ -21,15 +19,12 @@ final class YouTubeV10PresetTests: XCTestCase {
         let peak: Float
     }
 
-    private let selected = Candidate(name: "experimental-youtube-v10-selected", preset: .experimentalYouTubeV10Selected,
-                                     table: .lutV2Offsets, peak: 5.382)
-    private let rival709 = Candidate(name: "experimental-youtube-v10-rival709", preset: .experimentalYouTubeV10Rival709,
-                                     table: .lutV2Chroma709, peak: 5.251)
+    private let v10 = Candidate(name: "calibrated-v10-youtube", preset: .calibratedV10YouTube,
+                                table: .lutV2Offsets, peak: 5.382)
 
     // MARK: - Frozen shape
 
-    func testV10SelectedIsItsFrozenShapeOnV6() throws { try assertFrozenShapeOnV6(selected) }
-    func testV10Rival709IsItsFrozenShapeOnV6() throws { try assertFrozenShapeOnV6(rival709) }
+    func testV10IsItsFrozenShapeOnV6() throws { try assertFrozenShapeOnV6(v10) }
 
     /// v6's seven curve values plus the frozen level, tone 1, chroma 1 and table.
     private func assertFrozenShapeOnV6(_ candidate: Candidate, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -53,10 +48,19 @@ final class YouTubeV10PresetTests: XCTestCase {
         XCTAssertEqual(rest, .calibratedV6YouTube, "v6's seven curve values", file: file, line: line)
     }
 
+    /// The opt-in names of the two Test winners were removed once the owner chose.
+    func testExperimentalV10NamesAreGone() {
+        for name in ["experimental-youtube-v10-selected", "experimental-youtube-v10-rival709"] {
+            XCTAssertNil(HDRPresetResolver.configuration(for: name), name)
+            XCTAssertFalse(HDRPresetResolver.supportedPresetNames.contains(name), name)
+            XCTAssertFalse(HDRPresetResolver.youtubeDecodePresets.contains(name), name)
+            XCTAssertFalse(HDRPresetResolver.youtubeTrimPresets.contains(name), name)
+        }
+    }
+
     // MARK: - Decode
 
-    func testV10SelectedFollowsTheDecode() { assertFollowsTheDecode(selected) }
-    func testV10Rival709FollowsTheDecode() { assertFollowsTheDecode(rival709) }
+    func testV10FollowsTheDecode() { assertFollowsTheDecode(v10) }
 
     /// Like v7, v8 and v9 it belongs to youtube-hlg-v2.
     private func assertFollowsTheDecode(_ candidate: Candidate, file: StaticString = #filePath, line: UInt = #line) {
@@ -74,16 +78,14 @@ final class YouTubeV10PresetTests: XCTestCase {
 
     // MARK: - Peak
 
-    func testV10SelectedPresentationPeakIsItsRealPeak() { assertPresentationPeakIsItsRealPeak(selected) }
-    func testV10Rival709PresentationPeakIsItsRealPeak() { assertPresentationPeakIsItsRealPeak(rival709) }
+    func testV10PresentationPeakIsItsRealPeak() { assertPresentationPeakIsItsRealPeak(v10) }
 
     /// The presentation maps from the real 65^3 peak (colour step and P3
     /// limit included): the scale is the smallest three-decimal value whose
     /// peak is at or above the observed one. The core's ceiling, level x
     /// headroom (8.17x, what Test scored), is unchanged.
-    /// Printed observed peaks (2026-11-18): selected 5.3774714 (0.65846 of
-    /// the ceiling, scale 0.659), rival709 5.2468963 (0.64248, scale 0.643),
-    /// both at the code (1, 1, 0.75); white reaches 5.1696 in both.
+    /// Printed observed peak (2026-11-18): 5.3774714 (0.65846 of the
+    /// ceiling, scale 0.659) at the code (1, 1, 0.75); white reaches 5.1696.
     private func assertPresentationPeakIsItsRealPeak(_ candidate: Candidate, file: StaticString = #filePath, line: UInt = #line) {
         let preset = candidate.preset
         let ceiling = preset.effectiveOutputCeiling(for: decode)
@@ -106,8 +108,7 @@ final class YouTubeV10PresetTests: XCTestCase {
 
     // MARK: - GPU
 
-    func testV10SelectedGPUPeakStaysUnderThePresentationPeak() throws { try assertGPUPeakStaysUnderThePresentationPeak(selected) }
-    func testV10Rival709GPUPeakStaysUnderThePresentationPeak() throws { try assertGPUPeakStaysUnderThePresentationPeak(rival709) }
+    func testV10GPUPeakStaysUnderThePresentationPeak() throws { try assertGPUPeakStaysUnderThePresentationPeak(v10) }
 
     /// The GPU path at the brightest codes stays at or under the presentation
     /// peak: the yellow-white (1, 1, 0.75) where the 65^3 sweep peaks (blue
@@ -133,7 +134,8 @@ final class YouTubeV10PresetTests: XCTestCase {
 
     // MARK: - Defaults
 
-    /// Neither candidate becomes a default.
+    /// v10 is opt-in: the tools' default stays v5 (the player's, v6, is
+    /// pinned by `YouTubePresetTests.testPlayerDefaultIsStillV6`).
     func testProductionDefaultIsStillV5() {
         XCTAssertEqual(HDRPresetResolver.productionDefault, "calibrated-v5")
     }
