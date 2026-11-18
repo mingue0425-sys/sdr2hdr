@@ -10,8 +10,8 @@ import simd
 import UniformTypeIdentifiers
 
 /// Renders one frame of a video as the player would, with area-aware
-/// highlights off and on, and writes them side by side to an 8-bit PNG for
-/// inspection:
+/// highlights off and on, and writes them side by side to a PNG for
+/// inspection (8-bit sRGB, or 16-bit Display P3 with `colour: .p3`):
 ///
 ///     off | on | reduction
 ///
@@ -30,6 +30,14 @@ import UniformTypeIdentifiers
 /// image. The third panel is `1 - on/off` luminance: white where the feature
 /// removed the most.
 enum AreaSheet {
+    /// The sheet's colour space. `.srgb`: panels converted to BT.709 (negative
+    /// channels clipped) and written as an 8-bit sRGB PNG. `.p3`: converted to
+    /// Display P3 instead (clipped at the P3 gamut edge, not BT.709), encoded
+    /// with the sRGB transfer and written as a 16-bit RGB PNG tagged Display P3.
+    enum Colour: String {
+        case srgb, p3
+    }
+
     struct Summary {
         var frameSeconds: Double
         var width: Int
@@ -46,7 +54,8 @@ enum AreaSheet {
         input: URL, output: URL, seconds: Double, options baseOptions: PlayerOptions, displayHeadroom: Float = 2.0,
         compareTransfer: HDRSDRTransferInterpretation? = nil,
         comparePreset: String? = nil,
-        chromaExpansion: (off: Float?, on: Float?) = (nil, nil)
+        chromaExpansion: (off: Float?, on: Float?) = (nil, nil),
+        colour: Colour = .srgb
     ) async throws -> Summary {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
@@ -81,14 +90,14 @@ enum AreaSheet {
         let precision = await HDRDecodePrecisionResolver.resolve(asset: asset, requested: .automatic)
         return try render(asset: asset, track: track, precision: precision.resolved, output: output, seconds: seconds,
                           offConfiguration: offConfiguration, onConfiguration: onConfiguration,
-                          displayHeadroom: displayHeadroom, device: device, queue: queue)
+                          displayHeadroom: displayHeadroom, colour: colour, device: device, queue: queue)
     }
 
     /// The synchronous part: decode up to the frame, convert it both ways, compose and write.
     private static func render(
         asset: AVURLAsset, track: AVAssetTrack, precision: HDRResolvedDecodePrecision, output: URL, seconds: Double,
         offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration, displayHeadroom: Float,
-        device: MTLDevice, queue: MTLCommandQueue
+        colour: Colour, device: MTLDevice, queue: MTLCommandQueue
     ) throws -> Summary {
         let reader = try AVAssetReader(asset: asset)
         // Half a second of lead-in lets the scene statistics settle as in playback.
@@ -136,8 +145,10 @@ enum AreaSheet {
         let panelWidth = frame.width / step, panelHeight = frame.height / step
         let gap = 4
         let sheetWidth = panelWidth * 3 + gap * 2
-        var bytes = [UInt8](repeating: 0, count: sheetWidth * panelHeight * 4)
-        let toBT709 = simd_inverse(HDRColorMath.bt709ToBT2020)
+        // sRGB: 8-bit RGBX; Display P3: 16-bit RGB.
+        var bytes = [UInt8](repeating: 0, count: colour == .srgb ? sheetWidth * panelHeight * 4 : 0)
+        var words = [UInt16](repeating: 0, count: colour == .p3 ? sheetWidth * panelHeight * 3 : 0)
+        let toOutput = colour == .p3 ? HDRColorMath.bt2020ToDisplayP3 : simd_inverse(HDRColorMath.bt709ToBT2020)
         // Video frames are BT.709-tagged; each panel maps from its own real peak.
         func ceiling(_ configuration: HDRConfiguration) -> Float {
             configuration.effectivePresentationPeak(for: HDRTransferFunction.bt709.interpreted(by: configuration.sdrTransferInterpretation))
@@ -159,14 +170,20 @@ enum AreaSheet {
             }
             return (simd_clamp(out, .zero, SIMD3(repeating: displayHeadroom)), mapped, source)
         }
-        func encode(_ linear: Float) -> UInt8 {
+        func transfer(_ linear: Float) -> Float {
             let v = min(max(linear, 0), 1)
-            let s = v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
-            return UInt8((s * 255).rounded())
+            return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
         }
         func put(_ x: Int, _ y: Int, _ rgb: SIMD3<Float>) {
-            let i = (y * sheetWidth + x) * 4
-            bytes[i] = encode(rgb.x); bytes[i + 1] = encode(rgb.y); bytes[i + 2] = encode(rgb.z); bytes[i + 3] = 255
+            switch colour {
+            case .srgb:
+                let i = (y * sheetWidth + x) * 4
+                for c in 0..<3 { bytes[i + c] = UInt8((transfer(rgb[c]) * 255).rounded()) }
+                bytes[i + 3] = 255
+            case .p3:
+                let i = (y * sheetWidth + x) * 3
+                for c in 0..<3 { words[i + c] = UInt16((transfer(rgb[c]) * 65535).rounded()) }
+            }
         }
 
         var count = 0.0
@@ -174,8 +191,8 @@ enum AreaSheet {
             for px in 0..<panelWidth {
                 let index = ((py * step) * frame.width + px * step) * 4
                 let off = display(frame.off, index, offMastering), on = display(frame.on, index, onMastering)
-                put(px, py, simd_max(toBT709 * off.rgb, .zero) / displayHeadroom)
-                put(panelWidth + gap + px, py, simd_max(toBT709 * on.rgb, .zero) / displayHeadroom)
+                put(px, py, simd_max(toOutput * off.rgb, .zero) / displayHeadroom)
+                put(panelWidth + gap + px, py, simd_max(toOutput * on.rgb, .zero) / displayHeadroom)
                 let reduction = off.sourceLuminance > 1e-4 ? max(1 - on.sourceLuminance / off.sourceLuminance, 0) : 0
                 put(2 * (panelWidth + gap) + px, py, SIMD3(repeating: reduction))
                 count += 1
@@ -189,10 +206,16 @@ enum AreaSheet {
         summary.changedShare /= count; summary.offMean /= count; summary.onMean /= count
         summary.offBrightShare /= count; summary.onBrightShare /= count
 
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-              let image = CGImage(width: sheetWidth, height: panelHeight, bitsPerComponent: 8, bitsPerPixel: 32,
-                                  bytesPerRow: sheetWidth * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        let data = colour == .p3 ? words.withUnsafeBytes { Data($0) } : Data(bytes)
+        let bits = colour == .p3 ? 16 : 8, channels = colour == .p3 ? 3 : 4
+        let space = CGColorSpace(name: colour == .p3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
+        let bitmapInfo = colour == .p3
+            ? CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
+            : CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(width: sheetWidth, height: panelHeight, bitsPerComponent: bits,
+                                  bitsPerPixel: bits * channels, bytesPerRow: sheetWidth * channels * bits / 8,
+                                  space: space, bitmapInfo: bitmapInfo,
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
               let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             throw NSError(domain: "HDRSample", code: 12, userInfo: [NSLocalizedDescriptionKey: "Cannot create \(output.path)"])

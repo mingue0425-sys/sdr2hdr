@@ -251,7 +251,7 @@ private func run(arguments: [String]) async throws {
         return
     }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--sheet-colour srgb|p3]"])
     }
     // Area-aware highlights comparison sheet: the frame at --at seconds as
     // the player renders it, off | on | reduction, written to a PNG.
@@ -278,10 +278,16 @@ private func run(arguments: [String]) async throws {
         if let comparePreset, HDRPresetResolver.configuration(for: comparePreset) == nil {
             throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "Unsupported preset: \(comparePreset)"])
         }
+        // 8-bit sRGB (default) or 16-bit Display P3 (colour beyond BT.709 kept).
+        let colourName = argumentValue("--sheet-colour", in: arguments) ?? AreaSheet.Colour.srgb.rawValue
+        guard let colour = AreaSheet.Colour(rawValue: colourName) else {
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "Unsupported sheet colour: \(colourName) (srgb or p3)"])
+        }
         let seconds = Double(argumentValue("--at", in: arguments) ?? "0") ?? 0
         let summary = try await AreaSheet.write(
             input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: sheetPath), seconds: seconds, options: options,
-            compareTransfer: compareTransfer, comparePreset: comparePreset, chromaExpansion: (offChroma, onChroma)
+            compareTransfer: compareTransfer, comparePreset: comparePreset, chromaExpansion: (offChroma, onChroma),
+            colour: colour
         )
         print(String(
             format: "area sheet %@: frame %.2fs %dx%d, changed %.1f%% of pixels, display mean %.3f -> %.3f, max %.2f -> %.2f, above 1.5x white %.1f%% -> %.1f%%",
