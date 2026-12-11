@@ -47,10 +47,12 @@ def encode(t, block_rows_16_from=None, noise=None):
     return np.clip(out, 0, 255)
 
 
-def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0, grain_std=0.0):
+def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0, grain_std=0.0, pan=0):
     """(source codes, truth) per frame. Detail patterns are fixed over time, like real static texture. grain_std > 0
     adds Gaussian film grain over the whole frame, new every frame, after the codec's DC-only choice; the truth
-    returned is then the grain-free picture (what the staircase should become)."""
+    returned is then the grain-free picture (what the staircase should become). pan > 0 moves the whole picture
+    pan px to the right per frame (wrapping), before coding, so detail and edges move; region masks then move
+    with it (see region_at)."""
     rng = np.random.default_rng(seed)
     detail = rng.uniform(-2, 2, size=(height, width))
     grain = rng.uniform(-0.5, 0.5, size=(height, width))
@@ -65,6 +67,8 @@ def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0, grain_s
         t[r] += 2.0
         r = REGIONS['grain']
         t[r] += grain[r]
+        if pan:
+            t = np.roll(t, pan * f, axis=1)
         noise = rng.normal(0.0, grain_std, size=(height, width)) if grain_std > 0 else None
         sources.append(encode(t, block_rows_16_from=height - height // 3 // 16 * 16, noise=noise))
         truths.append(t)
@@ -78,3 +82,11 @@ def staircase(height=256, width=512, codes_over_height=4.0, block=32):
     for top in range(0, height, block):
         y[top:top + block, :] = np.rint(g[top:top + block].mean())
     return y, np.broadcast_to(g[:, None], (height, width)).copy()
+
+
+def region_at(shape, names, frame=0, pan=0):
+    """Mask of the named REGIONS as they sit in frame `frame` of a make_frames(pan=...) sequence."""
+    m = np.zeros(shape, dtype=bool)
+    for name in names:
+        m[REGIONS[name]] = True
+    return np.roll(m, pan * frame, axis=1) if pan else m

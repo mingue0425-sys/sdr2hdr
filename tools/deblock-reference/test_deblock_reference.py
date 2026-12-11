@@ -14,6 +14,7 @@ import deblock_reference as ref  # noqa: E402
 import metrics  # noqa: E402
 import synthetic  # noqa: E402
 import compare  # noqa: E402
+import temporal  # noqa: E402
 
 
 class PyramidTests(unittest.TestCase):
@@ -130,6 +131,62 @@ class GateAndGrainGuardTests(unittest.TestCase):
         for gate in ('union', 'gradient'):
             out = ref.deblock(sources[0], '128', strength=1.0, gate=gate, keep_grain=True)
             self.assertLessEqual(metrics.max_added_step(out, sources[0], mask), 0.25, gate)
+
+
+class TemporalTests(unittest.TestCase):
+    def test_cell_plane_is_exact_on_a_plane_and_on_partial_cells(self):
+        yy, xx = np.mgrid[0:21, 0:30].astype(np.float64)
+        y = 100 + 0.1 * xx - 0.05 * yy
+        np.testing.assert_allclose(ref.cell_plane(y), y, atol=1e-9)
+        flat = np.full((16, 16), 7.0)
+        np.testing.assert_allclose(ref.cell_plane(flat), flat)
+
+    def test_cells_gate_reaches_half_on_staircase_without_noise(self):
+        y, g = synthetic.staircase()
+        for variant in ('64', '128'):
+            out = ref.deblock(y, variant, strength=1.0, gate='cells')
+            self.assertLessEqual(np.abs(np.diff(out, axis=0)).max(), 0.25, variant)
+            self.assertLess(np.abs(out - g).mean(), 0.5 * np.abs(y - g).mean(), variant)
+
+    def test_cells_gate_leaves_real_edges_alone(self):
+        for x in (29, 30, 32):
+            y = np.where(np.arange(64)[None, :] < x, 100.0, 102.0) * np.ones((64, 1))
+            np.testing.assert_array_equal(ref.deblock(y, '128', strength=1.0, gate='cells'), y, f'x={x}')
+
+    def test_clean_frames_match_round_2(self):
+        sources, _ = synthetic.make_frames(height=192, width=320, frames=4)
+        t = temporal.TemporalDeblock()
+        for s in sources:
+            np.testing.assert_array_equal(t(s), ref.deblock(s, '128', 1.0, 1.0, 1.0, gate='gradient'))
+
+    def test_grainy_staircase_is_deblocked_and_keeps_its_grain(self):
+        rng = np.random.default_rng(5)
+        y0, g = synthetic.staircase(height=256, width=256)
+        t = temporal.TemporalDeblock()
+        for _ in range(10):
+            noise = rng.normal(0.0, 0.35, size=y0.shape)
+            src = np.rint(y0 + noise)
+            out = t(src)
+        # Staircase: error of the 9x9 mean against the ramp falls below half the source's.
+        e_out = np.abs(metrics.box_mean(out, 9) - g)[16:-16, 16:-16].mean()
+        e_src = np.abs(metrics.box_mean(src, 9) - g)[16:-16, 16:-16].mean()
+        self.assertLess(e_out, 0.5 * e_src)
+        # Grain: the decoded grain pattern of this frame is still in the output (regression of the high-pass).
+        grain = src - y0
+        hg = grain - metrics.box_mean(grain, 9)
+        ho = (out - y0) - metrics.box_mean(out - y0, 9)
+        self.assertGreater(float((ho * hg)[16:-16, 16:-16].sum() / (hg * hg)[16:-16, 16:-16].sum()), 0.95)
+
+    def test_moving_detail_is_not_touched(self):
+        rng = np.random.default_rng(6)
+        detail = rng.integers(-2, 3, size=(64, 400)).astype(np.float64)
+        t = temporal.TemporalDeblock()
+        for f in range(6):
+            y = np.full((64, 256), 100.0) + rng.normal(0.0, 0.35, size=(64, 256))
+            y[16:48, 64:192] += detail[16:48, 4 * f:4 * f + 128]
+            y = np.rint(y)
+            out = t(y)
+        self.assertLess(np.abs(out - y)[20:44, 72:184].mean(), 0.05)
 
 
 class MetricTests(unittest.TestCase):
