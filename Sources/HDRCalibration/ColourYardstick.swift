@@ -20,7 +20,11 @@ public enum ColourYardstick {
 
     /// The same for BT.2020 nit triples in Double.
     static func deltaEITPColour(reference: SIMD3<Double>, generated: SIMD3<Double>) -> Double {
-        let ref = HDRColorMath.ictcp(bt2020Nits: reference)
+        deltaEITPColour(referenceICtCp: HDRColorMath.ictcp(bt2020Nits: reference), generated: generated)
+    }
+
+    /// The same with the reference already in ICtCp (`ReferenceColour.exact`).
+    static func deltaEITPColour(referenceICtCp ref: SIMD3<Double>, generated: SIMD3<Double>) -> Double {
         let gen = HDRColorMath.ictcp(bt2020Nits: generated)
         return 720 * hypot((gen.y - ref.y) / 2, gen.z - ref.z)
     }

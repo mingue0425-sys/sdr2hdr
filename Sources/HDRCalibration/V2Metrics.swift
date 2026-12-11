@@ -29,8 +29,11 @@ public enum PerceptualColorV2 {
     }
 
     public static func hueError(reference: SIMD3<Float>, generated: SIMD3<Float>) -> Double {
-        let ref = ictcp(rgbNits: reference)
-        let gen = ictcp(rgbNits: generated)
+        hueError(referenceICtCp: ictcp(rgbNits: reference), generatedICtCp: ictcp(rgbNits: generated))
+    }
+
+    /// The same from ICtCp values already computed with `ictcp(rgbNits:)`.
+    static func hueError(referenceICtCp ref: SIMD3<Double>, generatedICtCp gen: SIMD3<Double>) -> Double {
         let refHue = atan2(ref.z, ref.y)
         let genHue = atan2(gen.z, gen.y)
         var delta = abs(refHue - genHue)
@@ -327,12 +330,17 @@ enum V2MetricsEvaluator {
         var under = 0
         var count = 0
         for frame in frames {
-            for (reference, generated) in zip(frame.reference.rgbNits, frame.generated.rgbNits) {
+            // Reference ICtCp is the same for every preset; prepared frames
+            // carry it (`ReferenceFrame.withColour()`). Same values either way.
+            let cached = frame.reference.colour.flatMap {
+                $0.perceptual.count == frame.reference.rgbNits.count ? $0 : nil
+            }
+            for (index, (reference, generated)) in zip(frame.reference.rgbNits, frame.generated.rgbNits).enumerated() {
                 guard reference.x.isFinite, reference.y.isFinite, reference.z.isFinite,
                       generated.x.isFinite, generated.y.isFinite, generated.z.isFinite else {
                     continue
                 }
-                let ref = PerceptualColorV2.ictcp(rgbNits: reference)
+                let ref = cached?.perceptual[index] ?? PerceptualColorV2.ictcp(rgbNits: reference)
                 let gen = PerceptualColorV2.ictcp(rgbNits: generated)
                 let refChroma = hypot(ref.y, ref.z)
                 let genChroma = hypot(gen.y, gen.z)
@@ -340,9 +348,15 @@ enum V2MetricsEvaluator {
                 let genSaturation = genChroma / max(gen.x, 0.01)
                 chromaErrors.append(abs(genChroma - refChroma))
                 saturationErrors.append(abs(genSaturation - refSaturation))
-                colourErrors.append(ColourYardstick.deltaEITPColour(reference: reference, generated: generated))
+                if let cached {
+                    colourErrors.append(ColourYardstick.deltaEITPColour(
+                        referenceICtCp: cached.exact[index], generated: SIMD3<Double>(generated)
+                    ))
+                } else {
+                    colourErrors.append(ColourYardstick.deltaEITPColour(reference: reference, generated: generated))
+                }
                 if refChroma > 0.01 && genChroma > 0.005 {
-                    let hue = PerceptualColorV2.hueError(reference: reference, generated: generated)
+                    let hue = PerceptualColorV2.hueError(referenceICtCp: ref, generatedICtCp: gen)
                     hueErrors.append(hue)
                     if refChroma > 0.08 { highChroma.append(hue) }
                     if isSkinLike(reference) { skin.append(hue) }

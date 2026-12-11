@@ -11,6 +11,9 @@ public struct ReferenceFrame {
     public let height: Int
     public let rgbNits: [SIMD3<Float>]
     public let lumaNits: [Float]
+    /// ICtCp of every sample, computed once (`withColour()`) so presets
+    /// scored against the same prepared frame reuse it; nil until then.
+    let colour: ReferenceColour?
 
     public init(timestampSeconds: Double, width: Int, height: Int, rgbNits: [SIMD3<Float>]) {
         self.timestampSeconds = timestampSeconds
@@ -18,6 +21,36 @@ public struct ReferenceFrame {
         self.height = height
         self.rgbNits = rgbNits
         self.lumaNits = rgbNits.map { simd_dot($0, HDRColorMath.bt2020Luminance) }
+        self.colour = nil
+    }
+
+    private init(_ frame: ReferenceFrame, colour: ReferenceColour) {
+        timestampSeconds = frame.timestampSeconds
+        width = frame.width
+        height = frame.height
+        rgbNits = frame.rgbNits
+        lumaNits = frame.lumaNits
+        self.colour = colour
+    }
+
+    /// The same frame with its ICtCp precomputed. The values are the exact
+    /// results the metrics would compute per preset (same functions, same
+    /// inputs), so scores do not change.
+    func withColour() -> ReferenceFrame {
+        colour == nil ? ReferenceFrame(self, colour: ReferenceColour(rgbNits)) : self
+    }
+}
+
+/// Reference-side ICtCp for the colour metrics: `perceptual` is
+/// `PerceptualColorV2.ictcp` (Float PQ), `exact` is the yardstick's
+/// `HDRColorMath.ictcp(bt2020Nits:)` in Double.
+struct ReferenceColour {
+    let perceptual: [SIMD3<Double>]
+    let exact: [SIMD3<Double>]
+
+    init(_ rgbNits: [SIMD3<Float>]) {
+        perceptual = rgbNits.map { PerceptualColorV2.ictcp(rgbNits: $0) }
+        exact = rgbNits.map { HDRColorMath.ictcp(bt2020Nits: SIMD3<Double>($0)) }
     }
 }
 
