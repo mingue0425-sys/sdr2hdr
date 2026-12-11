@@ -1087,9 +1087,7 @@ public final class PairEvaluator {
     }
 
     private static func percentile(_ values: [Float], _ fraction: Double) -> Float {
-        let sorted = values.filter(\.isFinite).sorted()
-        guard !sorted.isEmpty else { return 0 }
-        return sorted[min(max(Int(Double(sorted.count - 1) * fraction), 0), sorted.count - 1)]
+        CalibrationStatistics.percentileNearestRank(values, fraction)
     }
 
     func evaluate(

@@ -198,12 +198,12 @@ enum V6TransferInvariantMatcher {
         configuration: V6MatcherConfiguration,
         descriptorFallback: (FrameDescriptor, FrameDescriptor)? = nil
     ) -> V6MatcherComponentMetrics {
-        let luma = correlation(lhs.luma, rhs.luma)
-        let rank = correlation(lhs.rank, rhs.rank)
-        let gradient = correlation(lhs.gradient, rhs.gradient)
-        let edge = correlation(lhs.edgeMask, rhs.edgeMask)
-        let local = correlation(lhs.localContrast, rhs.localContrast)
-        let multi = zip(lhs.scales, rhs.scales).map { correlation($0.0, $0.1) }
+        let luma = CalibrationStatistics.clampedCorrelation(lhs.luma, rhs.luma)
+        let rank = CalibrationStatistics.clampedCorrelation(lhs.rank, rhs.rank)
+        let gradient = CalibrationStatistics.clampedCorrelation(lhs.gradient, rhs.gradient)
+        let edge = CalibrationStatistics.clampedCorrelation(lhs.edgeMask, rhs.edgeMask)
+        let local = CalibrationStatistics.clampedCorrelation(lhs.localContrast, rhs.localContrast)
+        let multi = zip(lhs.scales, rhs.scales).map { CalibrationStatistics.clampedCorrelation($0.0, $0.1) }
             .reduce(0, +) / Double(max(lhs.scales.count, 1))
         func positive(_ value: Double) -> Double { max(0, min(1, value)) }
         var confidence = positive(rank) * configuration.rankWeight +
@@ -231,24 +231,6 @@ enum V6TransferInvariantMatcher {
             multiScaleNCC: multi,
             confidence: confidence
         )
-    }
-
-    private static func correlation(_ lhs: [Float], _ rhs: [Float]) -> Double {
-        guard lhs.count == rhs.count, lhs.count > 1 else { return 0 }
-        let leftMean = Double(lhs.reduce(0, +)) / Double(lhs.count)
-        let rightMean = Double(rhs.reduce(0, +)) / Double(rhs.count)
-        var numerator = 0.0
-        var leftVariance = 0.0
-        var rightVariance = 0.0
-        for index in lhs.indices {
-            let left = Double(lhs[index]) - leftMean
-            let right = Double(rhs[index]) - rightMean
-            numerator += left * right
-            leftVariance += left * left
-            rightVariance += right * right
-        }
-        let denominator = sqrt(leftVariance * rightVariance)
-        return denominator > 1e-12 ? max(-1, min(1, numerator / denominator)) : 0
     }
 
     /// Normalized average ranks. Equal luminance samples must receive equal
