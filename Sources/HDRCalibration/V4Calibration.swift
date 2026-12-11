@@ -2599,18 +2599,6 @@ public final class CalibrationV4Runner {
     }
 
 
-    private func halton(_ index: Int, base: Int) -> Double {
-        var result = 0.0
-        var fraction = 1.0
-        var value = index
-        while value > 0 {
-            fraction /= Double(base)
-            result += fraction * Double(value % base)
-            value /= base
-        }
-        return result
-    }
-
     private func improvement(_ baseline: Double, _ candidate: Double) -> Double {
         V4PromotionMath.improvementRatio(baseline: baseline, candidate: candidate)
     }

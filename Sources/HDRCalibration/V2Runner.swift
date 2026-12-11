@@ -1012,16 +1012,6 @@ public final class CalibrationV2Runner {
         )
     }
 
-    private func halton(_ index: Int, base: Int) -> Double {
-        var result = 0.0, fraction = 1.0, value = index
-        while value > 0 {
-            fraction /= Double(base)
-            result += fraction * Double(value % base)
-            value /= base
-        }
-        return result
-    }
-
     private func candidate(id: String, stage: String, parameters: CalibrationParameters, tune: V2DatasetEvaluation, baseline: V2DatasetEvaluation) -> V2CandidateEvaluation {
         let safe = tune.metrics.objective.isFinite &&
             tune.metrics.clippingRatio <= max(0.05, baseline.metrics.clippingRatio + 0.02) &&

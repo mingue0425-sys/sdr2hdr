@@ -421,16 +421,6 @@ public final class CalibrationV3Runner {
         }
     }
 
-    private func halton(_ index: Int, base: Int) -> Double {
-        var result = 0.0, fraction = 1.0, value = index
-        while value > 0 {
-            fraction /= Double(base)
-            result += fraction * Double(value % base)
-            value /= base
-        }
-        return result
-    }
-
     private func metricRange(_ values: [Double]) -> Double {
         guard let minimum = values.min(), let maximum = values.max() else { return 0 }
         return maximum - minimum
