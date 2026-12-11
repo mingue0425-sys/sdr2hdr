@@ -498,6 +498,8 @@ public enum PresetStudy {
             return url(candidatePath)
         }
         guard phases.contains(phase) else { throw CalibrationError.invalidManifest("preset-study: unknown phase \(phase)") }
+        // [scoring-parallel] SDR2HDR_SCORING_THREADS / SDR2HDR_SCORING_PARALLEL=0.
+        log(ScoringParallelism.summary)
         switch phase {
         case "window-offsets":
             try await windowOffsets(manifestURL: try manifest(), output: output, device: device, resume: options.resume)
