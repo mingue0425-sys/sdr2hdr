@@ -251,7 +251,41 @@ private func run(arguments: [String]) async throws {
         return
     }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3] | --input /path/to/video --source-study out.json --crop x,y,w,h [--from seconds] [--seconds N] [--lead-in seconds] [--preset NAME] [--on-dequantize K] [--on-grid N] [--on-chroma K] [--dump-dir DIR --dump-frames N]"])
+    }
+    // Flat-area and texture yardsticks of the deblocking design on a crop at
+    // source resolution (ffmpeg decode, no scaling, no re-encode), as JSON.
+    if let reportPath = argumentValue("--source-study", in: arguments) {
+        var options = PlayerOptions()
+        if let preset = argumentValue("--preset", in: arguments) { options.preset = preset }
+        let cropValues = argumentValue("--crop", in: arguments)?.split(separator: ",").compactMap { Int($0) }
+        guard let cropValues, cropValues.count == 4 else {
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--source-study needs --crop x,y,w,h"])
+        }
+        let overrides = SourceStudy.Overrides(
+            dequantize: argumentValue("--on-dequantize", in: arguments).flatMap(Float.init),
+            grid: argumentValue("--on-grid", in: arguments).flatMap { Int($0) },
+            chroma: argumentValue("--on-chroma", in: arguments).flatMap(Float.init)
+        )
+        let report = try await SourceStudy.run(
+            input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: reportPath),
+            crop: (cropValues[0], cropValues[1], cropValues[2], cropValues[3]),
+            from: Double(argumentValue("--from", in: arguments) ?? "0") ?? 0,
+            seconds: Double(argumentValue("--seconds", in: arguments) ?? "20") ?? 20,
+            leadIn: Double(argumentValue("--lead-in", in: arguments) ?? "0.5") ?? 0.5,
+            options: options, on: overrides,
+            dumpDirectory: argumentValue("--dump-dir", in: arguments).map { URL(fileURLWithPath: $0) },
+            dumpFrames: Int(argumentValue("--dump-frames", in: arguments) ?? "0") ?? 0
+        )
+        for name in report.summary.keys.sorted() {
+            let s = report.summary[name]!
+            func f(_ v: Double?) -> String { v.map { String(format: "%.4f", $0) } ?? "-" }
+            print("\(name): frames \(s.frames) flat \(f(s.flatShare)) residual \(f(s.flatResidual)) grain \(f(s.flatGrain)) " +
+                  "grid32 on \(f(s.grid["32"]?.onShare)) off \(f(s.grid["32"]?.offShare)) ratio \(f(s.grid["32"]?.ratio)) " +
+                  "grid16 ratio \(f(s.grid["16"]?.ratio)) temporal \(f(s.temporal)) texture \(f(s.textureResidual)) " +
+                  "texGrain \(f(s.textureGrain)) laplacian \(f(s.textureLaplacian)) maxAdded \(f(s.maxAddedStep))")
+        }
+        return
     }
     // Area-aware highlights comparison sheet: the frame at --at seconds as
     // the player renders it, off | on | reduction, written to a PNG.

@@ -1,0 +1,214 @@
+import CoreMedia
+import CoreVideo
+import Foundation
+import HDRCalibration
+import HDRCore
+import HDRPlayerKit
+import Metal
+import simd
+
+/// Measures the deblocking design's flat-area and texture yardsticks
+/// (`FlatAreaMetrics`) on a crop of a real video at source resolution, frame
+/// by frame, and writes one JSON report.
+///
+/// Frames come from `SourceFrameReader` (ffmpeg, no scaling, no re-encode), so
+/// a VP9 source keeps its own block grid. Panels:
+///
+/// - `source`: the stored 8-bit luma codes of the crop;
+/// - `off`: the player's output for the preset (`--preset`), as BT.2020
+///   luminance in 10-bit PQ codes (0…1023);
+/// - `on` (only with an `--on-…` override): the same with that override.
+///
+/// The flat mask comes from the source codes. Grid steps use 0.5 code for the
+/// source and, for off and on, half the median non-zero step of the off output
+/// in the same frame (one source step as it appears after the curve).
+enum SourceStudy {
+    struct Overrides: Codable {
+        var dequantize: Float?
+        var grid: Int?
+        var chroma: Float?
+        var isEmpty: Bool { dequantize == nil && grid == nil && chroma == nil }
+
+        func apply(to configuration: inout HDRConfiguration) {
+            if let dequantize { configuration.sdrDequantizeStrength = dequantize }
+            if let grid { configuration.sceneStatisticsGridWidth = grid }
+            if let chroma { configuration.chromaExpansion = chroma }
+        }
+    }
+
+    struct Report: Codable {
+        var input: String
+        var crop: [Int]
+        var fromSeconds: Double
+        var seconds: Double
+        var leadInSeconds: Double
+        var framesPerSecond: Double
+        var frameSize: [Int]
+        var preset: String
+        var on: Overrides?
+        var decode: String
+        var units: [String: String]
+        var summary: [String: FlatAreaAccumulator.Summary]
+        var perFrame: [String: [FlatAreaMetrics.Frame]]
+    }
+
+    static func run(input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int), from: Double,
+                    seconds: Double, leadIn: Double, options: PlayerOptions, on overrides: Overrides,
+                    dumpDirectory: URL?, dumpFrames: Int) async throws -> Report {
+        guard crop.x % FlatAreaMetrics.group == 0, crop.y % FlatAreaMetrics.group == 0, crop.width > 2, crop.height > 2 else {
+            throw NSError(domain: "HDRSample", code: 20, userInfo: [NSLocalizedDescriptionKey:
+                "--crop must start on the \(FlatAreaMetrics.group)-pixel grid (x and y multiples of \(FlatAreaMetrics.group))"])
+        }
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw NSError(domain: "HDRSample", code: 2, userInfo: [NSLocalizedDescriptionKey: "Metal device unavailable"])
+        }
+        let offConfiguration = try options.baseConfiguration().validated()
+        var onConfiguration = offConfiguration
+        overrides.apply(to: &onConfiguration)
+        onConfiguration = try onConfiguration.validated()
+
+        let start = max(from - leadIn, 0)
+        let reader = try await SourceFrameReader(url: input, startSeconds: start, durationSeconds: from - start + seconds)
+        guard crop.x + crop.width <= reader.width, crop.y + crop.height <= reader.height else {
+            throw NSError(domain: "HDRSample", code: 21, userInfo: [NSLocalizedDescriptionKey:
+                "--crop exceeds the \(reader.width)x\(reader.height) frame"])
+        }
+        let fps = reader.framesPerSecond > 0 ? reader.framesPerSecond : 30
+        // A crop that is not a multiple of the grid must end at the frame edge, or its last blocks would be partial.
+        for (end, size, frameSize) in [(crop.x + crop.width, crop.width, reader.width), (crop.y + crop.height, crop.height, reader.height)]
+            where size % FlatAreaMetrics.group != 0 && end != frameSize {
+            throw NSError(domain: "HDRSample", code: 22, userInfo: [NSLocalizedDescriptionKey:
+                "--crop width and height must be multiples of \(FlatAreaMetrics.group) or reach the frame edge"])
+        }
+
+        return try measure(reader: reader, input: input, output: output, crop: crop, from: from, seconds: seconds,
+                           start: start, fps: fps, options: options, overrides: overrides,
+                           offConfiguration: offConfiguration, onConfiguration: onConfiguration,
+                           device: device, queue: queue, dumpDirectory: dumpDirectory, dumpFrames: dumpFrames)
+    }
+
+    /// The synchronous part: decode, convert, measure and write.
+    private static func measure(
+        reader: SourceFrameReader, input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int),
+        from: Double, seconds: Double, start: Double, fps: Double, options: PlayerOptions, overrides: Overrides,
+        offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
+        device: MTLDevice, queue: MTLCommandQueue, dumpDirectory: URL?, dumpFrames: Int
+    ) throws -> Report {
+        var panels: [(name: String, processor: HDRProcessor, configuration: HDRConfiguration)] = [
+            ("off", try HDRProcessor(device: device, configuration: offConfiguration), offConfiguration)
+        ]
+        if !overrides.isEmpty {
+            panels.append(("on", try HDRProcessor(device: device, configuration: onConfiguration), onConfiguration))
+        }
+        let readback: MTLTexture = try {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba16Float, width: crop.width, height: crop.height, mipmapped: false)
+            descriptor.storageMode = .shared
+            guard let texture = device.makeTexture(descriptor: descriptor) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            return texture
+        }()
+        var accumulators: [String: FlatAreaAccumulator] = ["source": FlatAreaAccumulator()]
+        for panel in panels { accumulators[panel.name] = FlatAreaAccumulator() }
+        if let dumpDirectory { try FileManager.default.createDirectory(at: dumpDirectory, withIntermediateDirectories: true) }
+
+        var index = 0, measured = 0
+        while let pixelBuffer = try reader.next() {
+            let frameSeconds = start + Double(index) / fps
+            index += 1
+            let timestamp = CMTime(seconds: frameSeconds, preferredTimescale: 60_000)
+            var outputs: [String: [Float]] = [:]
+            for panel in panels {
+                guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+                let frame = try panel.processor.process(pixelBuffer: pixelBuffer, timestamp: timestamp, commandBuffer: command)
+                guard let blit = command.makeBlitCommandEncoder() else { throw HDRProcessorError.commandBufferCreationFailed }
+                blit.copy(from: frame.texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: crop.x, y: crop.y, z: 0),
+                          sourceSize: MTLSize(width: crop.width, height: crop.height, depth: 1),
+                          to: readback, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+                blit.endEncoding()
+                command.commit()
+                command.waitUntilCompleted()
+                guard command.status == .completed else {
+                    throw command.error ?? NSError(domain: "HDRSample", code: 6, userInfo: [NSLocalizedDescriptionKey: "Metal processing failed"])
+                }
+                outputs[panel.name] = pqLuma(readback, paperWhiteNits: panel.configuration.paperWhiteNits)
+            }
+            // The lead-in only settles the scene statistics, as in playback.
+            guard frameSeconds >= from - 0.5 / fps else { continue }
+            let source = sourceLuma(pixelBuffer, crop: crop)
+            let flat = FlatAreaMetrics.flatMask(source: source, width: crop.width, height: crop.height)
+            let sourceFrame = FlatAreaMetrics.measure(values: source, source: nil, width: crop.width, height: crop.height,
+                                                      originX: crop.x, originY: crop.y, flat: flat, threshold: 0.5)
+            accumulators["source"]!.add(sourceFrame, values: source, flat: flat)
+            let off = outputs["off"]!
+            let threshold = FlatAreaMetrics.stepThreshold(values: off, width: crop.width, height: crop.height, mask: flat)
+                ?? .infinity
+            for panel in panels {
+                let values = outputs[panel.name]!
+                let frame = FlatAreaMetrics.measure(values: values, source: source, width: crop.width, height: crop.height,
+                                                    originX: crop.x, originY: crop.y, flat: flat, threshold: threshold)
+                accumulators[panel.name]!.add(frame, values: values, flat: flat)
+            }
+            if let dumpDirectory, measured < dumpFrames {
+                try dump(source.map { UInt8($0) }, to: dumpDirectory.appendingPathComponent(String(format: "src-%04d.u8", measured)))
+                for panel in panels {
+                    try dump(outputs[panel.name]!, to: dumpDirectory.appendingPathComponent(String(format: "\(panel.name)-%04d.f32", measured)))
+                }
+            }
+            measured += 1
+        }
+        guard measured > 0 else {
+            throw NSError(domain: "HDRSample", code: 11, userInfo: [NSLocalizedDescriptionKey: "No frame decoded from \(from)s"])
+        }
+
+        let report = Report(
+            input: input.path, crop: [crop.x, crop.y, crop.width, crop.height], fromSeconds: from, seconds: seconds,
+            leadInSeconds: from - start, framesPerSecond: fps, frameSize: [reader.width, reader.height],
+            preset: options.preset, on: overrides.isEmpty ? nil : overrides,
+            decode: "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
+            units: ["source": "8-bit stored luma codes", "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
+                    "on": "as off"],
+            summary: accumulators.mapValues(\.summary),
+            perFrame: accumulators.mapValues(\.perFrame)
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(report).write(to: output)
+        return report
+    }
+
+    /// The crop's stored luma codes (plane 0 of NV12).
+    private static func sourceLuma(_ pixelBuffer: CVPixelBuffer, crop: (x: Int, y: Int, width: Int, height: Int)) -> [Float] {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)!.assumingMemoryBound(to: UInt8.self)
+        let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+        var values = [Float](repeating: 0, count: crop.width * crop.height)
+        for y in 0..<crop.height {
+            let row = base + (crop.y + y) * rowBytes + crop.x
+            for x in 0..<crop.width { values[y * crop.width + x] = Float(row[x]) }
+        }
+        return values
+    }
+
+    /// BT.2020 luminance of the read-back crop (1.0 = SDR white) as 10-bit PQ codes.
+    private static func pqLuma(_ texture: MTLTexture, paperWhiteNits: Float) -> [Float] {
+        var halves = [Float16](repeating: 0, count: texture.width * texture.height * 4)
+        texture.getBytes(&halves, bytesPerRow: texture.width * 8,
+                         from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        var values = [Float](repeating: 0, count: texture.width * texture.height)
+        for i in values.indices {
+            let rgb = SIMD3<Float>(Float(halves[i * 4]), Float(halves[i * 4 + 1]), Float(halves[i * 4 + 2]))
+            let nits = max(simd_dot(rgb, HDRColorMath.bt2020Luminance), 0) * paperWhiteNits
+            values[i] = HDRColorMath.pqEncode(nits: min(nits, 10_000)) * 1023
+        }
+        return values
+    }
+
+    private static func dump<T>(_ values: [T], to url: URL) throws {
+        try values.withUnsafeBytes { Data($0) }.write(to: url)
+    }
+}

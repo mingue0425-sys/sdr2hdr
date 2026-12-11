@@ -28,7 +28,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "HDRSample",
-            dependencies: ["HDRCore", "HDRPlayerKit"]
+            dependencies: ["HDRCore", "HDRPlayerKit", "HDRCalibration"]
         ),
         .target(
             name: "HDRPlayerKit",
