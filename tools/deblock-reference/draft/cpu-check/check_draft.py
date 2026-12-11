@@ -43,18 +43,24 @@ def main():
         'odd 202x138': synthetic.staircase(138, 202, 2.0)[0],
         'sunset 1280x720': synthetic.make_frames(frames=1)[0][0],
         'shallow 1280x720': synthetic.make_frames(frames=1, plateau=220)[0][0],
+        'faint grain 1280x720': synthetic.make_frames(frames=1, grain_std=0.2)[0][0],
     }
     worst = 0.0
     for name, y in cases.items():
         h, w = y.shape
         for level, variant in ((128, '128'), (64, '64'), (0, 'block')):
-            src, dst = os.path.join(work, 'in.f32'), os.path.join(work, 'out.f32')
-            y.astype(np.float32).tofile(src)
-            subprocess.run([binary, src, str(w), str(h), str(level), dst], check=True)
-            draft = np.fromfile(dst, np.float32).reshape(h, w)
-            diff = float(np.abs(draft - ref.deblock(y, variant, 1.0, 1.0, 1.0)).max())
-            worst = max(worst, diff)
-            print(f'{name:<18} {variant:>5}  max |draft - reference| = {diff:.2e} code')
+            for gate in (0, 1):
+                for guard in (0, 1):
+                    src, dst = os.path.join(work, 'in.f32'), os.path.join(work, 'out.f32')
+                    y.astype(np.float32).tofile(src)
+                    subprocess.run([binary, src, str(w), str(h), str(level), dst, str(gate), str(guard)], check=True)
+                    draft = np.fromfile(dst, np.float32).reshape(h, w)
+                    expected = ref.deblock(y, variant, 1.0, 1.0, 1.0, keep_grain=bool(guard),
+                                           gate='gradient' if gate else 'union')
+                    diff = float(np.abs(draft - expected).max())
+                    worst = max(worst, diff)
+                    print(f'{name:<20} {variant:>5} {"gradient" if gate else "union":>8} '
+                          f'{"guard" if guard else "-":>5}  max |draft - reference| = {diff:.2e} code')
     shutil.rmtree(work)
     print('OK' if worst < 1e-3 else 'MISMATCH')
     return 0 if worst < 1e-3 else 1

@@ -1,11 +1,12 @@
 // DRAFT, NOT COMPILED. Written on Linux without the Metal toolchain; only a stub type check was run.
 // SDR luma deblock for SDRToHDR.metal, following tools/deblock-reference/deblock_reference.py (the CPU reference)
 // and docs/superpowers/specs/2026-12-12-sdr-luma-deblocking-design.md. The chosen variant is V-128 at range 1 code,
-// clamp 1 code (tools/deblock-reference/RESULTS.md); V-64 and V-block are the same code with another cap.
+// clamp 1 code, with the gradient gate (tools/deblock-reference/RESULTS.md); V-64 and V-block are the same code with
+// another cap, and gate 0 is the design's union gate. The grain guard is a switch for the real-video comparison.
 //
 // Where it goes (plan Tasks 1-3):
-//   1. The four fields at the end of SDRToHDRParameters (after sdrDequantizeStrength; the "must stay last" comment
-//      moves to sdrDeblockClampCodes).
+//   1. The six fields at the end of SDRToHDRParameters (after sdrDequantizeStrength; the "must stay last" comment
+//      moves to sdrDeblockGrainGuard).
 //   2. The helpers and three kernels below, after nv12LumaSignal.
 //   3. nv12LumaSignal gains two textures; the five NV12 kernels bind them at texture(5) and texture(6).
 //
@@ -21,8 +22,12 @@
 //    // 0 = block estimate, else 64 or 128.
 //    int sdrDeblockMaxLevel;
 //    float sdrDeblockRangeCodes;
-//    // Must stay last, matching HDRShaderParameters.
 //    float sdrDeblockClampCodes;
+//    // 0 = union gate (design), 1 = gradient gate (each group flat, neighbouring means within the range).
+//    int sdrDeblockGate;
+//    // Grain guard, 0 or 1: grain dots keep their offset on top of the deblocked value.
+//    // Must stay last, matching HDRShaderParameters.
+//    float sdrDeblockGrainGuard;
 
 // ---- 2. Helpers and kernels -------------------------------------------------------------------------------------
 
@@ -121,32 +126,40 @@ kernel void sdrDeblockReduce(
 
 // Quad usability: the quad between group centres q-1 and q (per axis), groups clamped to the grid. Above level 8 the
 // border quads (index 0 and n) are never usable: the group mean held flat to the frame edge can sit half a code off.
+// Union gate (design): the four groups' union range <= rangeCodes. Gradient gate: each group's own range and the
+// difference between neighbouring group means <= rangeCodes, so a steady slope across the quad still counts.
 inline bool deblockQuadUsable(texture2d<float, access::read> atlas, int2 quad, int2 groups, uint level,
-                              uint levelRow, float rangeCodes) {
+                              uint levelRow, float rangeCodes, bool gradientGate) {
     if (level > 8u && (quad.x <= 0 || quad.y <= 0 || quad.x >= groups.x || quad.y >= groups.y)) {
         return false;
     }
     int2 g0 = clamp(quad - 1, int2(0), groups - 1);
     int2 g1 = clamp(quad, int2(0), groups - 1);
-    float lo = 1.0e9f;
-    float hi = -1.0e9f;
+    float4 s[4];
     for (int i = 0; i < 4; ++i) {
         int2 g = int2((i & 1) ? g1.x : g0.x, (i & 2) ? g1.y : g0.y);
-        float4 s = atlas.read(uint2(uint(g.x), levelRow + uint(g.y)));
-        lo = min(lo, s.y);
-        hi = max(hi, s.z);
+        s[i] = atlas.read(uint2(uint(g.x), levelRow + uint(g.y)));
     }
+    if (gradientGate) {
+        float span = max(max(s[0].z - s[0].y, s[1].z - s[1].y), max(s[2].z - s[2].y, s[3].z - s[3].y));
+        float step = max(max(abs(s[0].x - s[1].x), abs(s[2].x - s[3].x)),
+                         max(abs(s[0].x - s[2].x), abs(s[1].x - s[3].x)));
+        return span <= rangeCodes && step <= rangeCodes;
+    }
+    float lo = min(min(s[0].y, s[1].y), min(s[2].y, s[3].y));
+    float hi = max(max(s[0].z, s[1].z), max(s[2].z, s[3].z));
     return hi - lo <= rangeCodes;
 }
 
-// One thread per corner of one level. params = (level, cellRows, frame width, frame height); rangeCodes in buffer 1.
+// One thread per corner of one level. params = (level, cellRows, frame width, frame height);
+// gate = (rangeCodes, 1 for the gradient gate else 0) in buffer 1.
 // Corner k touches quads k-1 and k per axis (clamped to 0...n). 16 atlas reads per corner, on a grid 1/64 of the
 // frame or smaller, so the main kernel needs only four corner reads per level.
 kernel void sdrDeblockCorners(
     texture2d<float, access::read> atlas [[texture(0)]],
     texture2d<float, access::write> corners [[texture(1)]],
     constant uint4& params [[buffer(0)]],
-    constant float& rangeCodes [[buffer(1)]],
+    constant float2& gate [[buffer(1)]],
     uint2 corner [[thread_position_in_grid]]
 ) {
     uint level = params.x;
@@ -159,7 +172,7 @@ kernel void sdrDeblockCorners(
     float weight = 1.0f;
     for (int i = 0; i < 4 && weight > 0.0f; ++i) {
         int2 quad = clamp(k - 1 + int2(i & 1, (i >> 1) & 1), int2(0), groups);
-        if (!deblockQuadUsable(atlas, quad, groups, level, levelRow, rangeCodes)) {
+        if (!deblockQuadUsable(atlas, quad, groups, level, levelRow, gate.x, gate.y > 0.5f)) {
             weight = 0.0f;
         }
     }
@@ -192,11 +205,39 @@ inline float2 deblockLevelSample(texture2d<float, access::read> atlas, texture2d
     return float2(value, weight);
 }
 
+// Grain guard: the offset of a grain dot from its surroundings, in codes (-1, 0 or +1). A dot pixel has at most one
+// 8-neighbour with its own code and at least five sharing one code b = centre -+ 1; the offset is centre - b. Two
+// pixels of one two-pixel dot see each other, so they get the same offset. Frame edges clamp to the border.
+template <typename YTexture>
+inline float deblockDotOffset(YTexture yTexture, uint2 gid, float centreCodes) {
+    int2 last = int2(int(yTexture.get_width()) - 1, int(yTexture.get_height()) - 1);
+    int same = 0;
+    int above = 0;
+    int below = 0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            float v = rint(yTexture.read(uint2(clamp(int2(gid) + int2(dx, dy), int2(0), last))).r * 255.0f);
+            same += v == centreCodes ? 1 : 0;
+            above += v == centreCodes + 1.0f ? 1 : 0;
+            below += v == centreCodes - 1.0f ? 1 : 0;
+        }
+    }
+    if (same > 1) {
+        return 0.0f;
+    }
+    return above >= 5 ? -1.0f : (below >= 5 ? 1.0f : 0.0f);
+}
+
 // Deblocked stored value (0...1 like centre) or a negative number when no level acts here (the caller then runs
-// dequantize as today). Top-down with early exit: result = w_top v_top + (1 - w_top) (w_next v_next + ...) + rest
+// dequantize as today). dotOffset is deblockDotOffset's result, or 0 with the guard off; it fades in with the
+// filter's own weight. Top-down with early exit: result = w_top v_top + (1 - w_top) (w_next v_next + ...) + rest
 // x centre, which equals the reference's bottom-up mix. A flat sky interior stops at the first level.
 inline float deblockStored(texture2d<float, access::read> atlas, texture2d<float, access::read> corners,
-                           uint2 gid, float centre, uint2 frameSize, constant SDRToHDRParameters& p) {
+                           uint2 gid, float centre, float dotOffset, uint2 frameSize,
+                           constant SDRToHDRParameters& p) {
     uint cellRows = deblockGroups(frameSize.y, 8u);
     uint top = uint(p.sdrDeblockMaxLevel);
     if (top == 0u) {
@@ -209,7 +250,7 @@ inline float deblockStored(texture2d<float, access::read> atlas, texture2d<float
             }
         }
     }
-    float centreCodes = centre * 255.0f;
+    float centreCodes = rint(centre * 255.0f);
     float sum = 0.0f;
     float remaining = 1.0f;
     for (uint level = top; level >= 8u && remaining > 0.0f; level /= 2u) {
@@ -220,7 +261,7 @@ inline float deblockStored(texture2d<float, access::read> atlas, texture2d<float
     if (remaining >= 1.0f) {
         return -1.0f;
     }
-    float value = sum + remaining * centreCodes;
+    float value = sum + remaining * centreCodes + (1.0f - remaining) * dotOffset;
     value = clamp(value, centreCodes - p.sdrDeblockClampCodes, centreCodes + p.sdrDeblockClampCodes);
     return mix(centreCodes, value, min(p.sdrDeblockStrength, 1.0f)) / 255.0f;
 }
@@ -233,7 +274,8 @@ inline float nv12LumaSignal(YTexture yTexture, texture2d<float, access::read> de
                             constant SDRToHDRParameters& p) {
     float centre = yTexture.read(gid).r;
     if (p.sdrDeblockStrength > 0.0f) {
-        float deblocked = deblockStored(deblockAtlas, deblockCorners, gid, centre,
+        float dotOffset = p.sdrDeblockGrainGuard > 0.0f ? deblockDotOffset(yTexture, gid, rint(centre * 255.0f)) : 0.0f;
+        float deblocked = deblockStored(deblockAtlas, deblockCorners, gid, centre, dotOffset,
                                         uint2(yTexture.get_width(), yTexture.get_height()), p);
         if (deblocked >= 0.0f) {
             return (deblocked - p.yOffset) * p.yScale;  // dequantize is skipped where the deblock acted

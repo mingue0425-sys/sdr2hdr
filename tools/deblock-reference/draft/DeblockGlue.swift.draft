@@ -17,24 +17,35 @@
     public var sdrDeblockRangeCodes: Float
     /// Largest move of a pixel, in 8-bit codes (0.25...2).
     public var sdrDeblockClampCodes: Float
+    /// Flatness test: false = the design's union range; true = each group flat and neighbouring means within
+    /// `sdrDeblockRangeCodes`, which lets a steady slope of several codes count (RESULTS.md, step test).
+    public var sdrDeblockGradientGate: Bool
+    /// Keep grain dots (1-2 pixel dots one code off their surroundings) on top of the deblocked value.
+    public var sdrDeblockGrainGuard: Bool
 
 // init parameters (~l.1050), after `sdrDequantizeStrength: Float = 0,`
         sdrDeblockStrength: Float = 0,
         sdrDeblockMaxLevel: Int = 128,
         sdrDeblockRangeCodes: Float = 1,
         sdrDeblockClampCodes: Float = 1,
+        sdrDeblockGradientGate: Bool = true,
+        sdrDeblockGrainGuard: Bool = false,
 
 // init body (~l.1090)
         self.sdrDeblockStrength = sdrDeblockStrength
         self.sdrDeblockMaxLevel = sdrDeblockMaxLevel
         self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
         self.sdrDeblockClampCodes = sdrDeblockClampCodes
+        self.sdrDeblockGradientGate = sdrDeblockGradientGate
+        self.sdrDeblockGrainGuard = sdrDeblockGrainGuard
 
 // description list (~l.1405)
             ("sdrDeblockStrength", sdrDeblockStrength),
             ("sdrDeblockMaxLevel", Float(sdrDeblockMaxLevel)),
             ("sdrDeblockRangeCodes", sdrDeblockRangeCodes),
             ("sdrDeblockClampCodes", sdrDeblockClampCodes),
+            ("sdrDeblockGradientGate", sdrDeblockGradientGate ? 1 : 0),
+            ("sdrDeblockGrainGuard", sdrDeblockGrainGuard ? 1 : 0),
 
 // validation (~l.1465)
         guard (0...1).contains(sdrDeblockStrength) else {
@@ -57,8 +68,11 @@
     /// 0 = block estimate, else 64 or 128. Int32 to match Metal `int`.
     var sdrDeblockMaxLevel: Int32
     var sdrDeblockRangeCodes: Float
-    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
     var sdrDeblockClampCodes: Float
+    /// 0 = union gate, 1 = gradient gate. Int32 to match Metal `int`.
+    var sdrDeblockGate: Int32
+    /// 0 or 1. Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
+    var sdrDeblockGrainGuard: Float
 
 // MARK: - MetalContext.swift, Kernels (optional pipelines, created like the sampled ones)
 
@@ -80,7 +94,9 @@
             sdrDeblockStrength: configuration.sdrDeblockStrength,
             sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),
             sdrDeblockRangeCodes: configuration.sdrDeblockRangeCodes,
-            sdrDeblockClampCodes: configuration.sdrDeblockClampCodes
+            sdrDeblockClampCodes: configuration.sdrDeblockClampCodes,
+            sdrDeblockGate: configuration.sdrDeblockGradientGate ? 1 : 0,
+            sdrDeblockGrainGuard: configuration.sdrDeblockGrainGuard ? 1 : 0
 
 // MARK: - HDRProcessor.swift, output pool
 
@@ -200,12 +216,12 @@ enum DeblockLayout {
             encoder.setComputePipelineState(cornersPipeline)
             encoder.setTexture(deblock.atlas, index: 0)
             encoder.setTexture(deblock.corners, index: 1)
-            var rangeCodes = configuration.sdrDeblockRangeCodes
+            var gate = SIMD2<Float>(configuration.sdrDeblockRangeCodes, configuration.sdrDeblockGradientGate ? 1 : 0)
             let cap = configuration.sdrDeblockMaxLevel == 0 ? 32 : configuration.sdrDeblockMaxLevel
             for level in [8, 16, 32, 64, 128] where level <= cap {
                 var params = SIMD4<UInt32>(UInt32(level), UInt32(cellRows), UInt32(width), UInt32(height))
                 encoder.setBytes(&params, length: MemoryLayout<SIMD4<UInt32>>.stride, index: 0)
-                encoder.setBytes(&rangeCodes, length: MemoryLayout<Float>.stride, index: 1)
+                encoder.setBytes(&gate, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
                 encoder.dispatchThreads(
                     MTLSize(width: DeblockLayout.groups(width, level) + 2, height: DeblockLayout.groups(height, level) + 2,
                             depth: 1),

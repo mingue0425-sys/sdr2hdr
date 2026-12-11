@@ -28,10 +28,14 @@ def truth(height, width, frame, drift=0.03, plateau=75.0):
     return sky + drift * frame
 
 
-def encode(t, block_rows_16_from=None):
-    """DC-only rounding for blocks whose truth spans < 0.8 code, per-pixel rounding elsewhere."""
+def encode(t, block_rows_16_from=None, noise=None):
+    """DC-only rounding for blocks whose truth spans < 0.8 code, per-pixel rounding elsewhere. noise (grain), when
+    given, is added after the codec's choice: a DC-only block decodes to round(round(block mean) + grain), so the
+    quantised staircase stays and the grain sits on it as +-1-code dots, a stand-in for grain that survives VP9."""
     h, w = t.shape
-    out = np.rint(t)
+    if noise is None:
+        noise = np.zeros_like(t)
+    out = np.rint(t + noise)
     for top in range(0, h, 8):
         size = 16 if block_rows_16_from is not None and top >= block_rows_16_from else 32
         if top % size:
@@ -39,12 +43,14 @@ def encode(t, block_rows_16_from=None):
         for left in range(0, w, size):
             block = t[top:top + size, left:left + size]
             if block.max() - block.min() < 0.8:
-                out[top:top + size, left:left + size] = np.rint(block.mean())
+                out[top:top + size, left:left + size] = np.rint(np.rint(block.mean()) + noise[top:top + size, left:left + size])
     return np.clip(out, 0, 255)
 
 
-def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0):
-    """(source codes, truth) per frame. Detail patterns are fixed over time, like real static texture."""
+def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0, grain_std=0.0):
+    """(source codes, truth) per frame. Detail patterns are fixed over time, like real static texture. grain_std > 0
+    adds Gaussian film grain over the whole frame, new every frame, after the codec's DC-only choice; the truth
+    returned is then the grain-free picture (what the staircase should become)."""
     rng = np.random.default_rng(seed)
     detail = rng.uniform(-2, 2, size=(height, width))
     grain = rng.uniform(-0.5, 0.5, size=(height, width))
@@ -59,7 +65,8 @@ def make_frames(height=720, width=1280, frames=12, seed=7, plateau=75.0):
         t[r] += 2.0
         r = REGIONS['grain']
         t[r] += grain[r]
-        sources.append(encode(t, block_rows_16_from=height - height // 3 // 16 * 16))
+        noise = rng.normal(0.0, grain_std, size=(height, width)) if grain_std > 0 else None
+        sources.append(encode(t, block_rows_16_from=height - height // 3 // 16 * 16, noise=noise))
         truths.append(t)
     return sources, truths
 

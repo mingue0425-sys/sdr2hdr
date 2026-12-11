@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deblock_reference as ref  # noqa: E402
 import metrics  # noqa: E402
 import synthetic  # noqa: E402
+import compare  # noqa: E402
 
 
 class PyramidTests(unittest.TestCase):
@@ -79,6 +80,56 @@ class DeblockTests(unittest.TestCase):
         for variant in ('64', '128'):
             out = ref.deblock(sources[0], variant, strength=1.0)
             self.assertLessEqual(metrics.max_added_step(out, sources[0], mask), 0.25, variant)
+
+
+class GateAndGrainGuardTests(unittest.TestCase):
+    def test_gradient_gate_reaches_half_on_staircase(self):
+        y, g = synthetic.staircase()
+        for variant in ('64', '128'):
+            out = ref.deblock(y, variant, strength=1.0, gate='gradient')
+            self.assertTrue(np.all(np.diff(out, axis=0) >= -1e-4), variant)
+            self.assertLessEqual(np.abs(np.diff(out, axis=0)).max(), 0.25, variant)
+            self.assertLessEqual(np.abs(np.diff(out, axis=1)).max(), 0.25, variant)
+            # The plan's bound (Task 3): < 0.5x the input error. The union gate stops at 0.59x.
+            self.assertLess(np.abs(out - g).mean(), 0.5 * np.abs(y - g).mean(), variant)
+
+    def test_gradient_gate_leaves_real_edges_alone(self):
+        for x in (29, 30, 32):
+            y = np.where(np.arange(64)[None, :] < x, 100.0, 102.0) * np.ones((64, 1))
+            for variant in ref.VARIANTS:
+                for gate in ref.GATES:
+                    np.testing.assert_array_equal(ref.deblock(y, variant, strength=1.0, gate=gate), y,
+                                                  f'{variant} {gate} x={x}')
+
+    def test_grain_guard_leaves_staircase_result_unchanged(self):
+        y, _ = synthetic.staircase()
+        for gate in ('union', 'gradient'):
+            a = ref.deblock(y, '128', strength=1.0, gate=gate)
+            b = ref.deblock(y, '128', strength=1.0, gate=gate, keep_grain=True)
+            np.testing.assert_array_equal(a, b, gate)
+
+    def test_grain_guard_keeps_isolated_dots(self):
+        y = np.full((128, 128), 100.0)
+        dots = [(20, 20), (40, 77), (90, 33), (101, 100)]
+        for r, c in dots:
+            y[r, c] = 101.0
+        for gate in ('union', 'gradient'):
+            plain = ref.deblock(y, '128', strength=1.0, gate=gate)
+            kept = ref.deblock(y, '128', strength=1.0, gate=gate, keep_grain=True)
+            for r, c in dots:
+                # Without the guard the dot is averaged into its cell; with it the dot stays one code up.
+                self.assertLess(plain[r, c] - plain[r, c + 3], 0.5, gate)
+                self.assertAlmostEqual(kept[r, c] - kept[r, c + 3], 1.0, delta=0.05, msg=gate)
+
+    def test_grain_guard_adds_no_step_on_clean_sky(self):
+        # Sky only: inside the grain patch a cluster of three dots keeps its two ends and smooths its middle, a
+        # one-code difference between equal source codes that is texture, not a seam (RESULTS.md).
+        sources, _ = synthetic.make_frames(frames=1)
+        detail = compare.region_mask(sources[0].shape, ['texture', 'edge2', 'edge3', 'grain'])
+        mask = metrics.flat_mask(sources[0]) & (metrics.box_mean(detail.astype(np.float64), 33) == 0)
+        for gate in ('union', 'gradient'):
+            out = ref.deblock(sources[0], '128', strength=1.0, gate=gate, keep_grain=True)
+            self.assertLessEqual(metrics.max_added_step(out, sources[0], mask), 0.25, gate)
 
 
 class MetricTests(unittest.TestCase):

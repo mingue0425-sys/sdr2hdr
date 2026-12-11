@@ -31,6 +31,7 @@ inline float max(float a, float b) { return std::max(a, b); }
 inline float clamp(float v, float a, float b) { return std::clamp(v, a, b); }
 inline float mix(float a, float b, float t) { return a + (b - a) * t; }
 inline float rint(float a) { return std::rint(a); }
+inline float abs(float a) { return std::fabs(a); }
 inline float2 floor(float2 a) { return float2(std::floor(a.x), std::floor(a.y)); }
 namespace access { struct read {}; struct write {}; struct read_write {}; }
 #include <vector>
@@ -44,4 +45,4 @@ template <typename T, typename A> struct texture2d {
   uint get_width() const { return s->w; }
   uint get_height() const { return s->h; }
 };
-struct SDRToHDRParameters { float yOffset, yScale, sdrDequantizeStrength, sdrDeblockStrength; int sdrDeblockMaxLevel; float sdrDeblockRangeCodes, sdrDeblockClampCodes; };
+struct SDRToHDRParameters { float yOffset, yScale, sdrDequantizeStrength, sdrDeblockStrength; int sdrDeblockMaxLevel; float sdrDeblockRangeCodes, sdrDeblockClampCodes; int sdrDeblockGate; float sdrDeblockGrainGuard; };
