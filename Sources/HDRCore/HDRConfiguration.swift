@@ -841,6 +841,31 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// and BGRA inputs are not affected. GPU only: `HDRReference` does not
     /// mirror it, so CPU/GPU parity checks hold only at 0.
     public var sdrDequantizeStrength: Float
+    /// Deblock 8-bit NV12 luma before expansion, 0...1. 0 (every preset)
+    /// leaves output bit-identical. Above 0, a pixel inside a flat area
+    /// (aligned groups whose codes span at most `sdrDeblockRangeCodes`) moves
+    /// toward the bilinear interpolation of the surrounding group means, at
+    /// group sizes up to `sdrDeblockMaxLevel`, by at most
+    /// `sdrDeblockClampCodes`. VP9 block plateaus become smooth gradients;
+    /// edges and texture are left alone. Where it acts, dequantize is skipped.
+    /// Groups follow the decoded frame's own grid. NV12 only. GPU only:
+    /// `HDRReference` does not mirror it. Reference: tools/deblock-reference.
+    public var sdrDeblockStrength: Float
+    /// Largest group size the deblock interpolates at: 0 (the cell's
+    /// estimated block size, 8/16/32), 64 or 128.
+    public var sdrDeblockMaxLevel: Int
+    /// Flatness threshold of a group quad, in 8-bit codes (0.5...2). 1 keeps
+    /// 2-code edges.
+    public var sdrDeblockRangeCodes: Float
+    /// Largest move of a pixel, in 8-bit codes (0.25...2).
+    public var sdrDeblockClampCodes: Float
+    /// Flatness test: false = the design's union range; true = each group
+    /// flat and neighbouring means within `sdrDeblockRangeCodes`, so a steady
+    /// slope of several codes still counts.
+    public var sdrDeblockGradientGate: Bool
+    /// Keep grain dots (1-2 pixel dots one code off their surroundings) on
+    /// top of the deblocked value.
+    public var sdrDeblockGrainGuard: Bool
     /// Columns of the runtime scene-statistics grid (rows are 9/16 of it).
     /// 16 (every preset) keeps the production 16x9 estimator bit-identical.
     /// 32, 64, 128 or 256 use a denser point grid of the same layout, read in
@@ -1048,7 +1073,13 @@ public struct HDRConfiguration: Sendable, Equatable {
         developmentExpansionCombinedRangeWeight: Float = 0.35,
         developmentExpansionCombinedMidtoneWeight: Float = 0.25,
         sdrDequantizeStrength: Float = 0,
-        sceneStatisticsGridWidth: Int = 16
+        sceneStatisticsGridWidth: Int = 16,
+        sdrDeblockStrength: Float = 0,
+        sdrDeblockMaxLevel: Int = 128,
+        sdrDeblockRangeCodes: Float = 1,
+        sdrDeblockClampCodes: Float = 1,
+        sdrDeblockGradientGate: Bool = true,
+        sdrDeblockGrainGuard: Bool = false
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -1089,6 +1120,12 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.developmentExpansionCombinedMidtoneWeight = developmentExpansionCombinedMidtoneWeight
         self.sdrDequantizeStrength = sdrDequantizeStrength
         self.sceneStatisticsGridWidth = sceneStatisticsGridWidth
+        self.sdrDeblockStrength = sdrDeblockStrength
+        self.sdrDeblockMaxLevel = sdrDeblockMaxLevel
+        self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
+        self.sdrDeblockClampCodes = sdrDeblockClampCodes
+        self.sdrDeblockGradientGate = sdrDeblockGradientGate
+        self.sdrDeblockGrainGuard = sdrDeblockGrainGuard
     }
 
     public static let natural = HDRConfiguration(
@@ -1403,6 +1440,12 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("broadSurfaceSDR", broadSurfaceSDR),
             ("perceptualImpact", perceptualImpact),
             ("sdrDequantizeStrength", sdrDequantizeStrength),
+            ("sdrDeblockStrength", sdrDeblockStrength),
+            ("sdrDeblockMaxLevel", Float(sdrDeblockMaxLevel)),
+            ("sdrDeblockRangeCodes", sdrDeblockRangeCodes),
+            ("sdrDeblockClampCodes", sdrDeblockClampCodes),
+            ("sdrDeblockGradientGate", sdrDeblockGradientGate ? 1 : 0),
+            ("sdrDeblockGrainGuard", sdrDeblockGrainGuard ? 1 : 0),
             ("chromaExpansion", chromaExpansion),
             ("youtubeOutputLevel", youtubeOutputLevel),
             ("youtubeToneTrim", youtubeToneTrim),
@@ -1464,6 +1507,18 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard (0...1).contains(sdrDequantizeStrength) else {
             throw HDRConfigurationError.valueOutOfRange("sdrDequantizeStrength (0...1)")
+        }
+        guard (0...1).contains(sdrDeblockStrength) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockStrength (0...1)")
+        }
+        guard [0, 64, 128].contains(sdrDeblockMaxLevel) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockMaxLevel (0, 64 or 128)")
+        }
+        guard (0.5...2).contains(sdrDeblockRangeCodes) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockRangeCodes (0.5...2)")
+        }
+        guard (0.25...2).contains(sdrDeblockClampCodes) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockClampCodes (0.25...2)")
         }
         guard [16, 32, 64, 128, 256].contains(sceneStatisticsGridWidth) else {
             throw HDRConfigurationError.valueOutOfRange("sceneStatisticsGridWidth (16, 32, 64, 128 or 256)")

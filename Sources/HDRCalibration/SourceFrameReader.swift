@@ -65,13 +65,86 @@ public final class SourceFrameReader {
 
     /// The next frame, or nil at the end.
     public func next() throws -> CVPixelBuffer? {
-        guard let data = try FFmpegFrameReader.readExactly(stdout.fileHandleForReading, count: frameBytes) else {
+        guard let data = try Self.readExactly(stdout.fileHandleForReading, count: frameBytes) else {
             return nil
         }
         guard data.count == frameBytes else {
             throw CalibrationError.frameReadFailed("ffmpeg returned a truncated raw frame")
         }
-        return try FFmpegFrameReader.makePixelBuffer(
+        return try Self.makePixelBuffer(
             data: data, width: width, height: height, pixelFormat: CalibrationPixelFormat.sdrNV12, color: color)
+    }
+
+    // Copies of FFmpegFrameReader's private helpers. FrameIO.swift is hashed into the proxy-cache key
+    // (ProxyFrameCache.decoderSourceDigest), so it stays untouched.
+    private static func readExactly(_ handle: FileHandle, count: Int) throws -> Data? {
+        var data = Data()
+        data.reserveCapacity(count)
+        // Per-chunk pool: pipe reads return autoreleased NSData that would
+        // otherwise live until the whole decode finishes.
+        do {
+            while data.count < count, try autoreleasepool(invoking: {
+                guard let chunk = try handle.read(upToCount: count - data.count), !chunk.isEmpty else { return false }
+                data.append(chunk)
+                return true
+            }) {}
+        } catch {
+            // The pipe read itself failed: the frame read stopped early.
+            throw CalibrationError.frameReadFailed("raw frame pipe read failed after \(data.count) of \(count) bytes: \(error)")
+        }
+        return data.isEmpty ? nil : data
+    }
+
+    private static func makePixelBuffer(
+        data: Data,
+        width: Int,
+        height: Int,
+        pixelFormat: OSType,
+        color: FFmpegProxyColorMetadata
+    ) throws -> CVPixelBuffer {
+        var pixelBuffer: CVPixelBuffer?
+        let attributes: CFDictionary = [
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+        ] as CFDictionary
+        let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, pixelFormat, attributes, &pixelBuffer)
+        guard status == kCVReturnSuccess, let pixelBuffer else {
+            throw CalibrationError.frameReadFailed("could not allocate offline pixel buffer")
+        }
+        try color.apply(to: pixelBuffer)
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess else {
+            throw CalibrationError.frameReadFailed("could not lock offline pixel buffer")
+        }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+        let bytesPerSample = pixelFormat == CalibrationPixelFormat.hdrP010 ? 2 : 1
+        let yBytes = width * height * bytesPerSample
+        guard data.count == yBytes + width * (height / 2) * bytesPerSample,
+              CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) != nil,
+              CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) != nil else {
+            throw CalibrationError.decodeFailed("invalid raw frame or missing proxy planes")
+        }
+        if let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) {
+            let destinationRowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+            data.withUnsafeBytes { source in
+                for row in 0..<height {
+                    let sourceOffset = row * width * bytesPerSample
+                    let destination = yBase.advanced(by: row * destinationRowBytes)
+                    destination.copyMemory(from: source.baseAddress!.advanced(by: sourceOffset), byteCount: width * bytesPerSample)
+                }
+            }
+        }
+        if let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) {
+            let uvHeight = max(1, height / 2)
+            let uvBytesPerRow = width * bytesPerSample
+            let destinationRowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+            data.withUnsafeBytes { source in
+                for row in 0..<uvHeight {
+                    let sourceOffset = yBytes + row * uvBytesPerRow
+                    let destination = uvBase.advanced(by: row * destinationRowBytes)
+                    destination.copyMemory(from: source.baseAddress!.advanced(by: sourceOffset), byteCount: uvBytesPerRow)
+                }
+            }
+        }
+        return pixelBuffer
     }
 }

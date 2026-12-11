@@ -812,7 +812,7 @@ enum FFmpegFrameReader {
         process.waitUntilExit()
     }
 
-    static func readExactly(_ handle: FileHandle, count: Int) throws -> Data? {
+    private static func readExactly(_ handle: FileHandle, count: Int) throws -> Data? {
         var data = Data()
         data.reserveCapacity(count)
         // Per-chunk pool: pipe reads return autoreleased NSData that would
@@ -830,7 +830,7 @@ enum FFmpegFrameReader {
         return data.isEmpty ? nil : data
     }
 
-    static func makePixelBuffer(
+    private static func makePixelBuffer(
         data: Data,
         width: Int,
         height: Int,

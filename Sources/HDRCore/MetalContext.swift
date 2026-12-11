@@ -77,8 +77,17 @@ internal struct HDRShaderParameters {
     /// `HDRConfiguration.perceptualImpact`; 0 leaves every value bit-identical.
     var perceptualImpact: Float
     /// `HDRConfiguration.sdrDequantizeStrength`; 0 leaves every value bit-identical.
-    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
     var sdrDequantizeStrength: Float
+    /// `HDRConfiguration.sdrDeblockStrength`; 0 leaves every value bit-identical.
+    var sdrDeblockStrength: Float
+    /// 0 = block estimate, else 64 or 128. Int32 to match Metal `int`.
+    var sdrDeblockMaxLevel: Int32
+    var sdrDeblockRangeCodes: Float
+    var sdrDeblockClampCodes: Float
+    /// 0 = union gate, 1 = gradient gate. Int32 to match Metal `int`.
+    var sdrDeblockGate: Int32
+    /// 0 or 1. Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
+    var sdrDeblockGrainGuard: Float
 }
 
 internal final class MetalContext {
@@ -136,6 +145,12 @@ internal final class MetalContext {
         let nv12DenseTemporalPipeline: MTLComputePipelineState?
         let p010DenseTemporalPipeline: MTLComputePipelineState?
         let bgraDenseTemporalPipeline: MTLComputePipelineState?
+        /// SDR luma deblock passes (`sdrDeblockStrength` > 0, NV12 only) and
+        /// the luma probe used by tests and the reference check.
+        let deblockCellStatsPipeline: MTLComputePipelineState?
+        let deblockReducePipeline: MTLComputePipelineState?
+        let deblockCornersPipeline: MTLComputePipelineState?
+        let deblockProbePipeline: MTLComputePipelineState?
     }
 
     /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
@@ -281,7 +296,11 @@ internal final class MetalContext {
             bgraGuidedSampledPipeline: try? pipeline("sdrBGRA8ToHDRGuidedSampled"),
             nv12DenseTemporalPipeline: try? pipeline("estimateNV12TemporalLuminanceDense"),
             p010DenseTemporalPipeline: try? pipeline("estimateP010TemporalLuminanceDense"),
-            bgraDenseTemporalPipeline: try? pipeline("estimateBGRATemporalLuminanceDense")
+            bgraDenseTemporalPipeline: try? pipeline("estimateBGRATemporalLuminanceDense"),
+            deblockCellStatsPipeline: try? pipeline("sdrDeblockCellStats"),
+            deblockReducePipeline: try? pipeline("sdrDeblockReduce"),
+            deblockCornersPipeline: try? pipeline("sdrDeblockCorners"),
+            deblockProbePipeline: try? pipeline("sdrDeblockLumaProbe")
         )
     }
 

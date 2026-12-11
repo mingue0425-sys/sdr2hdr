@@ -502,6 +502,11 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
 
         metrics.markAppLaunch()
         metrics.markPlayerCreated()
+        // A re-encoded copy (AV1, or VP9 without a decoder) carries the re-encoder's block grid: no deblock.
+        let deblockAllowed = url.map { !PlayableInputConverter.isReencodedCopy($0) } ?? true
+        for processor in [v2Processor, v4Processor, v6Processor, processor].compactMap({ $0 }) {
+            processor.sdrDeblockAllowed = deblockAllowed
+        }
     }
 
     deinit {

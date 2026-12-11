@@ -36,6 +36,33 @@ enum SourceStudy {
         }
     }
 
+    /// One deblock setting compared against off: `128`, `64` or `0` (block
+    /// estimate), with `g` appended for the grain guard, e.g. `128g`.
+    struct DeblockVariant: Codable {
+        var name: String
+        var maxLevel: Int
+        var grainGuard: Bool
+        var gradientGate: Bool
+
+        init?(_ spec: String, gradientGate: Bool) {
+            let guardOn = spec.hasSuffix("g")
+            guard let level = Int(guardOn ? String(spec.dropLast()) : spec), [0, 64, 128].contains(level) else { return nil }
+            name = "deblock-" + spec
+            maxLevel = level
+            grainGuard = guardOn
+            self.gradientGate = gradientGate
+        }
+
+        func apply(to configuration: inout HDRConfiguration) {
+            configuration.sdrDeblockStrength = 1
+            configuration.sdrDeblockMaxLevel = maxLevel
+            configuration.sdrDeblockRangeCodes = 1
+            configuration.sdrDeblockClampCodes = 1
+            configuration.sdrDeblockGradientGate = gradientGate
+            configuration.sdrDeblockGrainGuard = grainGuard
+        }
+    }
+
     struct Report: Codable {
         var input: String
         var crop: [Int]
@@ -46,6 +73,7 @@ enum SourceStudy {
         var frameSize: [Int]
         var preset: String
         var on: Overrides?
+        var deblock: [DeblockVariant]?
         var decode: String
         var units: [String: String]
         var summary: [String: FlatAreaAccumulator.Summary]
@@ -54,6 +82,7 @@ enum SourceStudy {
 
     static func run(input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int), from: Double,
                     seconds: Double, leadIn: Double, options: PlayerOptions, on overrides: Overrides,
+                    deblock: [DeblockVariant] = [],
                     dumpDirectory: URL?, dumpFrames: Int) async throws -> Report {
         guard crop.x % FlatAreaMetrics.group == 0, crop.y % FlatAreaMetrics.group == 0, crop.width > 2, crop.height > 2 else {
             throw NSError(domain: "HDRSample", code: 20, userInfo: [NSLocalizedDescriptionKey:
@@ -82,7 +111,7 @@ enum SourceStudy {
         }
 
         return try measure(reader: reader, input: input, output: output, crop: crop, from: from, seconds: seconds,
-                           start: start, fps: fps, options: options, overrides: overrides,
+                           start: start, fps: fps, options: options, overrides: overrides, deblock: deblock,
                            offConfiguration: offConfiguration, onConfiguration: onConfiguration,
                            device: device, queue: queue, dumpDirectory: dumpDirectory, dumpFrames: dumpFrames)
     }
@@ -91,7 +120,7 @@ enum SourceStudy {
     private static func measure(
         reader: SourceFrameReader, input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int),
         from: Double, seconds: Double, start: Double, fps: Double, options: PlayerOptions, overrides: Overrides,
-        offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
+        deblock: [DeblockVariant], offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
         device: MTLDevice, queue: MTLCommandQueue, dumpDirectory: URL?, dumpFrames: Int
     ) throws -> Report {
         var panels: [(name: String, processor: HDRProcessor, configuration: HDRConfiguration)] = [
@@ -99,6 +128,18 @@ enum SourceStudy {
         ]
         if !overrides.isEmpty {
             panels.append(("on", try HDRProcessor(device: device, configuration: onConfiguration), onConfiguration))
+        }
+        for variant in deblock {
+            var configuration = offConfiguration
+            variant.apply(to: &configuration)
+            configuration = try configuration.validated()
+            panels.append((variant.name, try HDRProcessor(device: device, configuration: configuration), configuration))
+        }
+        // The deblocked stored luma in source codes (dequantize off), measured like the source panel.
+        let probe = deblock.isEmpty ? nil : try HDRDeblockProbe(device: device)
+        var storedConfigurations: [(name: String, configuration: HDRConfiguration)] = []
+        for (variant, panel) in zip(deblock, panels.suffix(deblock.count)) {
+            storedConfigurations.append((variant.name + ".stored", panel.configuration))
         }
         let readback: MTLTexture = try {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -111,6 +152,7 @@ enum SourceStudy {
         }()
         var accumulators: [String: FlatAreaAccumulator] = ["source": FlatAreaAccumulator()]
         for panel in panels { accumulators[panel.name] = FlatAreaAccumulator() }
+        for stored in storedConfigurations { accumulators[stored.name] = FlatAreaAccumulator() }
         if let dumpDirectory { try FileManager.default.createDirectory(at: dumpDirectory, withIntermediateDirectories: true) }
 
         var index = 0, measured = 0
@@ -141,6 +183,23 @@ enum SourceStudy {
             let sourceFrame = FlatAreaMetrics.measure(values: source, source: nil, width: crop.width, height: crop.height,
                                                       originX: crop.x, originY: crop.y, flat: flat, threshold: 0.5)
             accumulators["source"]!.add(sourceFrame, values: source, flat: flat)
+            if let probe {
+                let plane = fullLuma(pixelBuffer)
+                for stored in storedConfigurations {
+                    let full = try probe.luma(codes: plane.codes, width: plane.width, height: plane.height,
+                                              configuration: stored.configuration)
+                    var values = [Float](repeating: 0, count: crop.width * crop.height)
+                    for y in 0..<crop.height {
+                        for x in 0..<crop.width { values[y * crop.width + x] = full[(crop.y + y) * plane.width + crop.x + x] }
+                    }
+                    let frame = FlatAreaMetrics.measure(values: values, source: source, width: crop.width, height: crop.height,
+                                                        originX: crop.x, originY: crop.y, flat: flat, threshold: 0.5)
+                    accumulators[stored.name]!.add(frame, values: values, flat: flat)
+                    if let dumpDirectory, measured < dumpFrames {
+                        try dump(values, to: dumpDirectory.appendingPathComponent(String(format: "\(stored.name)-%04d.f32", measured)))
+                    }
+                }
+            }
             let off = outputs["off"]!
             let threshold = FlatAreaMetrics.stepThreshold(values: off, width: crop.width, height: crop.height, mask: flat)
                 ?? .infinity
@@ -165,10 +224,11 @@ enum SourceStudy {
         let report = Report(
             input: input.path, crop: [crop.x, crop.y, crop.width, crop.height], fromSeconds: from, seconds: seconds,
             leadInSeconds: from - start, framesPerSecond: fps, frameSize: [reader.width, reader.height],
-            preset: options.preset, on: overrides.isEmpty ? nil : overrides,
+            preset: options.preset, on: overrides.isEmpty ? nil : overrides, deblock: deblock.isEmpty ? nil : deblock,
             decode: "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
             units: ["source": "8-bit stored luma codes", "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
-                    "on": "as off"],
+                    "on": "as off", "deblock-*": "as off",
+                    "deblock-*.stored": "deblocked stored luma in 8-bit codes (dequantize off), thresholds as source"],
             summary: accumulators.mapValues(\.summary),
             perFrame: accumulators.mapValues(\.perFrame)
         )
@@ -178,6 +238,21 @@ enum SourceStudy {
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(report).write(to: output)
         return report
+    }
+
+    /// The whole luma plane (plane 0 of NV12), rows packed.
+    private static func fullLuma(_ pixelBuffer: CVPixelBuffer) -> (codes: [UInt8], width: Int, height: Int) {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+        let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+        let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)!.assumingMemoryBound(to: UInt8.self)
+        let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+        var codes = [UInt8](repeating: 0, count: width * height)
+        codes.withUnsafeMutableBufferPointer { out in
+            for y in 0..<height { (out.baseAddress! + y * width).update(from: base + y * rowBytes, count: width) }
+        }
+        return (codes, width, height)
     }
 
     /// The crop's stored luma codes (plane 0 of NV12).
