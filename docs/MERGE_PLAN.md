@@ -82,6 +82,10 @@ Tune 비교는 같은 매니페스트, 같은 시드로 직전 단계와 이번 
 `docs/REFACTORING_PLAN.md` 4장의 jq 명령처럼 `generatedAt`, `sourceHash`, `gitCommit`, `gitTree`만 지운 뒤 비교합니다.
 점수와 후보 순위가 같아야 합니다. 소스 해시는 Swift/Metal이 바뀌는 단계마다 당연히 바뀝니다.
 
+**한 번에 돌리기:** 빌드, 고정 입력의 출력 해시, Tune 점수 비트 비교, 기능 스위치 기본값 확인을 단계마다 한 줄로 내는
+`scripts/merge-step-check.sh`가 `regression-harness` 브랜치에 있습니다. 쓰는 법과 단계별 예시는 `docs/MERGE_STEP_CHECK.md`.
+아래 단계별 항목 중 `--filter` 테스트, 셰이더 전처리 비교, 디블로킹·복원을 켠 점검은 그대로 따로 합니다.
+
 - **3 refactor-structure**: `docs/REFACTORING_PLAN.md` 4장. `ProxyFrameCacheTests`(다이제스트 e62fd2d6)가 통과하는지.
   Tune: e93fc0a 대비 비트 동일.
 - **4 scoring-parallel**: `docs/SCORING_PARALLEL_CHECKLIST.md`, `scripts/scoring-parallel-check.sh`.
