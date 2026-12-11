@@ -12,9 +12,12 @@ or its shaders.
     [--on-dequantize K] [--on-grid N] [--on-chroma K] [--dump-dir DIR --dump-frames N]
 ```
 
-- **Decode.** Frames come from ffmpeg (`SourceFrameReader`) as 8-bit NV12 at the source size, with no scaling and
-  no re-encode, so a VP9 source keeps its own block grid. The player and `--area-sheet` instead convert VP9 to HEVC
-  first (`PlayableInputConverter`). The source luma was checked byte-identical to a raw ffmpeg NV12 decode.
+- **Decode.** Frames come from ffmpeg (`SourceFrameReader`) as 8-bit NV12 at the source size, with no scaling
+  and no re-encode. The source luma was checked byte-identical to a raw ffmpeg NV12 decode.
+  On this Mac (M2) the player decodes VP9 the same way, without re-encoding. `SupplementalVideoDecoders`
+  registers the hardware VP9 decoder; VP9 in MP4 plays directly; VP9 in WebM is only repackaged (packet copy).
+  `PlayableInputConverter` re-encodes only AV1, or VP9 on a Mac without a decoder. Those copies go to 8-bit HEVC
+  when the source is 8-bit, which would put new block steps on the HEVC grid.
 - **Crop.** x and y must be multiples of 32, so the crop's blocks are the codec's blocks. Width and height must be
   multiples of 32 unless the crop reaches the frame edge.
 - **Panels.**
@@ -66,6 +69,17 @@ masks. Compare on against off, not against 0.
 | sky-sunset | off | 1200 | 0.576 | 2.1062 | 0.4377 | 0.2105 | 0.0806 | 2.61 | 2.77 | 0.0231 | 18.125 | 2.0386 | 2.2285 | 3.607 |
 | sky-clouds | source | 1200 | 0.077 | 3.3274 | 0.1622 | 0.0726 | 0.0262 | 2.77 | 2.14 | 0.0065 | 10.504 | 0.8156 | 1.1796 | - |
 | sky-clouds | off | 1200 | 0.077 | 7.2476 | 0.4235 | 0.2125 | 0.0550 | 3.87 | 3.07 | 0.0145 | 26.178 | 2.3509 | 4.3750 | 2.798 |
+| tune-faces | source | 540 | 0.128 | 1.1644 | 0.1250 | 0.1388 | 0.1029 | 1.35 | 1.38 | 0.2890 | 13.967 | 1.0532 | 1.8394 | - |
+| tune-faces | off | 540 | 0.128 | 6.2509 | 0.7327 | 0.2431 | 0.1081 | 2.25 | 2.00 | 2.9721 | 53.360 | 3.9286 | 8.0530 | 34.131 |
+| tune-crowd | source | 540 | 0.176 | 0.4498 | 0.0897 | 0.2737 | 0.0063 | 43.53 | 32.01 | 1.5840 | 12.327 | 1.7289 | 2.2625 | - |
+| tune-crowd | off | 540 | 0.176 | 2.9097 | 0.6344 | 0.2826 | 0.0072 | 39.15 | 27.58 | 13.1184 | 34.377 | 4.8772 | 7.8426 | 12.662 |
 
-The two Tune texture windows are not measured yet. The run stopped after sky-clouds because swap grew by more than
-200 MB; the growth came from another project's process, not from this tool.
+Reading the baseline:
+- Compare `on` against `off`. Comparing `off` against `source` doesn't work, because the step threshold is
+  set differently for each (see above).
+- The grid ratio is biased towards the grid. The flat mask is built from aligned 32×32 blocks, so a pair inside a
+  block differs by at most one code, but a pair across two flat blocks can differ by more. Where the flat area is
+  broken into small pieces (tune-crowd: dark gaps between heads), the ratio is very high even in the source
+  (43.5). The sky crops are the ones that answer the staircase question. The Tune windows are there for the
+  texture measures.
+- Tune windows are 10 s long, so 9 s are measured after the 0.5 s lead-in.
