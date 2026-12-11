@@ -45,6 +45,11 @@ final class TemporalDeblockEngine {
         var gpuMilliseconds: Double
         var cpuMilliseconds: Double
         var wallMilliseconds: Double
+        /// Cut test inputs: share of cells reset, and of cells whose mean moved by more than cut_level.
+        var resetCellShare: Double = 0
+        var levelCellShare: Double = 0
+        /// GPU time of each command buffer: profiles, candidates, filter.
+        var stageMilliseconds: [Double] = []
     }
 
     private struct Pipelines {
@@ -109,6 +114,7 @@ final class TemporalDeblockEngine {
         let wallStart = DispatchTime.now().uptimeNanoseconds
         var gpu = 0.0
         var cpu = 0.0
+        var stages: [Double] = []
         if resources?.width != y.width || resources?.height != y.height {
             try allocate(width: y.width, height: y.height)
             started = false
@@ -130,7 +136,9 @@ final class TemporalDeblockEngine {
             command.commit()
             command.waitUntilCompleted()
             if let error = command.error { throw HDRProcessorError.pipelineCreationFailed(String(describing: error)) }
-            gpu += (command.gpuEndTime - command.gpuStartTime) * 1000
+            let ms = (command.gpuEndTime - command.gpuStartTime) * 1000
+            gpu += ms
+            stages.append(ms)
         }
         func clock<T>(_ body: () throws -> T) rethrows -> T {
             let start = DispatchTime.now().uptimeNanoseconds
@@ -319,6 +327,7 @@ final class TemporalDeblockEngine {
         heldValid = true
         decisions.gpuMilliseconds = gpu
         decisions.cpuMilliseconds = cpu
+        decisions.stageMilliseconds = stages
         decisions.wallMilliseconds = Double(DispatchTime.now().uptimeNanoseconds - wallStart) / 1e6
         return (output, decisions)
     }
@@ -348,12 +357,16 @@ final class TemporalDeblockEngine {
         let choice = r.choice.contents().bindMemory(to: SIMD4<Int32>.self, capacity: cells)
         var reset = [Bool](repeating: false, count: cells)
         var changed = 0
+        var levelChanged = 0
+        var resetCells = 0
         var moved = 0
         var resetPixels = 0
         for i in 0..<cells {
             let s = stats[i]
             reset[i] = Double(s.y) > Self.resetDetail
             if reset[i] || abs(Double(s.x)) > Self.cutLevel { changed += 1 }
+            if reset[i] { resetCells += 1 }
+            if abs(Double(s.x)) > Self.cutLevel { levelChanged += 1 }
             if choice[i].x > 0 { moved += 1 }
             if reset[i] {
                 let cx = i % r.cellsX, cy = i / r.cellsX
@@ -361,6 +374,8 @@ final class TemporalDeblockEngine {
             }
         }
         decisions.movedShare = Double(moved) / Double(cells)
+        decisions.resetCellShare = Double(resetCells) / Double(cells)
+        decisions.levelCellShare = Double(levelChanged) / Double(cells)
         if Double(changed) / Double(cells) > Self.cutShare {
             decisions.resetShare = 1
             return true

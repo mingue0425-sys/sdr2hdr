@@ -841,7 +841,8 @@ public final class HDRProcessor {
             temporalDeblockLast = (result.output, HDRTemporalDeblockFrame(
                 path: d.path, cut: d.cut, restart: d.restart, movedShare: d.movedShare, resetShare: d.resetShare,
                 noiseMedian: d.noiseMedian, gpuMilliseconds: d.gpuMilliseconds, cpuMilliseconds: d.cpuMilliseconds,
-                wallMilliseconds: d.wallMilliseconds))
+                wallMilliseconds: d.wallMilliseconds, resetCellShare: d.resetCellShare, levelCellShare: d.levelCellShare,
+                stageMilliseconds: d.stageMilliseconds))
             return result.output
         }
     }
@@ -1885,6 +1886,9 @@ public struct HDRTemporalDeblockFrame: Codable, Equatable, Sendable {
     public var gpuMilliseconds: Double
     public var cpuMilliseconds: Double
     public var wallMilliseconds: Double
+    public var resetCellShare: Double
+    public var levelCellShare: Double
+    public var stageMilliseconds: [Double]
 }
 
 public struct HDRRuntimeMetrics: Equatable, Sendable {

@@ -1,12 +1,13 @@
 """Splits the deblock's change on a crop by the source's 3x3 code range (<=1, 2, >=3 codes), and draws a sheet.
 
 Input: HDRSample --source-study ... --on-deblock 64 --dump-dir DUMP/tT --dump-frames 1, one run per time T.
-Usage: python3 -I scripts/deblock_edge_buckets.py DUMP OUT_DIR T [T ...]   (1024x576 crops)
+Usage: python3 -I scripts/deblock_edge_buckets.py DUMP OUT_DIR T [T ...]   (1024x576 crops; PANEL=deblock-64t for another panel)
 Sheet, top: source | deblocked stored | |change| x 64. Bottom: both enhanced 40x around a 49-px box mean |
 pixels whose 3x3 source range is >= 3 codes (edges, windows).
 """
 import os, sys, json, subprocess, numpy as np
 d = sys.argv[1]; out = sys.argv[2]
+panel = os.environ.get('PANEL', 'deblock-64')
 os.makedirs(out, exist_ok=True)
 W, H = 1024, 576
 def box(x, r):
@@ -23,9 +24,9 @@ res = {}
 rows = []
 for t in sys.argv[3:]:
     s = np.fromfile(f'{d}/t{t}/src-0000.u8', np.uint8).reshape(H, W).astype(np.float64)
-    st = np.fromfile(f'{d}/t{t}/deblock-64.stored-0000.f32', np.float32).reshape(H, W).astype(np.float64)
+    st = np.fromfile(f'{d}/t{t}/{panel}.stored-0000.f32', np.float32).reshape(H, W).astype(np.float64)
     off = np.fromfile(f'{d}/t{t}/off-0000.f32', np.float32).reshape(H, W).astype(np.float64)
-    on = np.fromfile(f'{d}/t{t}/deblock-64-0000.f32', np.float32).reshape(H, W).astype(np.float64)
+    on = np.fromfile(f'{d}/t{t}/{panel}-0000.f32', np.float32).reshape(H, W).astype(np.float64)
     r = rng3(s); delta = np.abs(st - s)
     # flat mask as in FlatAreaMetrics: aligned 32x32 source block spans <= 1 code (crop origin is on the grid)
     b = s.reshape(H//32, 32, W//32, 32); span = (b.max((1,3)) - b.min((1,3))) <= 1
@@ -44,7 +45,7 @@ for t in sys.argv[3:]:
     bot = np.hstack([enh(s), gap, enh(st), gap, (r >= 3).astype(float)])
     img = np.vstack([top, np.ones((6, top.shape[1])), bot])
     b8 = (img * 255).round().astype(np.uint8)
-    subprocess.run(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','gray','-s',f'{img.shape[1]}x{img.shape[0]}','-i','-',f'{out}/skyline-t{t}.png'], input=b8.tobytes(), check=True)
+    subprocess.run(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','gray','-s',f'{img.shape[1]}x{img.shape[0]}','-i','-',f'{out}/skyline-t{t}-{panel}.png'], input=b8.tobytes(), check=True)
 json.dump(rows, open(f'{out}/buckets.json', 'w'), indent=1)
 for r_ in rows:
     print(f"t{r_['t']:>2} {r_['bucket']:>4} {r_['mask']:>7} share {r_['share']:.3f} meanΔ {r_['meanDelta']:.3f} changed {r_['changed']:.3f} p99Δ {r_['p99Delta']:.3f} lap src {r_['lapSrc']:.3f} → {r_['lapStored']:.3f} ({(r_['lapStored']/r_['lapSrc']-1)*100:+.1f}%)  out {r_['lapOff']:.3f} → {r_['lapOn']:.3f} ({(r_['lapOn']/r_['lapOff']-1)*100:+.1f}%)")
