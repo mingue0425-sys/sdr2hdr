@@ -527,36 +527,45 @@ final class V2EvaluationEngine {
             )
         }
 
-        func score(_ item: RenderedPair, gain: Double?) throws -> V2VideoEvaluation {
-            let prepared = item.prepared
-            let temporal = item.temporal
-            var scenes: [V2SceneEvaluation] = []
-            for scene in prepared.scenes {
+        // [scoring-parallel] Scene scoring is split into jobs, one per
+        // (pair, scene), that run in parallel (`ScoringParallelism`). A job
+        // scores its scene absolutely and, with a gain, shape-only from the
+        // same absolute evaluation, which the serial code computed twice
+        // (once for the absolute score and again inside the shape score).
+        // Each job is the same pure computation as before, and `score` reads
+        // the results in the serial order, so every score is bit-identical.
+        struct SceneJob {
+            let pairID: String
+            let scene: SceneRange
+            let frames: [V2FrameData]
+        }
+        /// The scenes of `item` that received an accepted frame, in scene order.
+        func sceneJobs(_ item: RenderedPair) -> [SceneJob] {
+            item.prepared.scenes.compactMap { scene in
                 let sceneFrames = zip(item.accepted, item.frameData).compactMap { match, data -> V2FrameData? in
                     guard let position = match.match.sdrSequencePosition else { return nil }
                     return scene.contains(sequencePosition: position) ? data : nil
                 }
-                guard !sceneFrames.isEmpty else { continue }
-                var evaluation = V2MetricsEvaluator.evaluateScene(
-                    pairID: prepared.record.id,
-                    scene: scene,
-                    frames: sceneFrames,
-                    configuration: parameters,
-                    weights: weights
-                )
-                if let gain {
-                    let shape = V2MetricsEvaluator.evaluateScene(
-                        pairID: prepared.record.id,
-                        scene: scene,
-                        frames: sceneFrames.map { V2LevelNormalization.scaled($0, gain: gain) },
-                        configuration: parameters,
-                        weights: weights
-                    )
-                    evaluation.metrics = V2LevelNormalization.merge(shape: shape.metrics, absolute: evaluation.metrics)
-                    evaluation.generatedLuminance = shape.generatedLuminance
-                }
-                scenes.append(evaluation)
+                guard !sceneFrames.isEmpty else { return nil }
+                return SceneJob(pairID: item.prepared.record.id, scene: scene, frames: sceneFrames)
             }
+        }
+        let weights = self.weights
+        func evaluateSceneJobs(_ jobs: [SceneJob], gain: Double?) -> [(absolute: V2SceneEvaluation, shape: V2SceneEvaluation?)] {
+            ScoringParallelism.map(count: jobs.count) { index in
+                let job = jobs[index]
+                return Self.evaluateSceneJob(
+                    pairID: job.pairID, scene: job.scene, frames: job.frames, gain: gain,
+                    parameters: parameters, weights: weights
+                )
+            }
+        }
+
+        /// `scenes` are the scene evaluations of `sceneJobs(item)`, in order
+        /// (absolute, or shape-only with `gain`).
+        func score(_ item: RenderedPair, gain: Double?, scenes: [V2SceneEvaluation]) throws -> V2VideoEvaluation {
+            let prepared = item.prepared
+            let temporal = item.temporal
             guard !scenes.isEmpty else {
                 throw CalibrationError.incompleteEvaluation("\(prepared.record.id): no scene received an accepted frame")
             }
@@ -598,14 +607,35 @@ final class V2EvaluationEngine {
             for key in groupOrder {
                 let members = try (groups[key] ?? []).map(render)
                 let gain = V2LevelNormalization.fitGain(members.flatMap(\.frameData))
+                // Every scene of the family is scored in one parallel batch;
+                // the videos are then assembled in the serial order (absolute,
+                // then shape, per member).
+                var ranges: [Range<Int>] = []
+                var jobs: [SceneJob] = []
                 for member in members {
-                    if absolute { absoluteByID[member.prepared.record.id] = try score(member, gain: nil) }
-                    shapeByID[member.prepared.record.id] = try score(member, gain: gain)
+                    let memberJobs = sceneJobs(member)
+                    ranges.append(jobs.count..<(jobs.count + memberJobs.count))
+                    jobs += memberJobs
+                }
+                let evaluations = evaluateSceneJobs(jobs, gain: gain)
+                for (member, range) in zip(members, ranges) {
+                    let memberEvaluations = evaluations[range]
+                    if absolute {
+                        absoluteByID[member.prepared.record.id] = try score(
+                            member, gain: nil, scenes: memberEvaluations.map { $0.absolute }
+                        )
+                    }
+                    shapeByID[member.prepared.record.id] = try score(
+                        member, gain: gain, scenes: memberEvaluations.compactMap { $0.shape }
+                    )
                 }
             }
         } else if absolute {
             for prepared in preparedPairs {
-                absoluteByID[prepared.record.id] = try score(render(prepared), gain: nil)
+                let item = try render(prepared)
+                absoluteByID[prepared.record.id] = try score(
+                    item, gain: nil, scenes: evaluateSceneJobs(sceneJobs(item), gain: nil).map { $0.absolute }
+                )
             }
         }
         func dataset(_ videoByID: [String: V2VideoEvaluation]) throws -> V2DatasetEvaluation {
@@ -628,6 +658,40 @@ final class V2EvaluationEngine {
             )
         }
         return (absolute ? try dataset(absoluteByID) : nil, shapeFamilies == nil ? nil : try dataset(shapeByID))
+    }
+
+    /// One scene's absolute score and, with `gain`, its shape-only score
+    /// (merged with the absolute hard-safety observations). The body of the
+    /// former serial scene loop: its shape score started from its own
+    /// absolute `evaluateScene` of the same frames, which is this `absolute`
+    /// (same function, same inputs). Pure, so jobs can run in parallel.
+    private static func evaluateSceneJob(
+        pairID: String,
+        scene: SceneRange,
+        frames: [V2FrameData],
+        gain: Double?,
+        parameters: CalibrationParameters,
+        weights: V2ObjectiveWeights
+    ) -> (absolute: V2SceneEvaluation, shape: V2SceneEvaluation?) {
+        let absolute = V2MetricsEvaluator.evaluateScene(
+            pairID: pairID,
+            scene: scene,
+            frames: frames,
+            configuration: parameters,
+            weights: weights
+        )
+        guard let gain else { return (absolute, nil) }
+        let shape = V2MetricsEvaluator.evaluateScene(
+            pairID: pairID,
+            scene: scene,
+            frames: frames.map { V2LevelNormalization.scaled($0, gain: gain) },
+            configuration: parameters,
+            weights: weights
+        )
+        var merged = absolute
+        merged.metrics = V2LevelNormalization.merge(shape: shape.metrics, absolute: absolute.metrics)
+        merged.generatedLuminance = shape.generatedLuminance
+        return (absolute, merged)
     }
 
     private static func configurationKey(_ parameters: CalibrationParameters) throws -> String {

@@ -70,20 +70,28 @@ enum V2MetricsEvaluator {
         let refPercentiles = percentiles(sorted: sortedReference)
         let genPercentiles = percentiles(sorted: sortedGenerated)
 
-        let luminanceError = logError(pairedReference, pairedGenerated)
+        // [scoring-parallel] One log term per paired sample, computed once and
+        // shared by the luminance error and all ten region errors (they each
+        // recomputed it, ~3x the log calls). Same function on the same values,
+        // summed in the same order, so bit-identical.
+        let logTerms = logErrorTerms(pairedReference, pairedGenerated)
+        let luminanceError = meanOfTerms(logTerms)
         let absoluteNitError = meanZip(pairedReference, pairedGenerated) { abs($0 - $1) / 1_000 }
-        let midtoneError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.90)
-        let diffuseWhiteError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.75, upper: 0.95)
-        let highlightError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 1.0)
-        let shadowError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.0, upper: 0.10)
+        func bandError(lower: Double, upper: Double) -> Double {
+            regionError(pairedReference, logTerms: logTerms, sortedReference: sortedReference, lower: lower, upper: upper)
+        }
+        let midtoneError = bandError(lower: 0.10, upper: 0.90)
+        let diffuseWhiteError = bandError(lower: 0.75, upper: 0.95)
+        let highlightError = bandError(lower: 0.90, upper: 1.0)
+        let shadowError = bandError(lower: 0.0, upper: 0.10)
         let diffuseMidtone = diffuseMidtoneMetrics(frames)
         let regionErrors = [
-            "p0_p1": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0, upper: 0.01),
-            "p1_p10": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.01, upper: 0.10),
-            "p10_p50": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.50),
-            "p50_p90": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.50, upper: 0.90),
-            "p90_p99": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 0.99),
-            "p99_p100": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.99, upper: 1.0),
+            "p0_p1": bandError(lower: 0, upper: 0.01),
+            "p1_p10": bandError(lower: 0.01, upper: 0.10),
+            "p10_p50": bandError(lower: 0.10, upper: 0.50),
+            "p50_p90": bandError(lower: 0.50, upper: 0.90),
+            "p90_p99": bandError(lower: 0.90, upper: 0.99),
+            "p99_p100": bandError(lower: 0.99, upper: 1.0),
             "diffuse_midtone": diffuseMidtone.error,
             "diffuse_midtone_signed": diffuseMidtone.signed,
             "diffuse_midtone_positive_overshoot": diffuseMidtone.positive,
@@ -528,19 +536,44 @@ enum V2MetricsEvaluator {
         )
     }
 
-    /// `sortedReference` is `sortedFinite(reference)`.
+    /// `sortedReference` is `sortedFinite(reference)`; `logTerms` is
+    /// `logErrorTerms(reference, generated)` of the paired arrays.
+    ///
+    /// The mean log error of the pairs whose reference lies in the
+    /// [lower, upper] percentile band. Formerly the band's pairs were filtered
+    /// and passed to `logError` (the mean of the same terms); this sums their
+    /// precomputed terms in the same (index) order and divides by the same
+    /// count, so the result is the same.
     private static func regionError(
-        _ reference: [Double], _ generated: [Double], sortedReference: [Double], lower: Double, upper: Double
+        _ reference: [Double], logTerms: [Double], sortedReference: [Double], lower: Double, upper: Double
     ) -> Double {
-        guard !reference.isEmpty, !generated.isEmpty else { return 1 }
+        guard !reference.isEmpty, !logTerms.isEmpty else { return 1 }
         let low = percentile(sorted: sortedReference, lower)
         let high = percentile(sorted: sortedReference, upper)
-        let pairs = zip(reference, generated).filter { $0.0 >= low && $0.0 <= high }
-        return logError(pairs.map(\.0), pairs.map(\.1))
+        var sum: Double = 0
+        var count = 0
+        for index in 0..<min(reference.count, logTerms.count) where reference[index] >= low && reference[index] <= high {
+            sum += logTerms[index]
+            count += 1
+        }
+        return count > 0 ? sum / Double(count) : 1
     }
 
-    private static func logError(_ lhs: [Double], _ rhs: [Double]) -> Double {
-        meanZip(lhs, rhs) { abs(log(($1 + 1) / ($0 + 1))) }
+    /// The per-pair log error terms, |log((generated + 1) / (reference + 1))|,
+    /// formerly computed inside `logError` (now removed) for each region.
+    private static func logErrorTerms(_ lhs: [Double], _ rhs: [Double]) -> [Double] {
+        (0..<min(lhs.count, rhs.count)).map { logErrorTerm(reference: lhs[$0], generated: rhs[$0]) }
+    }
+
+    @inline(__always)
+    private static func logErrorTerm(reference: Double, generated: Double) -> Double {
+        abs(log((generated + 1) / (reference + 1)))
+    }
+
+    /// `meanZip`'s mean of precomputed terms (1 when there are none).
+    private static func meanOfTerms(_ terms: [Double]) -> Double {
+        guard !terms.isEmpty else { return 1 }
+        return terms.reduce(0, +) / Double(terms.count)
     }
 
     private static func deltaError(_ reference: [Double], _ generated: [Double]) -> Double {
