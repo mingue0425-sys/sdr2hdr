@@ -1815,8 +1815,7 @@ public final class HDRProcessor {
             sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),
             sdrDeblockRangeCodes: configuration.sdrDeblockRangeCodes,
             sdrDeblockClampCodes: configuration.sdrDeblockClampCodes,
-            sdrDeblockGate: configuration.sdrDeblockGradientGate ? 1 : 0,
-            sdrDeblockGrainGuard: configuration.sdrDeblockGrainGuard ? 1 : 0
+            sdrDeblockGate: configuration.sdrDeblockGradientGate ? 1 : 0
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }

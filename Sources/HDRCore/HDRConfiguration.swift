@@ -863,9 +863,6 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// flat and neighbouring means within `sdrDeblockRangeCodes`, so a steady
     /// slope of several codes still counts.
     public var sdrDeblockGradientGate: Bool
-    /// Keep grain dots (1-2 pixel dots one code off their surroundings) on
-    /// top of the deblocked value.
-    public var sdrDeblockGrainGuard: Bool
     /// Columns of the runtime scene-statistics grid (rows are 9/16 of it).
     /// 16 (every preset) keeps the production 16x9 estimator bit-identical.
     /// 32, 64, 128 or 256 use a denser point grid of the same layout, read in
@@ -1078,8 +1075,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         sdrDeblockMaxLevel: Int = 128,
         sdrDeblockRangeCodes: Float = 1,
         sdrDeblockClampCodes: Float = 1,
-        sdrDeblockGradientGate: Bool = true,
-        sdrDeblockGrainGuard: Bool = false
+        sdrDeblockGradientGate: Bool = true
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -1125,7 +1121,6 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
         self.sdrDeblockClampCodes = sdrDeblockClampCodes
         self.sdrDeblockGradientGate = sdrDeblockGradientGate
-        self.sdrDeblockGrainGuard = sdrDeblockGrainGuard
     }
 
     public static let natural = HDRConfiguration(
@@ -1445,7 +1440,6 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("sdrDeblockRangeCodes", sdrDeblockRangeCodes),
             ("sdrDeblockClampCodes", sdrDeblockClampCodes),
             ("sdrDeblockGradientGate", sdrDeblockGradientGate ? 1 : 0),
-            ("sdrDeblockGrainGuard", sdrDeblockGrainGuard ? 1 : 0),
             ("chromaExpansion", chromaExpansion),
             ("youtubeOutputLevel", youtubeOutputLevel),
             ("youtubeToneTrim", youtubeToneTrim),

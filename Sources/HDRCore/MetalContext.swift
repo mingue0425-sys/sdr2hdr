@@ -85,9 +85,8 @@ internal struct HDRShaderParameters {
     var sdrDeblockRangeCodes: Float
     var sdrDeblockClampCodes: Float
     /// 0 = union gate, 1 = gradient gate. Int32 to match Metal `int`.
+    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
     var sdrDeblockGate: Int32
-    /// 0 or 1. Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
-    var sdrDeblockGrainGuard: Float
 }
 
 internal final class MetalContext {

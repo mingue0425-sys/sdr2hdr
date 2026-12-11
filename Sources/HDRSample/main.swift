@@ -255,13 +255,12 @@ private func run(arguments: [String]) async throws {
         let size = argumentValue("--size", in: arguments)?.split(separator: "x").compactMap { Int($0) } ?? []
         guard size.count == 2, let outputPath = argumentValue("--out", in: arguments),
               let device = MTLCreateSystemDefaultDevice() else {
-            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--deblock-probe IN.u8 --size WxH --out OUT.f32 [--level 128|64|0] [--deblock-gate gradient|union] [--guard 0|1] [--strength 1] [--range 1] [--clamp 1]"])
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--deblock-probe IN.u8 --size WxH --out OUT.f32 [--level 128|64|0] [--deblock-gate gradient|union] [--strength 1] [--range 1] [--clamp 1]"])
         }
         var configuration = HDRConfiguration()
         configuration.sdrDeblockStrength = Float(argumentValue("--strength", in: arguments) ?? "1") ?? 1
         configuration.sdrDeblockMaxLevel = Int(argumentValue("--level", in: arguments) ?? "128") ?? 128
         configuration.sdrDeblockGradientGate = (argumentValue("--deblock-gate", in: arguments) ?? "gradient") != "union"
-        configuration.sdrDeblockGrainGuard = (argumentValue("--guard", in: arguments) ?? "0") == "1"
         configuration.sdrDeblockRangeCodes = Float(argumentValue("--range", in: arguments) ?? "1") ?? 1
         configuration.sdrDeblockClampCodes = Float(argumentValue("--clamp", in: arguments) ?? "1") ?? 1
         let codes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: probeInput)))
@@ -291,7 +290,7 @@ private func run(arguments: [String]) async throws {
         let deblockSpecs = argumentValue("--on-deblock", in: arguments)?.split(separator: ",").map(String.init) ?? []
         let deblock = try deblockSpecs.map { spec -> SourceStudy.DeblockVariant in
             guard let variant = SourceStudy.DeblockVariant(spec, gradientGate: gradientGate) else {
-                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64 or 0, each optionally with g (grain guard), comma-separated"])
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64 or 0, comma-separated"])
             }
             return variant
         }

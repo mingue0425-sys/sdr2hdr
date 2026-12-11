@@ -37,19 +37,16 @@ enum SourceStudy {
     }
 
     /// One deblock setting compared against off: `128`, `64` or `0` (block
-    /// estimate), with `g` appended for the grain guard, e.g. `128g`.
+    /// estimate).
     struct DeblockVariant: Codable {
         var name: String
         var maxLevel: Int
-        var grainGuard: Bool
         var gradientGate: Bool
 
         init?(_ spec: String, gradientGate: Bool) {
-            let guardOn = spec.hasSuffix("g")
-            guard let level = Int(guardOn ? String(spec.dropLast()) : spec), [0, 64, 128].contains(level) else { return nil }
+            guard let level = Int(spec), [0, 64, 128].contains(level) else { return nil }
             name = "deblock-" + spec
             maxLevel = level
-            grainGuard = guardOn
             self.gradientGate = gradientGate
         }
 
@@ -59,7 +56,6 @@ enum SourceStudy {
             configuration.sdrDeblockRangeCodes = 1
             configuration.sdrDeblockClampCodes = 1
             configuration.sdrDeblockGradientGate = gradientGate
-            configuration.sdrDeblockGrainGuard = grainGuard
         }
     }
 

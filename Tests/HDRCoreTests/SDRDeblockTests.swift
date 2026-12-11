@@ -11,13 +11,11 @@ final class SDRDeblockTests: XCTestCase {
         self.device = device
     }
 
-    private func configuration(level: Int = 128, gradient: Bool = true, guardOn: Bool = false,
-                               strength: Float = 1) -> HDRConfiguration {
+    private func configuration(level: Int = 128, gradient: Bool = true, strength: Float = 1) -> HDRConfiguration {
         var configuration = HDRConfiguration()
         configuration.sdrDeblockStrength = strength
         configuration.sdrDeblockMaxLevel = level
         configuration.sdrDeblockGradientGate = gradient
-        configuration.sdrDeblockGrainGuard = guardOn
         return configuration
     }
 
@@ -82,17 +80,6 @@ final class SDRDeblockTests: XCTestCase {
                                "edge at x = \(edge), gradient gate \(gradient)")
             }
         }
-    }
-
-    func testGrainGuardKeepsIsolatedDots() throws {
-        let width = 128, height = 128
-        var codes = [UInt8](repeating: 100, count: width * height)
-        codes[60 * width + 60] = 101
-        let probe = try HDRDeblockProbe(device: device)
-        let without = try probe.luma(codes: codes, width: width, height: height, configuration: configuration())
-        let with = try probe.luma(codes: codes, width: width, height: height, configuration: configuration(guardOn: true))
-        XCTAssertLessThan(without[60 * width + 60], 100.5)
-        XCTAssertEqual(with[60 * width + 60] - without[60 * width + 60], 1, accuracy: 1e-4)
     }
 
     func testValidationRejectsOutOfRangeKnobs() {

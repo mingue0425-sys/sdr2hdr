@@ -135,3 +135,35 @@ temporal limit on two of the three sky crops (+5.7%, +6.4%), so before the playb
 reconsidered on a played clip or temporal smoothing of the statistics is added.
 
 Not run yet: strength 0.5, the 1 ms GPU timing, the auxiliary Tune score, and the side-by-side playback clip.
+
+## Follow-up (2026-12-12): buildings, clips, grain guard removed
+
+**Skyline: are the buildings blurred? No.** `scripts/deblock_edge_buckets.py` on single frames at 2, 10 and 18 s of
+the skyline crop (V-64, gradient gate) splits the change by the source's 3×3 code range:
+
+| Frame | Source 3×3 range | Share of crop | Mean \|change\| (codes) | Laplacian, stored (source → on) | Laplacian, output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2 s | ≤ 1 code | 0.895 | 0.181 | −76% | −65% |
+| 2 s | 2 codes | 0.029 | 0.000 | −0.2% | −0.1% |
+| 2 s | ≥ 3 codes (buildings) | 0.076 | 0.000 | 0.0% | 0.0% |
+| 10 s | ≤ 1 code | 0.994 | 0.203 | −82% | −76% |
+| 10 s | 2 codes | 0.006 | 0.027 | −7.1% | −6.8% |
+| 18 s | ≤ 1 code | 0.908 | 0.172 | −65% | −52% |
+| 18 s | 2 codes | 0.023 | 0.000 | 0.0% | 0.0% |
+| 18 s | ≥ 3 codes (cloud edges) | 0.070 | 0.000 | 0.0% | 0.0% |
+
+Pixels next to a step of 3 codes or more are not changed at all (largest change 0). The −30% Laplacian of the
+non-flat mask is the staircase removed from sky gradient whose 32-px blocks span 2 codes. At 10 s the crop holds no
+building. Sheet: `sheets/skyline-t2-v64.png` (top: source | deblocked | |change| × 64; bottom: 40× enhanced, and
+the ≥ 3-code mask). The change map is black over the buildings.
+
+**Side-by-side clips (off | V-64).** `HDRSample --source-study … --on-deblock 64 --clip OUT.mov`, 20 s from 1 s of the
+sky crops, 2064×576 at 60 fps, 10-bit PQ BT.2020 in ProRes 4444 (intra-only, so the codec adds no frame-to-frame
+pumping of its own). Round trip against the raw PQ frame: mean 0.23, p99 0.89 10-bit codes of luma. Files (not in
+git, 170–490 MB): `.build/tmp/deblock-eval/clips/{sunset,clouds,skyline}-off-vs-v64.mov`. The measures of these runs
+equal the table above exactly. These are the "before" clips for the temporal change.
+
+**Grain guard removed** from the kernel, `HDRConfiguration`, the probe and HDRSample (`--guard`, the `g` suffix).
+The temporal reference on branch `deblock-temporal` takes over keeping the grain. Guard-off output is byte-identical
+before and after on 66 files: the probe on the 7 parity frames × 128/64/0 × both gates, and processor and stored
+dumps of the sunset crop for 64, 128 and 0.

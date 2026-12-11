@@ -152,7 +152,7 @@ public final class HDRDeblockProbe {
         encoder.setTexture(textures.atlas, index: 5)
         encoder.setTexture(textures.corners, index: 6)
         var params = SIMD4<Float>(configuration.sdrDeblockStrength, configuration.sdrDeblockClampCodes,
-                                  configuration.sdrDeblockRangeCodes, configuration.sdrDeblockGrainGuard ? 1 : 0)
+                                  configuration.sdrDeblockRangeCodes, 0)
         var modes = SIMD2<Int32>(Int32(configuration.sdrDeblockMaxLevel), configuration.sdrDeblockGradientGate ? 1 : 0)
         encoder.setBytes(&params, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
         encoder.setBytes(&modes, length: MemoryLayout<SIMD2<Int32>>.stride, index: 1)

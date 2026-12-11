@@ -24,8 +24,10 @@ or its shaders.
   - `source`: stored luma codes.
   - `off`: the player's output for the preset, as BT.2020 luminance in 10-bit PQ codes.
   - `on`: present only with an `--on-…` override.
-  - `deblock-<spec>` and `deblock-<spec>.stored`: with `--on-deblock 128,128g,64,64g` (`g` = grain guard;
-    `--deblock-gate gradient|union`). Output in PQ codes, and the deblocked stored luma in source codes.
+  - `deblock-<spec>` and `deblock-<spec>.stored`: with `--on-deblock 128,64,0` (`--deblock-gate gradient|union`).
+    Output in PQ codes, and the deblocked stored luma in source codes. (The grain-guard variants `128g`/`64g` of
+    `COMPARE.md` were removed afterwards.)
+  - `--clip OUT.mov` with one compared panel: a 10-bit PQ off | on ProRes 4444 clip of the crop.
 - **Lead-in.** Frames in the 0.5 s before `--from` settle the scene statistics and are not measured.
 - **Output.** JSON with a summary per panel and every frame's measures (`perFrame`).
   `scripts/deblock_eval_table.py OUT_DIR REPORT…` prints a table and writes summary-only copies.
