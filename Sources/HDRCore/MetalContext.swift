@@ -76,6 +76,9 @@ internal struct HDRShaderParameters {
     var broadSurfaceSDR: Float
     /// `HDRConfiguration.perceptualImpact`; 0 leaves every value bit-identical.
     var perceptualImpact: Float
+    /// `HDRConfiguration.highlightRecovery`; 0 skips the recovery map and step
+    /// and leaves every value bit-identical. DRAFT.
+    var highlightRecovery: Float
     /// `HDRConfiguration.sdrDequantizeStrength`; 0 leaves every value bit-identical.
     /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
     var sdrDequantizeStrength: Float
@@ -136,6 +139,12 @@ internal final class MetalContext {
         let nv12DenseTemporalPipeline: MTLComputePipelineState?
         let p010DenseTemporalPipeline: MTLComputePipelineState?
         let bgraDenseTemporalPipeline: MTLComputePipelineState?
+        /// Coverage pass of the highlight-recovery map (DRAFT). Optional so a
+        /// library without it still serves playback; the setting then has no
+        /// effect.
+        let nv12RecoveryCoveragePipeline: MTLComputePipelineState?
+        let p010RecoveryCoveragePipeline: MTLComputePipelineState?
+        let bgraRecoveryCoveragePipeline: MTLComputePipelineState?
     }
 
     /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
@@ -154,6 +163,9 @@ internal final class MetalContext {
     let areaTentPipeline: MTLComputePipelineState
     /// 1x1 zero mask bound when the feature is off (the kernels do not sample it).
     let areaPlaceholderTexture: MTLTexture
+    /// The source-independent highlight-recovery passes (DRAFT); nil when the
+    /// library lacks them.
+    let highlightRecoveryPipelines: HighlightRecoveryPipelines?
 
     init(device: MTLDevice, commandQueue suppliedQueue: MTLCommandQueue? = nil) throws {
         self.device = device
@@ -208,6 +220,7 @@ internal final class MetalContext {
         var zero: Float16 = 0
         placeholderTexture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 2)
         self.areaPlaceholderTexture = placeholderTexture
+        self.highlightRecoveryPipelines = HighlightRecoveryPipelines(library: library, device: device)
     }
 
     /// The kernels for a frame. The build with the trim reading `table` is
@@ -281,7 +294,10 @@ internal final class MetalContext {
             bgraGuidedSampledPipeline: try? pipeline("sdrBGRA8ToHDRGuidedSampled"),
             nv12DenseTemporalPipeline: try? pipeline("estimateNV12TemporalLuminanceDense"),
             p010DenseTemporalPipeline: try? pipeline("estimateP010TemporalLuminanceDense"),
-            bgraDenseTemporalPipeline: try? pipeline("estimateBGRATemporalLuminanceDense")
+            bgraDenseTemporalPipeline: try? pipeline("estimateBGRATemporalLuminanceDense"),
+            nv12RecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageNV12"),
+            p010RecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageP010"),
+            bgraRecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageBGRA")
         )
     }
 

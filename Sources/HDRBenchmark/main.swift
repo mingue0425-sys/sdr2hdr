@@ -24,6 +24,8 @@ private struct BenchmarkOptions {
     var highlightAreaAwareness: Float = 0
     /// HDRWindow settings: broad surfaces held at SDR (0...1) and the midtone scale.
     var broadSurfaceSDR: Float = 0
+    /// Highlight recovery strength (`--highlight-recovery 0...1`, DRAFT).
+    var highlightRecovery: Float = 0
     var midtoneAnchor = false
     var sdrTransfer: HDRSDRTransferInterpretation?
     var chromaExpansion: Float = 1
@@ -62,6 +64,12 @@ private struct BenchmarkOptions {
                         exit(2)
                     }
                     highlightAreaAwareness = value
+                case "--highlight-recovery":
+                    guard let value = Float(arguments[index + 1]), (0...1).contains(value) else {
+                        FileHandle.standardError.write(Data("HDRBenchmark: unsupported --highlight-recovery \(arguments[index + 1]) (0...1)\n".utf8))
+                        exit(2)
+                    }
+                    highlightRecovery = value
                 case "--broad-surface-sdr":
                     guard let value = Float(arguments[index + 1]), (0...1).contains(value) else {
                         FileHandle.standardError.write(Data("HDRBenchmark: unsupported --broad-surface-sdr \(arguments[index + 1]) (0...1)\n".utf8))
@@ -448,6 +456,7 @@ private func run(options: BenchmarkOptions) throws {
     configuration.gainGuidance = options.gainGuidance
     configuration.highlightAreaAwareness = options.highlightAreaAwareness
     configuration.broadSurfaceSDR = options.broadSurfaceSDR
+    configuration.highlightRecovery = options.highlightRecovery
     configuration.sdrMidtoneAnchor = options.midtoneAnchor
     if let transfer = options.sdrTransfer { configuration.sdrTransferInterpretation = transfer }
     configuration.chromaExpansion = options.chromaExpansion

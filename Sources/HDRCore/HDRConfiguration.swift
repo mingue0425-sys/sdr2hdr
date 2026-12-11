@@ -833,6 +833,16 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// enter the highlight shoulder, boosts small-area specular cores while
     /// holding broad surfaces down, and expands highlight colour into Display P3.
     public var perceptualImpact: Float
+    /// Highlight recovery, 0...1. DRAFT, NOT YET COMPILED. 0 (every preset)
+    /// leaves output bit-identical. Above 0, clipped SDR highlights get the
+    /// colour of the light back from nearby unclipped pixels (an orange lamp
+    /// stays orange) and fully clipped lights get a peak inside them, added
+    /// as stops into the headroom below the output peak; unclipped pixels are
+    /// untouched and nothing gets darker. 1 is the reference
+    /// (tools/highlight-recovery/hr_core.py, docs/HIGHLIGHT_RECOVERY_DESIGN.md);
+    /// between 0 and 1 the change is scaled in stops. GPU only: `HDRReference`
+    /// does not mirror it, so CPU/GPU parity checks hold only at 0.
+    public var highlightRecovery: Float
     /// Dequantise 8-bit NV12 luma before expansion, 0...1. 0 (every preset)
     /// leaves output bit-identical. Above 0, each luma sample moves toward
     /// the mean of its 5x5 neighbours that lie within 1.5 stored codes, by at
@@ -1030,6 +1040,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         sdrMidtoneAnchor: Bool = false,
         broadSurfaceSDR: Float = 0,
         perceptualImpact: Float = 0,
+        highlightRecovery: Float = 0,
         chromaExpansion: Float = 1,
         youtubeOutputLevel: Float = 1,
         youtubeToneTrim: Float = 0,
@@ -1070,6 +1081,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.sdrMidtoneAnchor = sdrMidtoneAnchor
         self.broadSurfaceSDR = broadSurfaceSDR
         self.perceptualImpact = perceptualImpact
+        self.highlightRecovery = highlightRecovery
         self.chromaExpansion = chromaExpansion
         self.youtubeOutputLevel = youtubeOutputLevel
         self.youtubeToneTrim = youtubeToneTrim
@@ -1402,6 +1414,7 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("highlightAreaAwareness", highlightAreaAwareness),
             ("broadSurfaceSDR", broadSurfaceSDR),
             ("perceptualImpact", perceptualImpact),
+            ("highlightRecovery", highlightRecovery),
             ("sdrDequantizeStrength", sdrDequantizeStrength),
             ("chromaExpansion", chromaExpansion),
             ("youtubeOutputLevel", youtubeOutputLevel),
@@ -1461,6 +1474,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard (0...1).contains(perceptualImpact) else {
             throw HDRConfigurationError.valueOutOfRange("perceptualImpact (0...1)")
+        }
+        guard (0...1).contains(highlightRecovery) else {
+            throw HDRConfigurationError.valueOutOfRange("highlightRecovery (0...1)")
         }
         guard (0...1).contains(sdrDequantizeStrength) else {
             throw HDRConfigurationError.valueOutOfRange("sdrDequantizeStrength (0...1)")
