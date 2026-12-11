@@ -1,0 +1,223 @@
+// DRAFT, NOT COMPILED. Swift glue for SDRDeblock.metal.draft, written on Linux without a Swift/Metal toolchain.
+// Each block names the file and the place it goes (plan Tasks 1-3). Names follow the plan; adjust to the code as it
+// stands when the build lands. The file sits outside Sources/, so SwiftPM never sees it.
+
+// MARK: - HDRConfiguration.swift (after sdrDequantizeStrength, ~l.843)
+
+    /// Deblock 8-bit NV12 luma before expansion, 0...1. 0 (every preset) leaves output bit-identical. Above 0, a
+    /// pixel inside a flat area (aligned groups whose codes span at most `sdrDeblockRangeCodes`) moves toward the
+    /// bilinear interpolation of the surrounding group means, at the largest group size up to
+    /// `sdrDeblockMaxLevel`, by at most `sdrDeblockClampCodes`. VP9 block plateaus become smooth gradients; edges and
+    /// texture are left alone. Where it acts, dequantize is skipped. NV12 only. GPU only: `HDRReference` does not
+    /// mirror it, so CPU/GPU parity checks hold only at 0. Reference: tools/deblock-reference.
+    public var sdrDeblockStrength: Float
+    /// Largest group size the deblock interpolates at: 0 (the cell's estimated block size, 8/16/32), 64 or 128.
+    public var sdrDeblockMaxLevel: Int
+    /// Flatness threshold of a group quad, in 8-bit codes (0.5...2). 1 keeps 2-code edges (see RESULTS.md).
+    public var sdrDeblockRangeCodes: Float
+    /// Largest move of a pixel, in 8-bit codes (0.25...2).
+    public var sdrDeblockClampCodes: Float
+
+// init parameters (~l.1050), after `sdrDequantizeStrength: Float = 0,`
+        sdrDeblockStrength: Float = 0,
+        sdrDeblockMaxLevel: Int = 128,
+        sdrDeblockRangeCodes: Float = 1,
+        sdrDeblockClampCodes: Float = 1,
+
+// init body (~l.1090)
+        self.sdrDeblockStrength = sdrDeblockStrength
+        self.sdrDeblockMaxLevel = sdrDeblockMaxLevel
+        self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
+        self.sdrDeblockClampCodes = sdrDeblockClampCodes
+
+// description list (~l.1405)
+            ("sdrDeblockStrength", sdrDeblockStrength),
+            ("sdrDeblockMaxLevel", Float(sdrDeblockMaxLevel)),
+            ("sdrDeblockRangeCodes", sdrDeblockRangeCodes),
+            ("sdrDeblockClampCodes", sdrDeblockClampCodes),
+
+// validation (~l.1465)
+        guard (0...1).contains(sdrDeblockStrength) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockStrength (0...1)")
+        }
+        guard [0, 64, 128].contains(sdrDeblockMaxLevel) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockMaxLevel (0, 64 or 128)")
+        }
+        guard (0.5...2).contains(sdrDeblockRangeCodes) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockRangeCodes (0.5...2)")
+        }
+        guard (0.25...2).contains(sdrDeblockClampCodes) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockClampCodes (0.25...2)")
+        }
+
+// MARK: - MetalContext.swift, HDRShaderParameters (after sdrDequantizeStrength; the "last field" note moves down)
+
+    /// `HDRConfiguration.sdrDeblockStrength`; 0 leaves every value bit-identical.
+    var sdrDeblockStrength: Float
+    /// 0 = block estimate, else 64 or 128. Int32 to match Metal `int`.
+    var sdrDeblockMaxLevel: Int32
+    var sdrDeblockRangeCodes: Float
+    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
+    var sdrDeblockClampCodes: Float
+
+// MARK: - MetalContext.swift, Kernels (optional pipelines, created like the sampled ones)
+
+        let deblockCellStatsPipeline: MTLComputePipelineState?
+        let deblockReducePipeline: MTLComputePipelineState?
+        let deblockCornersPipeline: MTLComputePipelineState?
+// in the Kernels initialiser:
+            deblockCellStatsPipeline: try? pipeline("sdrDeblockCellStats"),
+            deblockReducePipeline: try? pipeline("sdrDeblockReduce"),
+            deblockCornersPipeline: try? pipeline("sdrDeblockCorners"),
+
+// MARK: - HDRProcessor.swift, HDRProcessorError
+
+    case deblockUnavailable
+
+// MARK: - HDRProcessor.swift, parameter fill (~l.1760, after sdrDequantizeStrength)
+
+            sdrDequantizeStrength: configuration.sdrDequantizeStrength,
+            sdrDeblockStrength: configuration.sdrDeblockStrength,
+            sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),
+            sdrDeblockRangeCodes: configuration.sdrDeblockRangeCodes,
+            sdrDeblockClampCodes: configuration.sdrDeblockClampCodes
+
+// MARK: - HDRProcessor.swift, output pool
+
+/// Atlas and corner textures for one decoded-frame size. The size is the input Y plane's, not the output slot's:
+/// the player can scale, and the VP9 grid belongs to the decoded resolution (design, scope 5).
+struct DeblockTextures {
+    let width: Int
+    let height: Int
+    let atlas: MTLTexture    // rgba32Float, private
+    let corners: MTLTexture  // r32Float, private
+}
+
+enum DeblockLayout {
+    static func groups(_ pixels: Int, _ level: Int) -> Int { (pixels + level - 1) / level }
+
+    /// Rows of the atlas (levels 8...128 stacked) and of the corner texture (each level + 2 rows).
+    static func size(width: Int, height: Int) -> (columns: Int, atlasRows: Int, cornerColumns: Int, cornerRows: Int) {
+        var atlasRows = 0
+        var cornerRows = 0
+        for level in [8, 16, 32, 64, 128] {
+            atlasRows += groups(height, level)
+            cornerRows += groups(height, level) + 2
+        }
+        let columns = groups(width, 8)
+        return (columns, atlasRows, columns + 2, cornerRows)
+    }
+}
+
+// Entry gains:
+        var deblockTextures: DeblockTextures? = nil
+
+// OutputPool gains (same locking as maskTextures). A size change (1440p -> 2160p input) makes new textures, so a
+// stale atlas is never read (plan review focus 4, testDeblockAtlasFollowsFrameSizeChange).
+    func deblockTextures(for leaseID: Int, width: Int, height: Int) throws -> DeblockTextures {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let textures = entries[index].deblockTextures, textures.width == width, textures.height == height {
+                return textures
+            }
+            let size = DeblockLayout.size(width: width, height: height)
+            let atlasDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba32Float, width: size.columns, height: size.atlasRows, mipmapped: false
+            )
+            atlasDescriptor.usage = [.shaderRead, .shaderWrite]
+            atlasDescriptor.storageMode = .private
+            let cornerDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .r32Float, width: size.cornerColumns, height: size.cornerRows, mipmapped: false
+            )
+            cornerDescriptor.usage = [.shaderRead, .shaderWrite]
+            cornerDescriptor.storageMode = .private
+            guard let atlas = device.makeTexture(descriptor: atlasDescriptor),
+                  let corners = device.makeTexture(descriptor: cornerDescriptor) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            let textures = DeblockTextures(width: width, height: height, atlas: atlas, corners: corners)
+            entries[index].deblockTextures = textures
+            return textures
+        }
+    }
+
+// MARK: - HDRProcessor.swift, before makeComputeCommandEncoder (next to areaMask/broadMask)
+
+        let isNV12: Bool = {
+            switch inputTextures.pixelFormat {
+            case .nv12VideoRange, .nv12FullRange: return true
+            default: return false
+            }
+        }()
+        let deblock: DeblockTextures?
+        if configuration.sdrDeblockStrength > 0 && isNV12, let y = inputTextures.y {
+            guard kernels.deblockCellStatsPipeline != nil, kernels.deblockReducePipeline != nil,
+                  kernels.deblockCornersPipeline != nil else {
+                throw HDRProcessorError.deblockUnavailable
+            }
+            deblock = try outputPool.deblockTextures(for: lease.id, width: y.width, height: y.height)
+        } else {
+            deblock = nil
+        }
+
+// MARK: - HDRProcessor.swift, in the encoder after the mask passes and before the main kernel
+
+        if let deblock, let y = inputTextures.y,
+           let cellStats = kernels.deblockCellStatsPipeline,
+           let reduce = kernels.deblockReducePipeline,
+           let cornersPipeline = kernels.deblockCornersPipeline {
+            let width = y.width
+            let height = y.height
+            let cellRows = DeblockLayout.groups(height, 8)
+            var frameSize = SIMD2<UInt32>(UInt32(width), UInt32(height))
+            // 1. Cell statistics, one thread per 8x8 cell.
+            encoder.setComputePipelineState(cellStats)
+            encoder.setTexture(y, index: 0)
+            encoder.setTexture(deblock.atlas, index: 1)
+            encoder.dispatchThreads(
+                MTLSize(width: DeblockLayout.groups(width, 8), height: cellRows, depth: 1),
+                threadsPerThreadgroup: context.threadgroupSize(for: cellStats)
+            )
+            // 2. Reduce 8 -> 16 -> 32 -> 64 -> 128. Each pass reads the previous level's rows, so the passes must be
+            //    ordered: within one compute encoder, add a texture barrier (memoryBarrier(resources:)) between them.
+            encoder.setComputePipelineState(reduce)
+            encoder.setTexture(deblock.atlas, index: 0)
+            for from in [8, 16, 32, 64] {
+                encoder.memoryBarrier(resources: [deblock.atlas])
+                var levels = SIMD2<UInt32>(UInt32(from), UInt32(cellRows))
+                encoder.setBytes(&levels, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 0)
+                encoder.setBytes(&frameSize, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 1)
+                encoder.dispatchThreads(
+                    MTLSize(width: DeblockLayout.groups(width, from * 2), height: DeblockLayout.groups(height, from * 2),
+                            depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: reduce)
+                )
+            }
+            encoder.memoryBarrier(resources: [deblock.atlas])
+            // 3. Corner weights per level. Levels above the cap are never read, so they can be skipped.
+            encoder.setComputePipelineState(cornersPipeline)
+            encoder.setTexture(deblock.atlas, index: 0)
+            encoder.setTexture(deblock.corners, index: 1)
+            var rangeCodes = configuration.sdrDeblockRangeCodes
+            let cap = configuration.sdrDeblockMaxLevel == 0 ? 32 : configuration.sdrDeblockMaxLevel
+            for level in [8, 16, 32, 64, 128] where level <= cap {
+                var params = SIMD4<UInt32>(UInt32(level), UInt32(cellRows), UInt32(width), UInt32(height))
+                encoder.setBytes(&params, length: MemoryLayout<SIMD4<UInt32>>.stride, index: 0)
+                encoder.setBytes(&rangeCodes, length: MemoryLayout<Float>.stride, index: 1)
+                encoder.dispatchThreads(
+                    MTLSize(width: DeblockLayout.groups(width, level) + 2, height: DeblockLayout.groups(height, level) + 2,
+                            depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: cornersPipeline)
+                )
+            }
+            encoder.memoryBarrier(resources: [deblock.corners])
+        }
+
+// MARK: - HDRProcessor.swift, main kernel bindings (NV12 branch, after index 4)
+
+            encoder.setTexture(deblock?.atlas ?? context.areaPlaceholderTexture, index: 5)
+            encoder.setTexture(deblock?.corners ?? context.areaPlaceholderTexture, index: 6)
+// The placeholder is never read at strength 0 (nv12LumaSignal returns before touching it). It must be a 2D float
+// texture; if areaPlaceholderTexture is not readable as access::read, add a 1x1 placeholder for these two slots.
