@@ -23,7 +23,9 @@ or its shaders.
 - **Panels.**
   - `source`: stored luma codes.
   - `off`: the player's output for the preset, as BT.2020 luminance in 10-bit PQ codes.
-  - `on`: present only with an `--on-…` override. The deblock knobs get added here once the kernel builds.
+  - `on`: present only with an `--on-…` override.
+  - `deblock-<spec>` and `deblock-<spec>.stored`: with `--on-deblock 128,128g,64,64g` (`g` = grain guard;
+    `--deblock-gate gradient|union`). Output in PQ codes, and the deblocked stored luma in source codes.
 - **Lead-in.** Frames in the 0.5 s before `--from` settle the scene statistics and are not measured.
 - **Output.** JSON with a summary per panel and every frame's measures (`perFrame`).
   `scripts/deblock_eval_table.py OUT_DIR REPORT…` prints a table and writes summary-only copies.
@@ -83,3 +85,5 @@ Reading the baseline:
   (43.5). The sky crops are the ones that answer the staircase question. The Tune windows are there for the
   texture measures.
 - Tune windows are 10 s long, so 9 s are measured after the 0.5 s lead-in.
+
+The deblock variants against this baseline are in `COMPARE.md`.
