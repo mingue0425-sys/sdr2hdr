@@ -584,14 +584,3 @@ public enum SceneDetector {
         return tags
     }
 }
-
-public enum SpatialAligner {
-    public static func inspect(sdr: VideoMetadata, hdr: VideoMetadata) -> [String] {
-        let sdrAspect = Double(sdr.width) / Double(max(sdr.height, 1))
-        let hdrAspect = Double(hdr.width) / Double(max(hdr.height, 1))
-        let aspectDelta = abs(sdrAspect - hdrAspect) / max(sdrAspect, hdrAspect)
-        if aspectDelta < 0.02 { return ["same_aspect_uniform_scale"] }
-        if aspectDelta < 0.12 { return ["recoverable_crop_or_letterbox"] }
-        return ["large_geometry_difference"]
-    }
-}

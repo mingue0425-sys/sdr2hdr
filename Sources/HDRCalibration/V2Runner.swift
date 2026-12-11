@@ -812,17 +812,6 @@ final class V2EvaluationEngine {
             )
         }
     }
-
-    private func sceneCutMetrics(_ scenes: [V2SceneEvaluation]) -> (overshoot: Double, recovery: Double) {
-        guard scenes.count > 1 else { return (0, 0) }
-        var errors: [Double] = []
-        for index in 1..<scenes.count {
-            let reference = log((scenes[index].referenceLuminance.p50 + 1) / (scenes[index - 1].referenceLuminance.p50 + 1))
-            let generated = log((scenes[index].generatedLuminance.p50 + 1) / (scenes[index - 1].generatedLuminance.p50 + 1))
-            errors.append(abs(reference - generated))
-        }
-        return (errors.reduce(0, +) / Double(errors.count), 0)
-    }
 }
 
 public final class CalibrationV2Runner {

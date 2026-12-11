@@ -1087,13 +1087,6 @@ public struct V4FinalReport: Codable, Sendable {
     public var pairGuardrail: [V4PairGuardrailRecord]? = nil
 }
 
-private struct V4FrozenComparison: Codable, Sendable {
-    var defaultEvaluation: V2DatasetEvaluation
-    var v1Evaluation: V2DatasetEvaluation
-    var v2Evaluation: V2DatasetEvaluation
-    var v4Evaluation: V2DatasetEvaluation
-}
-
 /// How a v4-run may touch the Virgin Frozen holdout.
 public enum V4FrozenAccessPlan: String, Codable, Sendable, Equatable {
     /// The manifest has no virgin holdout to open.

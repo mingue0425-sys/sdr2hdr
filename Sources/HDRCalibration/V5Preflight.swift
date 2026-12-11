@@ -91,19 +91,6 @@ public struct V4TemporalWindowPolicy: Codable, Sendable, Equatable {
             acceptanceReason: reason
         )
     }
-
-    public func failureDecision(reason: V4TemporalWindowAcceptanceReason) -> V4TemporalWindowDecision {
-        V4TemporalWindowDecision(
-            targetFrameCount: targetFrameCount,
-            minimumRequiredFrameCount: minimumRequiredFrameCount,
-            actualDecodedFrameCount: 0,
-            warmupFrameCount: 0,
-            measuredFrameCount: 0,
-            fullLength: false,
-            accepted: false,
-            acceptanceReason: reason
-        )
-    }
 }
 
 public enum V4CoverageAuditEligibility {

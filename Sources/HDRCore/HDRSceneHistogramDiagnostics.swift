@@ -64,8 +64,6 @@ public struct HDRHistogramStrategySeparability: Codable, Equatable, Sendable {
 }
 
 public enum HDRSceneHistogramDiagnostics {
-    public static let requiredPercentiles = [0.01, 0.05, 0.10, 0.25] as [Double]
-
     /// Builds the synthetic distributions used by correctness tests and the
     /// offline estimator report. Values are linear BT.709 luminance.
     public static func syntheticDistributions() -> [String: [Float]] {
