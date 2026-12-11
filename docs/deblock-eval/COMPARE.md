@@ -131,10 +131,11 @@ python3 -I scripts/deblock_eval_table.py docs/deblock-eval/compare results/deblo
 ## Recommendation
 
 V-64 with the grain guard off, gradient gate. It passes texture and the seam rule on all five crops. It misses the
-temporal limit on two of the three sky crops (+5.7%, +6.4%), so before the playback review either the limit is
-reconsidered on a played clip or temporal smoothing of the statistics is added.
+temporal limit on two of the three sky crops (+5.7%, +6.4%). The owner chose to fix that with statistics carried
+across frames (`deblock-temporal`, then `deblock-motion` with scene-cut resets and motion), not by moving the limit.
 
-Not run yet: strength 0.5, the 1 ms GPU timing, the auxiliary Tune score, and the side-by-side playback clip.
+Strength 0.5 is not worth running: the reference (RESULTS.md) found it halves the gain and leaves one-code steps.
+Not run yet: the 1 ms GPU timing and the auxiliary Tune score.
 
 ## Follow-up (2026-12-12): buildings, clips, grain guard removed
 
@@ -162,6 +163,21 @@ sky crops, 2064×576 at 60 fps, 10-bit PQ BT.2020 in ProRes 4444 (intra-only, so
 pumping of its own). Round trip against the raw PQ frame: mean 0.23, p99 0.89 10-bit codes of luma. Files (not in
 git, 170–490 MB): `.build/tmp/deblock-eval/clips/{sunset,clouds,skyline}-off-vs-v64.mov`. The measures of these runs
 equal the table above exactly. These are the "before" clips for the temporal change.
+
+The clips do show the flicker, more strongly than the float measure. `scripts/deblock_clip_flicker.py` decodes the
+10-bit Y′ of each half and counts, inside the source flat mask, the pixels whose code changed since the previous
+frame:
+
+| Crop | Changed share, off → on | Mean \|ΔY′\| (10-bit codes), off → on |
+| --- | --- | --- |
+| sunset | 0.0108 → 0.0211 (×1.96) | 0.0160 → 0.0234 (×1.46) |
+| clouds | 0.0128 → 0.0218 (×1.70) | 0.0170 → 0.0240 (×1.41) |
+| skyline | 0.0335 → 0.0512 (×1.53) | 0.0520 → 0.0625 (×1.20) |
+
+A staircase holds its 10-bit code from frame to frame. A smooth ramp sits between codes, so a sub-code drift of the
+statistics flips more pixels, even on skyline, where the float measure fell (−10.7%). Part of the flips may come
+from the ProRes encode, which treats both halves alike; this was not separated. Re-make the "after" clips with the
+same command and compare with this script.
 
 **Grain guard removed** from the kernel, `HDRConfiguration`, the probe and HDRSample (`--guard`, the `g` suffix).
 The temporal reference on branch `deblock-temporal` takes over keeping the grain. Guard-off output is byte-identical
