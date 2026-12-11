@@ -321,7 +321,7 @@ private func run(arguments: [String]) async throws {
         let deblockSpecs = argumentValue("--on-deblock", in: arguments)?.split(separator: ",").map(String.init) ?? []
         let deblock = try deblockSpecs.map { spec -> SourceStudy.DeblockVariant in
             guard let variant = SourceStudy.DeblockVariant(spec, gradientGate: gradientGate) else {
-                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64 or 0, comma-separated"])
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64, 0, 64t or 128t (temporal), comma-separated"])
             }
             return variant
         }
@@ -343,6 +343,13 @@ private func run(arguments: [String]) async throws {
                   "grid32 on \(f(s.grid["32"]?.onShare)) off \(f(s.grid["32"]?.offShare)) ratio \(f(s.grid["32"]?.ratio)) " +
                   "grid16 ratio \(f(s.grid["16"]?.ratio)) temporal \(f(s.temporal)) texture \(f(s.textureResidual)) " +
                   "texGrain \(f(s.textureGrain)) laplacian \(f(s.textureLaplacian)) maxAdded \(f(s.maxAddedStep))")
+        }
+        for (name, frames) in (report.temporal ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let grain = frames.filter { $0.path == "grain" }.count
+            let gpu = frames.map(\.gpuMilliseconds).sorted(), wall = frames.map(\.wallMilliseconds).sorted()
+            print("\(name) temporal: frames \(frames.count) grain \(grain) clean \(frames.count - grain) cuts \(frames.filter(\.cut).count) " +
+                  "restarts \(frames.filter(\.restart).count) gpu p50 \(String(format: "%.2f", gpu[gpu.count / 2])) ms " +
+                  "wall p50 \(String(format: "%.2f", wall[wall.count / 2])) ms")
         }
         return
     }

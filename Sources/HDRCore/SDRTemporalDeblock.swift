@@ -54,7 +54,9 @@ final class TemporalDeblockEngine {
     private struct Resources {
         let width: Int, height: Int, cellsX: Int, cellsY: Int, tilesX: Int, tilesY: Int
         let averages: [MTLTexture]
-        let held: MTLTexture, heldWeight: MTLTexture, smooth: MTLTexture, output: MTLTexture
+        let held: MTLTexture, heldWeight: MTLTexture, smooth: MTLTexture
+        /// A ring of three, so a frame still being converted keeps its own (up to three frames in flight).
+        let outputs: [MTLTexture]
         let deblock: DeblockTextures
         let atlas2: MTLTexture
         let plane: MTLTexture
@@ -68,6 +70,7 @@ final class TemporalDeblockEngine {
     private let pipelines: Pipelines
     private var resources: Resources?
     private var current = 0
+    private var outputIndex = 0
     private var started = false
     private var heldValid = false
     private var frameIndex = 0
@@ -96,7 +99,7 @@ final class TemporalDeblockEngine {
     /// Bytes of GPU memory the engine holds.
     var allocatedBytes: Int {
         guard let r = resources else { return 0 }
-        let textures: [MTLTexture] = r.averages + [r.held, r.heldWeight, r.smooth, r.output, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
+        let textures: [MTLTexture] = r.averages + r.outputs + [r.held, r.heldWeight, r.smooth, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
         let buffers: [MTLBuffer] = [r.columnSums, r.rowSums, r.tileShifts, r.stats, r.choice, r.cellUpdate, r.gate, r.confidence, r.partials, r.holdMean]
         return textures.map(\.allocatedSize).reduce(0, +) + buffers.map(\.allocatedSize).reduce(0, +)
     }
@@ -213,6 +216,8 @@ final class TemporalDeblockEngine {
 
         // 3. Average update, pyramid, S and W, hold, output.
         let next = 1 - current
+        outputIndex = (outputIndex + 1) % r.outputs.count
+        let output = r.outputs[outputIndex]
         try run { encoder in
             encoder.setComputePipelineState(pipelines.update)
             encoder.setTexture(y, index: 0)
@@ -301,7 +306,7 @@ final class TemporalDeblockEngine {
             encoder.setTexture(r.held, index: 3)
             encoder.setTexture(r.heldWeight, index: 4)
             encoder.setTexture(r.plane, index: 5)
-            encoder.setTexture(r.output, index: 6)
+            encoder.setTexture(output, index: 6)
             var params = TemporalOutputParams(cells: SIMD2(UInt32(r.cellsX), UInt32(r.cellsY)), clampCodes: configuration.sdrDeblockClampCodes,
                                               grainPath: grain ? 1 : 0, holdActive: holdActive ? 1 : 0,
                                               holdK: Self.holdK, holdBand: Self.holdBand, holdSoft: Self.holdSoft)
@@ -315,7 +320,7 @@ final class TemporalDeblockEngine {
         decisions.gpuMilliseconds = gpu
         decisions.cpuMilliseconds = cpu
         decisions.wallMilliseconds = Double(DispatchTime.now().uptimeNanoseconds - wallStart) / 1e6
-        return (r.output, decisions)
+        return (output, decisions)
     }
 
     // MARK: - State
@@ -534,7 +539,8 @@ final class TemporalDeblockEngine {
             width: width, height: height, cellsX: cellsX, cellsY: cellsY, tilesX: tilesX, tilesY: tilesY,
             averages: [try texture(.r32Float, width, height, shared: true), try texture(.r32Float, width, height, shared: true)],
             held: try texture(.r32Float, width, height), heldWeight: try texture(.r32Float, width, height),
-            smooth: try texture(.rg32Float, width, height), output: try texture(.r32Float, width, height, shared: true),
+            smooth: try texture(.rg32Float, width, height),
+            outputs: try (0..<3).map { _ in try texture(.r32Float, width, height, shared: true) },
             deblock: deblock, atlas2: try texture(.rgba32Float, atlasSize.columns, atlasSize.atlasRows),
             plane: try texture(.rgba32Float, cellsX, cellsY),
             columnSums: try buffer(tilesY * width * 8), rowSums: try buffer(tilesX * height * 8),

@@ -37,17 +37,21 @@ enum SourceStudy {
     }
 
     /// One deblock setting compared against off: `128`, `64` or `0` (block
-    /// estimate).
+    /// estimate), or `64t` / `128t` for the temporal deblock.
     struct DeblockVariant: Codable {
         var name: String
         var maxLevel: Int
         var gradientGate: Bool
+        var temporal: Bool
 
         init?(_ spec: String, gradientGate: Bool) {
-            guard let level = Int(spec), [0, 64, 128].contains(level) else { return nil }
+            let temporal = spec.hasSuffix("t")
+            guard let level = Int(temporal ? String(spec.dropLast()) : spec),
+                  (temporal ? [64, 128] : [0, 64, 128]).contains(level) else { return nil }
             name = "deblock-" + spec
             maxLevel = level
             self.gradientGate = gradientGate
+            self.temporal = temporal
         }
 
         func apply(to configuration: inout HDRConfiguration) {
@@ -56,6 +60,7 @@ enum SourceStudy {
             configuration.sdrDeblockRangeCodes = 1
             configuration.sdrDeblockClampCodes = 1
             configuration.sdrDeblockGradientGate = gradientGate
+            configuration.sdrDeblockTemporal = temporal
         }
     }
 
@@ -70,6 +75,8 @@ enum SourceStudy {
         var preset: String
         var on: Overrides?
         var deblock: [DeblockVariant]?
+        /// Temporal variants: every frame's path and cut decisions and timings (lead-in included).
+        var temporal: [String: [HDRTemporalDeblockFrame]]?
         var decode: String
         var units: [String: String]
         var summary: [String: FlatAreaAccumulator.Summary]
@@ -141,9 +148,12 @@ enum SourceStudy {
             return (try SideBySideClip(output: url, panelWidth: crop.width, height: crop.height, framesPerSecond: fps), panels[1].name)
         }
         var storedConfigurations: [(name: String, configuration: HDRConfiguration)] = []
-        for (variant, panel) in zip(deblock, panels.suffix(deblock.count)) {
+        for (variant, panel) in zip(deblock, panels.suffix(deblock.count)) where !variant.temporal {
             storedConfigurations.append((variant.name + ".stored", panel.configuration))
         }
+        // A temporal variant's stored panel is its processor's own deblocked luma (stateful, every frame).
+        let temporalNames = Set(deblock.filter(\.temporal).map(\.name))
+        var temporalFrames: [String: [HDRTemporalDeblockFrame]] = [:]
         let readback: MTLTexture = try {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba16Float, width: crop.width, height: crop.height, mipmapped: false)
@@ -156,6 +166,7 @@ enum SourceStudy {
         var accumulators: [String: FlatAreaAccumulator] = ["source": FlatAreaAccumulator()]
         for panel in panels { accumulators[panel.name] = FlatAreaAccumulator() }
         if probe != nil { for stored in storedConfigurations { accumulators[stored.name] = FlatAreaAccumulator() } }
+        if clipURL == nil { for name in temporalNames { accumulators[name + ".stored"] = FlatAreaAccumulator() } }
         if let dumpDirectory { try FileManager.default.createDirectory(at: dumpDirectory, withIntermediateDirectories: true) }
 
         var index = 0, measured = 0
@@ -165,6 +176,7 @@ enum SourceStudy {
             let timestamp = CMTime(seconds: frameSeconds, preferredTimescale: 60_000)
             var outputs: [String: [Float]] = [:]
             var clipFrames: [String: [Float16]] = [:]
+            var temporalStored: [String: [Float]] = [:]
             for panel in panels {
                 guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
                 let frame = try panel.processor.process(pixelBuffer: pixelBuffer, timestamp: timestamp, commandBuffer: command)
@@ -180,6 +192,13 @@ enum SourceStudy {
                 }
                 outputs[panel.name] = pqLuma(readback, paperWhiteNits: panel.configuration.paperWhiteNits)
                 if clip != nil { clipFrames[panel.name] = SideBySideClip.halves(readback) }
+                if temporalNames.contains(panel.name), let last = panel.processor.lastTemporalDeblock {
+                    temporalFrames[panel.name, default: []].append(last.frame)
+                    var values = [Float](repeating: 0, count: crop.width * crop.height)
+                    last.output.getBytes(&values, bytesPerRow: crop.width * 4,
+                                         from: MTLRegionMake2D(crop.x, crop.y, crop.width, crop.height), mipmapLevel: 0)
+                    temporalStored[panel.name] = values
+                }
             }
             // The lead-in only settles the scene statistics, as in playback.
             guard frameSeconds >= from - 0.5 / fps else { continue }
@@ -192,6 +211,18 @@ enum SourceStudy {
             let sourceFrame = FlatAreaMetrics.measure(values: source, source: nil, width: crop.width, height: crop.height,
                                                       originX: crop.x, originY: crop.y, flat: flat, threshold: 0.5)
             accumulators["source"]!.add(sourceFrame, values: source, flat: flat)
+            if clip == nil {
+                for (name, raw) in temporalStored {
+                    // -1 where the filter did not act: the stored code itself.
+                    let values = zip(raw, source).map { $0 < 0 ? $1 : $0 }
+                    let frame = FlatAreaMetrics.measure(values: values, source: source, width: crop.width, height: crop.height,
+                                                        originX: crop.x, originY: crop.y, flat: flat, threshold: 0.5)
+                    accumulators[name + ".stored"]!.add(frame, values: values, flat: flat)
+                    if let dumpDirectory, measured < dumpFrames {
+                        try dump(values, to: dumpDirectory.appendingPathComponent(String(format: "\(name).stored-%04d.f32", measured)))
+                    }
+                }
+            }
             if let probe {
                 let plane = fullLuma(pixelBuffer)
                 for stored in storedConfigurations {
@@ -235,6 +266,7 @@ enum SourceStudy {
             input: input.path, crop: [crop.x, crop.y, crop.width, crop.height], fromSeconds: from, seconds: seconds,
             leadInSeconds: from - start, framesPerSecond: fps, frameSize: [reader.width, reader.height],
             preset: options.preset, on: overrides.isEmpty ? nil : overrides, deblock: deblock.isEmpty ? nil : deblock,
+            temporal: temporalFrames.isEmpty ? nil : temporalFrames,
             decode: "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
             units: ["source": "8-bit stored luma codes", "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
                     "on": "as off", "deblock-*": "as off",

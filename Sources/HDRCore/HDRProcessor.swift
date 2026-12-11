@@ -799,6 +799,53 @@ public final class HDRProcessor {
         set { stateLock.withLock { debugPresetLabel = newValue } }
     }
 
+    private let temporalDeblockLock = NSLock()
+    private var temporalDeblockEngine: TemporalDeblockEngine?
+    private var temporalDeblockLastTimestamp: Double?
+    private var temporalDeblockLastDelta: Double?
+    private var temporalDeblockLast: (output: MTLTexture, frame: HDRTemporalDeblockFrame)?
+
+    /// The last frame of the temporal deblock (`sdrDeblockTemporal`): its deblocked
+    /// luma (r32Float, 8-bit codes, -1 where it did not act) and what it decided.
+    public var lastTemporalDeblock: (output: MTLTexture, frame: HDRTemporalDeblockFrame)? {
+        temporalDeblockLock.withLock { temporalDeblockLast }
+    }
+
+    /// GPU memory the temporal deblock holds (0 until it first runs).
+    public var temporalDeblockAllocatedBytes: Int {
+        temporalDeblockLock.withLock { temporalDeblockEngine?.allocatedBytes ?? 0 }
+    }
+
+    /// Runs the temporal deblock on this frame's Y plane. Restarts at the first
+    /// frame, a size change, and a timestamp that goes back or jumps by more
+    /// than 1.5 of the last frame interval (a seek).
+    private func runTemporalDeblock(y: MTLTexture, timestamp: CMTime?, configuration: HDRConfiguration) throws -> MTLTexture {
+        try temporalDeblockLock.withLock {
+            if temporalDeblockEngine == nil {
+                temporalDeblockEngine = try TemporalDeblockEngine(context: context, kernels: try context.kernels(youtubeTrim: false))
+            }
+            var restart = false
+            let seconds = timestamp?.isNumeric == true ? timestamp?.seconds : nil
+            if let seconds, let last = temporalDeblockLastTimestamp {
+                let delta = seconds - last
+                if delta <= 0 || (temporalDeblockLastDelta.map { delta > 1.5 * $0 } ?? false) {
+                    restart = true
+                    temporalDeblockLastDelta = nil
+                } else {
+                    temporalDeblockLastDelta = delta
+                }
+            }
+            temporalDeblockLastTimestamp = seconds
+            let result = try temporalDeblockEngine!.process(y: y, restart: restart, configuration: configuration)
+            let d = result.decisions
+            temporalDeblockLast = (result.output, HDRTemporalDeblockFrame(
+                path: d.path, cut: d.cut, restart: d.restart, movedShare: d.movedShare, resetShare: d.resetShare,
+                noiseMedian: d.noiseMedian, gpuMilliseconds: d.gpuMilliseconds, cpuMilliseconds: d.cpuMilliseconds,
+                wallMilliseconds: d.wallMilliseconds))
+            return result.output
+        }
+    }
+
     /// False turns the SDR luma deblock off whatever the configuration says.
     /// For inputs that were re-encoded before playback (AV1, or VP9 without
     /// a decoder): their block grid is the re-encoder's, not the source's.
@@ -1425,9 +1472,15 @@ public final class HDRProcessor {
             : nil
         // SDR luma deblock: 8-bit NV12 only, on the decoded frame's own grid.
         let deblock: (y: MTLTexture, textures: DeblockTextures)?
+        var temporalDeblockOutput: MTLTexture?
         switch inputTextures.pixelFormat {
         case .nv12VideoRange, .nv12FullRange:
-            if configuration.sdrDeblockStrength > 0, let y = inputTextures.y {
+            if configuration.sdrDeblockStrength > 0, configuration.sdrDeblockTemporal, let y = inputTextures.y {
+                // The temporal deblock runs to completion on its own queue; the main kernel reads its output.
+                temporalDeblockOutput = try runTemporalDeblock(y: y, timestamp: timestamp, configuration: configuration)
+                parameters.sdrDeblockTemporal = 1
+                deblock = nil
+            } else if configuration.sdrDeblockStrength > 0, let y = inputTextures.y {
                 deblock = (y, try outputPool.deblockTextures(for: lease.id, width: y.width, height: y.height))
             } else {
                 deblock = nil
@@ -1498,7 +1551,7 @@ public final class HDRProcessor {
             encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 3)
             encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 4)
             // Not read at strength 0 (nv12LumaSignal returns before touching them).
-            encoder.setTexture(deblock?.textures.atlas ?? context.areaPlaceholderTexture, index: 5)
+            encoder.setTexture(temporalDeblockOutput ?? deblock?.textures.atlas ?? context.areaPlaceholderTexture, index: 5)
             encoder.setTexture(deblock?.textures.corners ?? context.areaPlaceholderTexture, index: 6)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
@@ -1819,6 +1872,19 @@ public final class HDRProcessor {
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }
+}
+
+/// One frame of the temporal deblock, for studies and timing.
+public struct HDRTemporalDeblockFrame: Codable, Equatable, Sendable {
+    public var path: String
+    public var cut: Bool
+    public var restart: Bool
+    public var movedShare: Double
+    public var resetShare: Double
+    public var noiseMedian: Double
+    public var gpuMilliseconds: Double
+    public var cpuMilliseconds: Double
+    public var wallMilliseconds: Double
 }
 
 public struct HDRRuntimeMetrics: Equatable, Sendable {
