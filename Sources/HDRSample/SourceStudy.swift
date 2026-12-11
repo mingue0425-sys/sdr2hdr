@@ -83,7 +83,7 @@ enum SourceStudy {
     static func run(input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int), from: Double,
                     seconds: Double, leadIn: Double, options: PlayerOptions, on overrides: Overrides,
                     deblock: [DeblockVariant] = [],
-                    dumpDirectory: URL?, dumpFrames: Int) async throws -> Report {
+                    dumpDirectory: URL?, dumpFrames: Int, clip: URL? = nil) async throws -> Report {
         guard crop.x % FlatAreaMetrics.group == 0, crop.y % FlatAreaMetrics.group == 0, crop.width > 2, crop.height > 2 else {
             throw NSError(domain: "HDRSample", code: 20, userInfo: [NSLocalizedDescriptionKey:
                 "--crop must start on the \(FlatAreaMetrics.group)-pixel grid (x and y multiples of \(FlatAreaMetrics.group))"])
@@ -113,7 +113,7 @@ enum SourceStudy {
         return try measure(reader: reader, input: input, output: output, crop: crop, from: from, seconds: seconds,
                            start: start, fps: fps, options: options, overrides: overrides, deblock: deblock,
                            offConfiguration: offConfiguration, onConfiguration: onConfiguration,
-                           device: device, queue: queue, dumpDirectory: dumpDirectory, dumpFrames: dumpFrames)
+                           device: device, queue: queue, dumpDirectory: dumpDirectory, dumpFrames: dumpFrames, clip: clip)
     }
 
     /// The synchronous part: decode, convert, measure and write.
@@ -121,7 +121,7 @@ enum SourceStudy {
         reader: SourceFrameReader, input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int),
         from: Double, seconds: Double, start: Double, fps: Double, options: PlayerOptions, overrides: Overrides,
         deblock: [DeblockVariant], offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
-        device: MTLDevice, queue: MTLCommandQueue, dumpDirectory: URL?, dumpFrames: Int
+        device: MTLDevice, queue: MTLCommandQueue, dumpDirectory: URL?, dumpFrames: Int, clip clipURL: URL?
     ) throws -> Report {
         var panels: [(name: String, processor: HDRProcessor, configuration: HDRConfiguration)] = [
             ("off", try HDRProcessor(device: device, configuration: offConfiguration), offConfiguration)
@@ -136,7 +136,14 @@ enum SourceStudy {
             panels.append((variant.name, try HDRProcessor(device: device, configuration: configuration), configuration))
         }
         // The deblocked stored luma in source codes (dequantize off), measured like the source panel.
-        let probe = deblock.isEmpty ? nil : try HDRDeblockProbe(device: device)
+        // A clip run skips the stored probe; the clip shows off | the one compared panel.
+        let probe = deblock.isEmpty || clipURL != nil ? nil : try HDRDeblockProbe(device: device)
+        let clip = try clipURL.map { url -> (writer: SideBySideClip, panel: String) in
+            guard panels.count == 2 else {
+                throw NSError(domain: "HDRSample", code: 32, userInfo: [NSLocalizedDescriptionKey: "--clip needs exactly one --on-… override or one --on-deblock variant"])
+            }
+            return (try SideBySideClip(output: url, panelWidth: crop.width, height: crop.height, framesPerSecond: fps), panels[1].name)
+        }
         var storedConfigurations: [(name: String, configuration: HDRConfiguration)] = []
         for (variant, panel) in zip(deblock, panels.suffix(deblock.count)) {
             storedConfigurations.append((variant.name + ".stored", panel.configuration))
@@ -152,7 +159,7 @@ enum SourceStudy {
         }()
         var accumulators: [String: FlatAreaAccumulator] = ["source": FlatAreaAccumulator()]
         for panel in panels { accumulators[panel.name] = FlatAreaAccumulator() }
-        for stored in storedConfigurations { accumulators[stored.name] = FlatAreaAccumulator() }
+        if probe != nil { for stored in storedConfigurations { accumulators[stored.name] = FlatAreaAccumulator() } }
         if let dumpDirectory { try FileManager.default.createDirectory(at: dumpDirectory, withIntermediateDirectories: true) }
 
         var index = 0, measured = 0
@@ -161,6 +168,7 @@ enum SourceStudy {
             index += 1
             let timestamp = CMTime(seconds: frameSeconds, preferredTimescale: 60_000)
             var outputs: [String: [Float]] = [:]
+            var clipFrames: [String: [Float16]] = [:]
             for panel in panels {
                 guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
                 let frame = try panel.processor.process(pixelBuffer: pixelBuffer, timestamp: timestamp, commandBuffer: command)
@@ -175,9 +183,14 @@ enum SourceStudy {
                     throw command.error ?? NSError(domain: "HDRSample", code: 6, userInfo: [NSLocalizedDescriptionKey: "Metal processing failed"])
                 }
                 outputs[panel.name] = pqLuma(readback, paperWhiteNits: panel.configuration.paperWhiteNits)
+                if clip != nil { clipFrames[panel.name] = SideBySideClip.halves(readback) }
             }
             // The lead-in only settles the scene statistics, as in playback.
             guard frameSeconds >= from - 0.5 / fps else { continue }
+            if let clip {
+                try clip.writer.append(off: clipFrames["off"]!, on: clipFrames[clip.panel]!,
+                                       paperWhiteNits: (panels[0].configuration.paperWhiteNits, panels[1].configuration.paperWhiteNits))
+            }
             let source = sourceLuma(pixelBuffer, crop: crop)
             let flat = FlatAreaMetrics.flatMask(source: source, width: crop.width, height: crop.height)
             let sourceFrame = FlatAreaMetrics.measure(values: source, source: nil, width: crop.width, height: crop.height,
@@ -220,6 +233,7 @@ enum SourceStudy {
         guard measured > 0 else {
             throw NSError(domain: "HDRSample", code: 11, userInfo: [NSLocalizedDescriptionKey: "No frame decoded from \(from)s"])
         }
+        try clip?.writer.finish()
 
         let report = Report(
             input: input.path, crop: [crop.x, crop.y, crop.width, crop.height], fromSeconds: from, seconds: seconds,
