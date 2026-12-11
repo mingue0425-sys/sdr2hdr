@@ -74,6 +74,11 @@ internal struct HDRShaderParameters {
     var youtubeChromaTrim: Float
     /// `HDRConfiguration.broadSurfaceSDR`; 0 skips the broad-surface mask and hold.
     var broadSurfaceSDR: Float
+    /// `HDRConfiguration.perceptualImpact`; 0 leaves every value bit-identical.
+    var perceptualImpact: Float
+    /// `HDRConfiguration.sdrDequantizeStrength`; 0 leaves every value bit-identical.
+    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
+    var sdrDequantizeStrength: Float
 }
 
 internal final class MetalContext {
@@ -119,6 +124,18 @@ internal final class MetalContext {
         let nv12BroadCoveragePipeline: MTLComputePipelineState
         let p010BroadCoveragePipeline: MTLComputePipelineState
         let bgraBroadCoveragePipeline: MTLComputePipelineState
+        /// Offline calibration: the main transform at grid points only.
+        /// Optional so a library without these kernels still serves playback.
+        let nv12SampledPipeline: MTLComputePipelineState?
+        let p010SampledPipeline: MTLComputePipelineState?
+        let bgraSampledPipeline: MTLComputePipelineState?
+        let nv12GuidedSampledPipeline: MTLComputePipelineState?
+        let p010GuidedSampledPipeline: MTLComputePipelineState?
+        let bgraGuidedSampledPipeline: MTLComputePipelineState?
+        /// Dense scene statistics (`sceneStatisticsGridWidth` > 16).
+        let nv12DenseTemporalPipeline: MTLComputePipelineState?
+        let p010DenseTemporalPipeline: MTLComputePipelineState?
+        let bgraDenseTemporalPipeline: MTLComputePipelineState?
     }
 
     /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
@@ -255,7 +272,16 @@ internal final class MetalContext {
             bgraAreaCoveragePipeline: try pipeline("highlightAreaCoverageBGRA"),
             nv12BroadCoveragePipeline: try pipeline("broadSurfaceCoverageNV12"),
             p010BroadCoveragePipeline: try pipeline("broadSurfaceCoverageP010"),
-            bgraBroadCoveragePipeline: try pipeline("broadSurfaceCoverageBGRA")
+            bgraBroadCoveragePipeline: try pipeline("broadSurfaceCoverageBGRA"),
+            nv12SampledPipeline: try? pipeline("sdrNV12ToHDRSampled"),
+            p010SampledPipeline: try? pipeline("sdrP010ToHDRSampled"),
+            bgraSampledPipeline: try? pipeline("sdrBGRA8ToHDRSampled"),
+            nv12GuidedSampledPipeline: try? pipeline("sdrNV12ToHDRGuidedSampled"),
+            p010GuidedSampledPipeline: try? pipeline("sdrP010ToHDRGuidedSampled"),
+            bgraGuidedSampledPipeline: try? pipeline("sdrBGRA8ToHDRGuidedSampled"),
+            nv12DenseTemporalPipeline: try? pipeline("estimateNV12TemporalLuminanceDense"),
+            p010DenseTemporalPipeline: try? pipeline("estimateP010TemporalLuminanceDense"),
+            bgraDenseTemporalPipeline: try? pipeline("estimateBGRATemporalLuminanceDense")
         )
     }
 

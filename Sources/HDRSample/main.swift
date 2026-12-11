@@ -251,7 +251,7 @@ private func run(arguments: [String]) async throws {
         return
     }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--sheet-colour srgb|p3]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3]"])
     }
     // Area-aware highlights comparison sheet: the frame at --at seconds as
     // the player renders it, off | on | reduction, written to a PNG.
@@ -274,6 +274,14 @@ private func run(arguments: [String]) async throws {
         // Overrides of the player's chroma expansion for the two panels.
         let offChroma = argumentValue("--off-chroma", in: arguments).flatMap(Float.init)
         let onChroma = argumentValue("--on-chroma", in: arguments).flatMap(Float.init)
+        // Overrides of sdrDequantizeStrength / sceneStatisticsGridWidth for the two panels.
+        let offDequantize = argumentValue("--off-dequantize", in: arguments).flatMap(Float.init)
+        let onDequantize = argumentValue("--on-dequantize", in: arguments).flatMap(Float.init)
+        let offGrid = argumentValue("--off-grid", in: arguments).flatMap { Int($0) }
+        let onGrid = argumentValue("--on-grid", in: arguments).flatMap { Int($0) }
+        // --crop x,y,w,h in source pixels: the panels show that region at full resolution.
+        let cropValues = argumentValue("--crop", in: arguments)?.split(separator: ",").compactMap { Int($0) }
+        let crop = cropValues.flatMap { $0.count == 4 ? (x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
         let comparePreset = argumentValue("--compare-preset", in: arguments)
         if let comparePreset, HDRPresetResolver.configuration(for: comparePreset) == nil {
             throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "Unsupported preset: \(comparePreset)"])
@@ -287,7 +295,8 @@ private func run(arguments: [String]) async throws {
         let summary = try await AreaSheet.write(
             input: URL(fileURLWithPath: inputPath), output: URL(fileURLWithPath: sheetPath), seconds: seconds, options: options,
             compareTransfer: compareTransfer, comparePreset: comparePreset, chromaExpansion: (offChroma, onChroma),
-            colour: colour
+            dequantize: (offDequantize, onDequantize), statisticsGrid: (offGrid, onGrid),
+            crop: crop, colour: colour
         )
         print(String(
             format: "area sheet %@: frame %.2fs %dx%d, changed %.1f%% of pixels, display mean %.3f -> %.3f, max %.2f -> %.2f, above 1.5x white %.1f%% -> %.1f%%",

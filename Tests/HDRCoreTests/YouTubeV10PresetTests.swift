@@ -138,8 +138,8 @@ final class YouTubeV10PresetTests: XCTestCase {
 
     // MARK: - Defaults
 
-    /// v10 is opt-in: the tools' default stays v5 (the player's, v6, is
-    /// pinned by `YouTubePresetTests.testPlayerDefaultIsStillV6`).
+    /// The tools' default stays v5. The player's default is v10 since
+    /// 2026-11-21, pinned by `YouTubePresetTests.testPlayerDefaultIsV10`.
     func testProductionDefaultIsStillV5() {
         XCTAssertEqual(HDRPresetResolver.productionDefault, "calibrated-v5")
     }

@@ -60,23 +60,27 @@ enum V2MetricsEvaluator {
         let lumaPairs = pairedFiniteLuminance(frames)
         let pairedReference = lumaPairs.reference
         let pairedGenerated = lumaPairs.generated
-        let refPercentiles = percentiles(pairedReference)
-        let genPercentiles = percentiles(pairedGenerated)
+        // Each array is sorted once; every percentile and region below reads the
+        // sorted copy (the same values as sorting per call, so bit-identical).
+        let sortedReference = sortedFinite(pairedReference)
+        let sortedGenerated = sortedFinite(pairedGenerated)
+        let refPercentiles = percentiles(sorted: sortedReference)
+        let genPercentiles = percentiles(sorted: sortedGenerated)
 
         let luminanceError = logError(pairedReference, pairedGenerated)
         let absoluteNitError = meanZip(pairedReference, pairedGenerated) { abs($0 - $1) / 1_000 }
-        let midtoneError = regionError(pairedReference, pairedGenerated, lower: 0.10, upper: 0.90)
-        let diffuseWhiteError = regionError(pairedReference, pairedGenerated, lower: 0.75, upper: 0.95)
-        let highlightError = regionError(pairedReference, pairedGenerated, lower: 0.90, upper: 1.0)
-        let shadowError = regionError(pairedReference, pairedGenerated, lower: 0.0, upper: 0.10)
+        let midtoneError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.90)
+        let diffuseWhiteError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.75, upper: 0.95)
+        let highlightError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 1.0)
+        let shadowError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.0, upper: 0.10)
         let diffuseMidtone = diffuseMidtoneMetrics(frames)
         let regionErrors = [
-            "p0_p1": regionError(pairedReference, pairedGenerated, lower: 0, upper: 0.01),
-            "p1_p10": regionError(pairedReference, pairedGenerated, lower: 0.01, upper: 0.10),
-            "p10_p50": regionError(pairedReference, pairedGenerated, lower: 0.10, upper: 0.50),
-            "p50_p90": regionError(pairedReference, pairedGenerated, lower: 0.50, upper: 0.90),
-            "p90_p99": regionError(pairedReference, pairedGenerated, lower: 0.90, upper: 0.99),
-            "p99_p100": regionError(pairedReference, pairedGenerated, lower: 0.99, upper: 1.0),
+            "p0_p1": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0, upper: 0.01),
+            "p1_p10": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.01, upper: 0.10),
+            "p10_p50": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.50),
+            "p50_p90": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.50, upper: 0.90),
+            "p90_p99": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 0.99),
+            "p99_p100": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.99, upper: 1.0),
             "diffuse_midtone": diffuseMidtone.error,
             "diffuse_midtone_signed": diffuseMidtone.signed,
             "diffuse_midtone_positive_overshoot": diffuseMidtone.positive,
@@ -166,8 +170,8 @@ enum V2MetricsEvaluator {
             highlightCompressionError: finite(compressionError),
             specularPeakUnderReach: finite(specularUnder),
             specularPeakOvershoot: finite(specularOver),
-            referenceDiffuseWhiteNits: finite(percentile(pairedReference, 0.90)),
-            generatedDiffuseWhiteNits: finite(percentile(pairedGenerated, 0.90)),
+            referenceDiffuseWhiteNits: finite(percentile(sorted: sortedReference, 0.90)),
+            generatedDiffuseWhiteNits: finite(percentile(sorted: sortedGenerated, 0.90)),
             overSaturationRatio: color.overSaturation,
             underSaturationRatio: color.underSaturation,
             invalidSampleCount: invalidCount,
@@ -276,12 +280,17 @@ enum V2MetricsEvaluator {
     }
 
     static func percentiles(_ values: [Double]) -> V2Percentiles {
+        percentiles(sorted: sortedFinite(values))
+    }
+
+    /// `percentiles(_:)` of values already passed through `sortedFinite`.
+    static func percentiles(sorted: [Double]) -> V2Percentiles {
         V2Percentiles(
-            p1: percentile(values, 0.01), p10: percentile(values, 0.10),
-            p25: percentile(values, 0.25), p50: percentile(values, 0.50),
-            p75: percentile(values, 0.75), p90: percentile(values, 0.90),
-            p95: percentile(values, 0.95), p99: percentile(values, 0.99),
-            p999: percentile(values, 0.999)
+            p1: percentile(sorted: sorted, 0.01), p10: percentile(sorted: sorted, 0.10),
+            p25: percentile(sorted: sorted, 0.25), p50: percentile(sorted: sorted, 0.50),
+            p75: percentile(sorted: sorted, 0.75), p90: percentile(sorted: sorted, 0.90),
+            p95: percentile(sorted: sorted, 0.95), p99: percentile(sorted: sorted, 0.99),
+            p999: percentile(sorted: sorted, 0.999)
         )
     }
 
@@ -505,10 +514,13 @@ enum V2MetricsEvaluator {
         )
     }
 
-    private static func regionError(_ reference: [Double], _ generated: [Double], lower: Double, upper: Double) -> Double {
+    /// `sortedReference` is `sortedFinite(reference)`.
+    private static func regionError(
+        _ reference: [Double], _ generated: [Double], sortedReference: [Double], lower: Double, upper: Double
+    ) -> Double {
         guard !reference.isEmpty, !generated.isEmpty else { return 1 }
-        let low = percentile(reference, lower)
-        let high = percentile(reference, upper)
+        let low = percentile(sorted: sortedReference, lower)
+        let high = percentile(sorted: sortedReference, upper)
         let pairs = zip(reference, generated).filter { $0.0 >= low && $0.0 <= high }
         return logError(pairs.map(\.0), pairs.map(\.1))
     }
@@ -554,7 +566,16 @@ enum V2MetricsEvaluator {
     }
 
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
-        let sorted = values.filter(\.isFinite).sorted()
+        percentile(sorted: sortedFinite(values), fraction)
+    }
+
+    /// The finite values in ascending order, the input of `percentile(sorted:_:)`.
+    static func sortedFinite(_ values: [Double]) -> [Double] {
+        values.filter(\.isFinite).sorted()
+    }
+
+    /// `percentile(_:_:)` of values already passed through `sortedFinite`.
+    static func percentile(sorted: [Double], _ fraction: Double) -> Double {
         guard !sorted.isEmpty else { return 0 }
         return sorted[min(max(Int(Double(sorted.count - 1) * fraction), 0), sorted.count - 1)]
     }

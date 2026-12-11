@@ -851,6 +851,46 @@ final class CalibrationTests: XCTestCase {
                              "marked pairs under declaring parameters use the declared reconstruction")
     }
 
+    /// The preset study scores absolute and shape-only from one render per
+    /// pair; that must equal an absolute engine and a shape engine run apart.
+    func testSharedRenderMatchesSeparateAbsoluteAndShapeEngines() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let pairs = [
+            try makePreparedDiagnosticPair(values: [0.10, 0.45, 0.70], id: "a1"),
+            try makePreparedDiagnosticPair(values: [0.30, 0.60, 0.85], id: "a2"),
+            try makePreparedDiagnosticPair(values: [0.05, 0.25, 0.55], id: "b1")
+        ]
+        let families = ["a1": "A", "a2": "A", "b1": "B"]
+        let parameters = CalibrationParameters(configuration: .calibratedV2)
+        let absoluteEngine = V2EvaluationEngine(device: device, weights: V2ObjectiveWeights())
+        let shapeEngine = V2EvaluationEngine(device: device, weights: V2ObjectiveWeights())
+        shapeEngine.configureLevelNormalization(.familyMidtoneGainV1, familyByPairID: families)
+        let absolute = try absoluteEngine.evaluate(
+            preparedPairs: pairs, parameters: parameters, label: "t", split: .tune, confidenceThreshold: 0
+        )
+        let shape = try shapeEngine.evaluate(
+            preparedPairs: pairs, parameters: parameters, label: "t", split: .tune, confidenceThreshold: 0
+        )
+        let shared = try V2EvaluationEngine(device: device, weights: V2ObjectiveWeights()).evaluateAbsoluteAndShape(
+            preparedPairs: pairs, parameters: parameters, label: "t", split: .tune, confidenceThreshold: 0,
+            familyByPairID: families
+        )
+        // Separate GPU runs agree to a few ULPs (see the declared-source test).
+        func assertSame(_ lhs: V2DatasetEvaluation, _ rhs: V2DatasetEvaluation, _ name: String) {
+            XCTAssertEqual(lhs.videos.map(\.pairID), rhs.videos.map(\.pairID), name)
+            XCTAssertEqual(lhs.metrics.objective, rhs.metrics.objective, accuracy: abs(rhs.metrics.objective) * 1e-9, name)
+            for (l, r) in zip(lhs.videos, rhs.videos) {
+                XCTAssertEqual(l.metrics.objective, r.metrics.objective, accuracy: abs(r.metrics.objective) * 1e-9, "\(name) \(l.pairID)")
+                XCTAssertEqual(l.levelGain ?? -1, r.levelGain ?? -1, accuracy: 1e-9, "\(name) \(l.pairID) gain")
+                XCTAssertEqual(l.frameCount, r.frameCount, "\(name) \(l.pairID)")
+            }
+        }
+        assertSame(shared.absolute, absolute, "absolute")
+        assertSame(shared.shape, shape, "shape")
+        XCTAssertTrue(shared.absolute.videos.allSatisfy { $0.levelGain == nil })
+        XCTAssertTrue(shared.shape.videos.allSatisfy { $0.levelGain != nil })
+    }
+
     func testPreparedEvaluationPlanTuneValidationUsesStableSplitOrdering() throws {
         let prepared = [
             try makePreparedDiagnosticPair(values: [0.10], id: "tuneA", split: .tune),
@@ -1679,6 +1719,28 @@ final class CalibrationTests: XCTestCase {
     func testSplitManagerRejectsDuplicatePairIDs() {
         let pair = PairRecord(id: "duplicate", sdr: "a.mp4", hdr: "b.mp4", license: "test", source: "local", split: .tune)
         XCTAssertThrowsError(try SplitManager.validate(PairManifest(pairs: [pair, pair])))
+    }
+
+    func testSplitManagerRejectsTheSameRelativeMediaInTwoPairs() {
+        let tune = PairRecord(id: "tune", sdr: "clips/a-sdr.mp4", hdr: "clips/a-hdr.mp4", license: "test", source: "local", split: .tune)
+        let frozen = PairRecord(id: "frozen", sdr: "./clips/a-sdr.mp4", hdr: "clips/b-hdr.mp4", license: "test", source: "local", split: .frozen)
+        let manifest = PairManifest(pairs: [tune, frozen])
+        XCTAssertThrowsError(try SplitManager.validate(manifest))
+        XCTAssertThrowsError(try SplitManager.validate(manifest, manifestURL: URL(fileURLWithPath: "/data/set/manifest.json")))
+    }
+
+    func testSplitManagerMatchesARelativeAndAnAbsolutePathToTheSameFile() {
+        let relative = PairRecord(id: "one", sdr: "clips/a-sdr.mp4", hdr: "clips/a-hdr.mp4", license: "test", source: "local", split: .tune)
+        let absolute = PairRecord(id: "two", sdr: "/data/set/clips/a-sdr.mp4", hdr: "/data/set/clips/c-hdr.mp4", license: "test", source: "local", split: .validation)
+        XCTAssertThrowsError(try SplitManager.validate(PairManifest(pairs: [relative, absolute]),
+                                                       manifestURL: URL(fileURLWithPath: "/data/set/manifest.json")))
+    }
+
+    func testSplitManagerAcceptsDistinctRelativeMedia() {
+        let one = PairRecord(id: "one", sdr: "clips/a-sdr.mp4", hdr: "clips/a-hdr.mp4", license: "test", source: "local", split: .tune)
+        let two = PairRecord(id: "two", sdr: "clips/b-sdr.mp4", hdr: "clips/b-hdr.mp4", license: "test", source: "local", split: .frozen)
+        XCTAssertNoThrow(try SplitManager.validate(PairManifest(pairs: [one, two]),
+                                                   manifestURL: URL(fileURLWithPath: "/data/set/manifest.json")))
     }
 
     func testV4ManifestRoundTripAndVirginFrozenGuard() throws {

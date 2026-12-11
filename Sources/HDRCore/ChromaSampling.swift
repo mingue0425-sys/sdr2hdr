@@ -98,6 +98,24 @@ internal struct HDRChromaSamplingGeometry: Equatable, Sendable {
         metadataDescription: "unspecified(default=center)",
         metadataWasExplicit: false
     )
+
+    /// H.264, HEVC and VP9 4:2:0 streams that carry no chroma-location
+    /// metadata are, by the codec default (chroma_sample_loc_type 0), left
+    /// co-sited: horizontally on the first luma column, vertically centred.
+    /// Most camera and YouTube SDR streams fall in this case.
+    static let defaultLeft = HDRChromaSamplingGeometry(
+        resolvedSiting: .left,
+        sampleCenterX: 0.5,
+        sampleCenterY: 1,
+        metadataDescription: "unspecified(default=left)",
+        metadataWasExplicit: false
+    )
+
+    /// The geometry used when no chroma-location attachment is present.
+    /// Calibrated presets were fitted with the centre default, so compare
+    /// on Tune/Validation before keeping this; `.defaultCenter` restores
+    /// the old behaviour.
+    static let unspecifiedDefault: HDRChromaSamplingGeometry = .defaultLeft
 }
 
 internal enum HDRChromaSamplingGeometryResolver {
@@ -111,7 +129,7 @@ internal enum HDRChromaSamplingGeometryResolver {
 
         switch (top, bottom) {
         case (nil, nil):
-            return .defaultCenter
+            return .unspecifiedDefault
         case let (top?, bottom?) where top == bottom:
             return geometry(for: top, metadataDescription: top.rawValue)
         case let (top?, bottom?):
@@ -164,7 +182,7 @@ internal enum HDRChromaSamplingGeometryResolver {
             // siting-aware bilinear implementation.
             center = (0.5, 1)
         case .unspecified:
-            return .defaultCenter
+            return .unspecifiedDefault
         }
         return HDRChromaSamplingGeometry(
             resolvedSiting: siting,

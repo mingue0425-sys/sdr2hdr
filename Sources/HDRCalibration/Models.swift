@@ -660,6 +660,11 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// "lut-v2-…" names for youtube-hlg-lut-v2).
     /// `nil` (every historical artifact) is the 13x3 grid and is omitted.
     public var youtubeTrimTable: String?
+    /// `HDRConfiguration.sceneStatisticsGridWidth` / `sdrDequantizeStrength`
+    /// (`preset-study` quality checks). `nil` (every historical artifact)
+    /// means 16 / 0 and is omitted from the encoding.
+    public var sceneStatisticsGridWidth: Int?
+    public var sdrDequantizeStrength: Float?
 
     /// The peak the output can reach: `peakNits`, times the output level when
     /// the decode is a YouTube HLG-derived one (BT.709-tagged sources).
@@ -692,7 +697,9 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         youtubeOutputLevel: Float? = nil,
         youtubeToneTrim: Float? = nil,
         youtubeChromaTrim: Float? = nil,
-        youtubeTrimTable: String? = nil
+        youtubeTrimTable: String? = nil,
+        sceneStatisticsGridWidth: Int? = nil,
+        sdrDequantizeStrength: Float? = nil
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -714,6 +721,8 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         self.youtubeToneTrim = youtubeToneTrim
         self.youtubeChromaTrim = youtubeChromaTrim
         self.youtubeTrimTable = youtubeTrimTable
+        self.sceneStatisticsGridWidth = sceneStatisticsGridWidth
+        self.sdrDequantizeStrength = sdrDequantizeStrength
     }
 
     public init(configuration: HDRConfiguration) {
@@ -775,6 +784,8 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
             }
             value.youtubeTrimTable = table
         }
+        if let sceneStatisticsGridWidth { value.sceneStatisticsGridWidth = sceneStatisticsGridWidth }
+        if let sdrDequantizeStrength { value.sdrDequantizeStrength = sdrDequantizeStrength }
         return try value.validated()
     }
 

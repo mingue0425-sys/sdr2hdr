@@ -55,6 +55,9 @@ enum AreaSheet {
         compareTransfer: HDRSDRTransferInterpretation? = nil,
         comparePreset: String? = nil,
         chromaExpansion: (off: Float?, on: Float?) = (nil, nil),
+        dequantize: (off: Float?, on: Float?) = (nil, nil),
+        statisticsGrid: (off: Int?, on: Int?) = (nil, nil),
+        crop: (x: Int, y: Int, width: Int, height: Int)? = nil,
         colour: Colour = .srgb
     ) async throws -> Summary {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
@@ -65,14 +68,21 @@ enum AreaSheet {
             onOptions.preset = comparePreset
         } else if let compareTransfer {
             onOptions.sdrTransferInterpretation = compareTransfer
-        } else {
+        } else if dequantize == (nil, nil), statisticsGrid == (nil, nil) {
             offOptions.areaHighlights = .off
             onOptions.areaHighlights = .on
         }
+        // With --off/--on-dequantize or --off/--on-grid the panels differ only by those values.
         var offConfiguration = try offOptions.baseConfiguration()
         var onConfiguration = try onOptions.baseConfiguration()
         if let value = chromaExpansion.off { offConfiguration.chromaExpansion = value }
         if let value = chromaExpansion.on { onConfiguration.chromaExpansion = value }
+        if let value = dequantize.off { offConfiguration.sdrDequantizeStrength = value }
+        if let value = dequantize.on { onConfiguration.sdrDequantizeStrength = value }
+        if let value = statisticsGrid.off { offConfiguration.sceneStatisticsGridWidth = value }
+        if let value = statisticsGrid.on { onConfiguration.sceneStatisticsGridWidth = value }
+        offConfiguration = try offConfiguration.validated()
+        onConfiguration = try onConfiguration.validated()
 
         // VP9/AV1 inputs are converted once to HEVC, as the player does (cache: .build/converted).
         var input = input
@@ -90,14 +100,14 @@ enum AreaSheet {
         let precision = await HDRDecodePrecisionResolver.resolve(asset: asset, requested: .automatic)
         return try render(asset: asset, track: track, precision: precision.resolved, output: output, seconds: seconds,
                           offConfiguration: offConfiguration, onConfiguration: onConfiguration,
-                          displayHeadroom: displayHeadroom, colour: colour, device: device, queue: queue)
+                          displayHeadroom: displayHeadroom, crop: crop, colour: colour, device: device, queue: queue)
     }
 
     /// The synchronous part: decode up to the frame, convert it both ways, compose and write.
     private static func render(
         asset: AVURLAsset, track: AVAssetTrack, precision: HDRResolvedDecodePrecision, output: URL, seconds: Double,
         offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration, displayHeadroom: Float,
-        colour: Colour, device: MTLDevice, queue: MTLCommandQueue
+        crop: (x: Int, y: Int, width: Int, height: Int)?, colour: Colour, device: MTLDevice, queue: MTLCommandQueue
     ) throws -> Summary {
         let reader = try AVAssetReader(asset: asset)
         // Half a second of lead-in lets the scene statistics settle as in playback.
@@ -140,9 +150,14 @@ enum AreaSheet {
             throw NSError(domain: "HDRSample", code: 11, userInfo: [NSLocalizedDescriptionKey: "No frame decoded at \(seconds)s"])
         }
 
-        // Panels are reduced to at most 960 px wide by point sampling.
-        let step = max(1, Int((Double(frame.width) / 960).rounded(.up)))
-        let panelWidth = frame.width / step, panelHeight = frame.height / step
+        // Panels are reduced to at most 960 px wide by point sampling; a crop
+        // (source pixels, clamped to the frame) is shown at full resolution.
+        let region: (x: Int, y: Int, width: Int, height: Int) = crop.map { c in
+            let x = min(max(c.x, 0), frame.width - 1), y = min(max(c.y, 0), frame.height - 1)
+            return (x, y, min(c.width, frame.width - x), min(c.height, frame.height - y))
+        } ?? (0, 0, frame.width, frame.height)
+        let step = crop != nil ? 1 : max(1, Int((Double(frame.width) / 960).rounded(.up)))
+        let panelWidth = region.width / step, panelHeight = region.height / step
         let gap = 4
         let sheetWidth = panelWidth * 3 + gap * 2
         // sRGB: 8-bit RGBX; Display P3: 16-bit RGB.
@@ -189,7 +204,7 @@ enum AreaSheet {
         var count = 0.0
         for py in 0..<panelHeight {
             for px in 0..<panelWidth {
-                let index = ((py * step) * frame.width + px * step) * 4
+                let index = ((region.y + py * step) * frame.width + region.x + px * step) * 4
                 let off = display(frame.off, index, offMastering), on = display(frame.on, index, onMastering)
                 put(px, py, simd_max(toOutput * off.rgb, .zero) / displayHeadroom)
                 put(panelWidth + gap + px, py, simd_max(toOutput * on.rgb, .zero) / displayHeadroom)

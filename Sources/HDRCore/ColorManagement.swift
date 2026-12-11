@@ -745,7 +745,14 @@ internal enum HDRColorMetadataResolver {
         let allMissing = primaries == nil && transfer == nil && (!isYUV || matrix == nil)
 
         if allMissing {
-            switch fallbackPolicy {
+            // A YUV buffer's pixel format states its range (420v/420f,
+            // x420/xf20): that wins over the policy, as it does for tagged
+            // buffers below. The policy still decides for RGB buffers.
+            var policy = fallbackPolicy
+            if isYUV, policy != .requireMetadata {
+                policy = isFullRange ? .bt709FullRange : .bt709VideoRange
+            }
+            switch policy {
             case .requireMetadata:
                 throw HDRColorMetadataError.missingMetadata
             case .bt709VideoRange:

@@ -451,6 +451,7 @@ final class HDRAdaptiveStateStore: @unchecked Sendable {
         statistics: HDRSceneStatistics,
         averageLuminance: Float,
         stability: Float,
+        shadowStability: Float? = nil,
         sequence: UInt64,
         generation: UInt64,
         timestampSeconds: Double?,
@@ -486,11 +487,12 @@ final class HDRAdaptiveStateStore: @unchecked Sendable {
             }
 
             if sceneRelativeEnabled {
+                let effectiveShadowStability = shadowStability ?? stability
                 let previousSceneSequence = candidate.scene.shadowSequence
                 let sceneCut = candidate.scene.updateAutomaticStatistics(
                     statistics,
                     averageLuminance: averageLuminance,
-                    stability: stability,
+                    stability: effectiveShadowStability,
                     sequence: sequence,
                     timestampSeconds: timestampSeconds
                 )
@@ -789,6 +791,26 @@ public final class HDRProcessor {
                 advanceTemporalGenerationLocked(resetTemporal: false, resetScene: false)
             }
         }
+    }
+
+    /// Offline calibration only. When set, the main transform runs only at
+    /// the grid points `min(g * size / grid, size - 1)` and writes them into
+    /// `texture` (grid-sized, rgba16Float, shader-writable). Mask passes and
+    /// the temporal estimator run exactly as before; the frame's own output
+    /// texture is not written. Ignored while debug instrumentation is on or
+    /// when the sampled kernels are missing from the library.
+    public struct SampledOutput {
+        public let texture: MTLTexture
+        public init(texture: MTLTexture) {
+            self.texture = texture
+        }
+    }
+
+    private var sampledOutputStorage: SampledOutput?
+
+    public var sampledOutput: SampledOutput? {
+        get { stateLock.withLock { sampledOutputStorage } }
+        set { stateLock.withLock { sampledOutputStorage = newValue } }
     }
 
     /// Prepares the reusable RGBA16Float output ring for a known stream size.
@@ -1247,6 +1269,37 @@ public final class HDRProcessor {
                 pipeline = kernels.bgraPipeline
             }
         }
+        let requestedSampledOutput = sampledOutput
+        let sampledTarget: (pipeline: MTLComputePipelineState, texture: MTLTexture)?
+        if !debugEnabled, let sampled = requestedSampledOutput {
+            let sampledPipeline: MTLComputePipelineState?
+            switch (inputTextures.pixelFormat, configuration.gainGuidance.isEnabled) {
+            case (.nv12VideoRange, false), (.nv12FullRange, false):
+                sampledPipeline = kernels.nv12SampledPipeline
+            case (.p010VideoRange, false), (.p010FullRange, false):
+                sampledPipeline = kernels.p010SampledPipeline
+            case (.bgra8, false):
+                sampledPipeline = kernels.bgraSampledPipeline
+            case (.nv12VideoRange, true), (.nv12FullRange, true):
+                sampledPipeline = kernels.nv12GuidedSampledPipeline
+            case (.p010VideoRange, true), (.p010FullRange, true):
+                sampledPipeline = kernels.p010GuidedSampledPipeline
+            case (.bgra8, true):
+                sampledPipeline = kernels.bgraGuidedSampledPipeline
+            }
+            sampledTarget = sampledPipeline.map { ($0, sampled.texture) }
+        } else {
+            sampledTarget = nil
+        }
+        // A caller that asked for grid points must never read a frame that
+        // was rendered elsewhere, so a missing kernel (or debug mode) fails.
+        if requestedSampledOutput != nil, sampledTarget == nil {
+            throw HDRProcessorError.shaderFunctionMissing("sample-only main kernel (unavailable, or debug instrumentation is on)")
+        }
+        let denseStatisticsGrid: SIMD2<UInt32>? = configuration.sceneStatisticsGridWidth > 16
+            ? SIMD2(UInt32(configuration.sceneStatisticsGridWidth),
+                    UInt32(configuration.sceneStatisticsGridWidth * 9 / 16))
+            : nil
         writeHDRMultiFlightDeepProgress("parameter-build-start frame=\(progressFrame)")
         let parameterSnapshot = makeShaderParameters(
             configuration: configuration,
@@ -1328,9 +1381,9 @@ public final class HDRProcessor {
             temporalEstimateBuffer = nil
         }
 
-        // Area-aware highlights: the mask textures are the last fallible
-        // allocation, still ahead of the encoder.
-        let areaMask = configuration.highlightAreaAwareness > 0
+        // Area-aware highlights and perceptual small-specular detection share
+        // the bright-area mask; allocate ahead of the encoder.
+        let areaMask = (configuration.highlightAreaAwareness > 0 || configuration.perceptualImpact > 0)
             ? try outputPool.areaMaskTextures(for: lease.id, width: width, height: height)
             : nil
         let broadMask = configuration.broadSurfaceSDR > 0
@@ -1385,16 +1438,18 @@ public final class HDRProcessor {
                 encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: filter))
             }
         }
-        encoder.setComputePipelineState(pipeline)
+        let mainPipeline = sampledTarget?.pipeline ?? pipeline
+        let mainOutputTexture = sampledTarget?.texture ?? lease.texture
+        encoder.setComputePipelineState(mainPipeline)
         if isYUV {
             encoder.setTexture(inputTextures.y, index: 0)
             encoder.setTexture(inputTextures.uv, index: 1)
-            encoder.setTexture(lease.texture, index: 2)
+            encoder.setTexture(mainOutputTexture, index: 2)
             encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 3)
             encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 4)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
-            encoder.setTexture(lease.texture, index: 1)
+            encoder.setTexture(mainOutputTexture, index: 1)
             encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 2)
             encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 3)
         }
@@ -1404,21 +1459,37 @@ public final class HDRProcessor {
             encoder.setBuffer(debugBuffers.histograms, offset: 0, index: 2)
             encoder.setBuffer(debugBuffers.details, offset: 0, index: 3)
         }
-        let threads = context.threadgroupSize(for: pipeline)
+        let threads = context.threadgroupSize(for: mainPipeline)
         encoder.dispatchThreads(
-            MTLSize(width: width, height: height, depth: 1),
+            MTLSize(width: mainOutputTexture.width, height: mainOutputTexture.height, depth: 1),
             threadsPerThreadgroup: threads
         )
 
         if let buffer = temporalEstimateBuffer {
-            let temporalPipeline: MTLComputePipelineState
+            let densePipeline: MTLComputePipelineState?
             switch inputTextures.pixelFormat {
             case .nv12VideoRange, .nv12FullRange:
-                temporalPipeline = kernels.nv12TemporalPipeline
+                densePipeline = kernels.nv12DenseTemporalPipeline
             case .p010VideoRange, .p010FullRange:
-                temporalPipeline = kernels.p010TemporalPipeline
+                densePipeline = kernels.p010DenseTemporalPipeline
             case .bgra8:
-                temporalPipeline = kernels.bgraTemporalPipeline
+                densePipeline = kernels.bgraDenseTemporalPipeline
+            }
+            // A dense grid with its kernel present replaces the 16x9 pass;
+            // otherwise the production estimator runs unchanged.
+            let denseTarget = denseStatisticsGrid.flatMap { grid in densePipeline.map { (grid, $0) } }
+            let temporalPipeline: MTLComputePipelineState
+            if let denseTarget {
+                temporalPipeline = denseTarget.1
+            } else {
+                switch inputTextures.pixelFormat {
+                case .nv12VideoRange, .nv12FullRange:
+                    temporalPipeline = kernels.nv12TemporalPipeline
+                case .p010VideoRange, .p010FullRange:
+                    temporalPipeline = kernels.p010TemporalPipeline
+                case .bgra8:
+                    temporalPipeline = kernels.bgraTemporalPipeline
+                }
             }
             encoder.setComputePipelineState(temporalPipeline)
             if isYUV {
@@ -1433,10 +1504,19 @@ public final class HDRProcessor {
                 index: 0
             )
             encoder.setBuffer(buffer, offset: 0, index: 1)
-            encoder.dispatchThreads(
-                MTLSize(width: 16, height: 9, depth: 1),
-                threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
-            )
+            if let denseTarget {
+                var grid = denseTarget.0
+                encoder.setBytes(&grid, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 2)
+                encoder.dispatchThreads(
+                    MTLSize(width: Int(grid.x), height: Int(grid.y), depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
+                )
+            } else {
+                encoder.dispatchThreads(
+                    MTLSize(width: 16, height: 9, depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
+                )
+            }
         }
         writeHDRMultiFlightDeepProgress("compute-dispatch-done frame=\(progressFrame)")
         encoder.endEncoding()
@@ -1448,6 +1528,7 @@ public final class HDRProcessor {
         let debugStore = self.debugStore
         let adaptiveState = self.adaptiveState
         let temporalStability = configuration.temporalStability
+        let shadowStability = configuration.perceptualImpact > 0 ? max(temporalStability, 0.965) : temporalStability
         let histogramStrategy = configuration.sceneHistogramStrategy
         let sceneRelativeEnabled = configuration.toneCurveRevision == .sceneRelativeV4 ||
             configuration.toneCurveRevision == .sceneRelativeV6Candidate ||
@@ -1474,6 +1555,7 @@ public final class HDRProcessor {
                             statistics: HDRSceneStatistics(histogram: stats.histogram, strategy: histogramStrategy),
                             averageLuminance: average,
                             stability: temporalStability,
+                            shadowStability: shadowStability,
                             sequence: submission.sequence,
                             generation: submission.generation,
                             timestampSeconds: submission.timestampSeconds,
@@ -1673,7 +1755,9 @@ public final class HDRProcessor {
                 for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).tone,
             youtubeChromaTrim: configuration.effectiveYouTubeTrim(
                 for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).chroma,
-            broadSurfaceSDR: configuration.broadSurfaceSDR
+            broadSurfaceSDR: configuration.broadSurfaceSDR,
+            perceptualImpact: configuration.perceptualImpact,
+            sdrDequantizeStrength: configuration.sdrDequantizeStrength
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }

@@ -826,6 +826,32 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// the output level and skin protection. A pixel is never made brighter,
     /// nor darker than S.
     public var broadSurfaceSDR: Float
+    /// Perceptual HDR impact, 0...1. 0 (every calibration preset) leaves output
+    /// bit-identical. Above 0, enhances perceived HDR contrast and colour for
+    /// playback: deepens lifted SDR shadows without black crush, drives
+    /// non-skin emissive highlights by max-RGB so saturated reds/blues/neons
+    /// enter the highlight shoulder, boosts small-area specular cores while
+    /// holding broad surfaces down, and expands highlight colour into Display P3.
+    public var perceptualImpact: Float
+    /// Dequantise 8-bit NV12 luma before expansion, 0...1. 0 (every preset)
+    /// leaves output bit-identical. Above 0, each luma sample moves toward
+    /// the mean of its 5x5 neighbours that lie within 1.5 stored codes, by at
+    /// most half a code, so flat 8-bit steps become smooth gradients before
+    /// the shoulder magnifies them. Edges and texture are left alone. P010
+    /// and BGRA inputs are not affected. GPU only: `HDRReference` does not
+    /// mirror it, so CPU/GPU parity checks hold only at 0.
+    public var sdrDequantizeStrength: Float
+    /// Columns of the runtime scene-statistics grid (rows are 9/16 of it).
+    /// 16 (every preset) keeps the production 16x9 estimator bit-identical.
+    /// 32, 64, 128 or 256 use a denser point grid of the same layout, read in
+    /// one pass with per-threadgroup histograms, so p90/p99 and the mean no
+    /// longer hinge on one or two pixels. The histogram is normalised by its
+    /// sample count, so the CPU decoding is unchanged. Changes scene
+    /// statistics and therefore output: recalibrate before relying on it.
+    /// The CPU mirror `HDRSceneStatistics(productionLinearSamples:)` still
+    /// describes the 16x9 grid, so spatially independent evaluation with
+    /// caller-supplied statistics does not see this setting.
+    public var sceneStatisticsGridWidth: Int
     /// Film chroma expansion, 1...2. 1 (every preset) leaves colour unchanged.
     /// Above 1, colour moves away from neutral at constant luminance in linear
     /// BT.2020: weak colour by this factor, stronger colour by less, and colour
@@ -1003,6 +1029,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         highlightAreaAwareness: Float = 0,
         sdrMidtoneAnchor: Bool = false,
         broadSurfaceSDR: Float = 0,
+        perceptualImpact: Float = 0,
         chromaExpansion: Float = 1,
         youtubeOutputLevel: Float = 1,
         youtubeToneTrim: Float = 0,
@@ -1019,7 +1046,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         developmentExpansionMidtoneHigh: Float = 0.55,
         developmentExpansionCombinedHighlightWeight: Float = 0.40,
         developmentExpansionCombinedRangeWeight: Float = 0.35,
-        developmentExpansionCombinedMidtoneWeight: Float = 0.25
+        developmentExpansionCombinedMidtoneWeight: Float = 0.25,
+        sdrDequantizeStrength: Float = 0,
+        sceneStatisticsGridWidth: Int = 16
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -1040,6 +1069,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.highlightAreaAwareness = highlightAreaAwareness
         self.sdrMidtoneAnchor = sdrMidtoneAnchor
         self.broadSurfaceSDR = broadSurfaceSDR
+        self.perceptualImpact = perceptualImpact
         self.chromaExpansion = chromaExpansion
         self.youtubeOutputLevel = youtubeOutputLevel
         self.youtubeToneTrim = youtubeToneTrim
@@ -1057,6 +1087,8 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.developmentExpansionCombinedHighlightWeight = developmentExpansionCombinedHighlightWeight
         self.developmentExpansionCombinedRangeWeight = developmentExpansionCombinedRangeWeight
         self.developmentExpansionCombinedMidtoneWeight = developmentExpansionCombinedMidtoneWeight
+        self.sdrDequantizeStrength = sdrDequantizeStrength
+        self.sceneStatisticsGridWidth = sceneStatisticsGridWidth
     }
 
     public static let natural = HDRConfiguration(
@@ -1369,6 +1401,8 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("skinHighlightProtection", skinHighlightProtection),
             ("highlightAreaAwareness", highlightAreaAwareness),
             ("broadSurfaceSDR", broadSurfaceSDR),
+            ("perceptualImpact", perceptualImpact),
+            ("sdrDequantizeStrength", sdrDequantizeStrength),
             ("chromaExpansion", chromaExpansion),
             ("youtubeOutputLevel", youtubeOutputLevel),
             ("youtubeToneTrim", youtubeToneTrim),
@@ -1424,6 +1458,15 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard (0...1).contains(broadSurfaceSDR) else {
             throw HDRConfigurationError.valueOutOfRange("broadSurfaceSDR (0...1)")
+        }
+        guard (0...1).contains(perceptualImpact) else {
+            throw HDRConfigurationError.valueOutOfRange("perceptualImpact (0...1)")
+        }
+        guard (0...1).contains(sdrDequantizeStrength) else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDequantizeStrength (0...1)")
+        }
+        guard [16, 32, 64, 128, 256].contains(sceneStatisticsGridWidth) else {
+            throw HDRConfigurationError.valueOutOfRange("sceneStatisticsGridWidth (16, 32, 64, 128 or 256)")
         }
         guard (1...2).contains(chromaExpansion) else {
             throw HDRConfigurationError.valueOutOfRange("chromaExpansion (1...2)")

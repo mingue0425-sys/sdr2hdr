@@ -205,6 +205,14 @@ public final class HDRCoreOfflineEvaluator {
         set { processor.automaticTemporalEstimationEnabled = newValue }
     }
 
+    /// Renders only the gridWidth x gridHeight sample points instead of the
+    /// whole frame (about 14,000 times fewer main-pass pixels at 3840x2160 with
+    /// a 32x18 grid). Every point reads the same full-resolution inputs, so
+    /// the values should match the full render; off until
+    /// `sparseRenderMaximumDifference` has confirmed that on the Mac.
+    /// Set SDR2HDR_SPARSE_RENDER=1 to turn it on for every evaluator.
+    public var sparseRender = ProcessInfo.processInfo.environment["SDR2HDR_SPARSE_RENDER"] == "1"
+
     public func evaluate(
         pixelBuffer: CVPixelBuffer,
         timestampSeconds: Double,
@@ -222,51 +230,74 @@ public final class HDRCoreOfflineEvaluator {
         let height = CVPixelBufferGetHeight(pixelBuffer)
         try processor.prepare(width: width, height: height)
         let commandBuffer = try processor.makeCommandBuffer()
+        let stagingTexture = try makeReadbackTexture(width: gridWidth, height: gridHeight)
+        processor.sampledOutput = sparseRender ? HDRProcessor.SampledOutput(texture: stagingTexture) : nil
+        defer { processor.sampledOutput = nil }
         let frame = try processor.process(
             pixelBuffer: pixelBuffer,
             timestamp: CMTime(seconds: timestampSeconds, preferredTimescale: 600),
             commandBuffer: commandBuffer
         )
-        let stagingTexture = try makeReadbackTexture(width: width, height: height)
-        guard let blit = commandBuffer.makeBlitCommandEncoder() else {
-            throw CalibrationError.decodeFailed("could not create offline readback blit encoder")
+        // Full render: one whole-frame copy into a reused shared texture (as
+        // before the sample-only work). A per-texel blit loop was slower: the
+        // driver builds a texture view and a dispatch for each of the 576 copies.
+        let fullTexture: MTLTexture? = sparseRender ? nil : try makeFullReadbackTexture(width: width, height: height)
+        if let fullTexture {
+            guard let blit = commandBuffer.makeBlitCommandEncoder() else {
+                throw CalibrationError.decodeFailed("could not create offline readback blit encoder")
+            }
+            blit.copy(
+                from: frame.texture,
+                sourceSlice: 0,
+                sourceLevel: 0,
+                sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                sourceSize: MTLSize(width: width, height: height, depth: 1),
+                to: fullTexture,
+                destinationSlice: 0,
+                destinationLevel: 0,
+                destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+            )
+            blit.endEncoding()
         }
-        blit.copy(
-            from: frame.texture,
-            sourceSlice: 0,
-            sourceLevel: 0,
-            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-            sourceSize: MTLSize(width: width, height: height, depth: 1),
-            to: stagingTexture,
-            destinationSlice: 0,
-            destinationLevel: 0,
-            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
-        )
-        blit.endEncoding()
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         guard commandBuffer.status == .completed else {
             throw CalibrationError.decodeFailed(commandBuffer.error?.localizedDescription ?? "HDRCore command buffer failed")
         }
-        var values = [Float16](repeating: 0, count: width * height * 4)
-        stagingTexture.getBytes(
-            &values,
-            bytesPerRow: width * MemoryLayout<Float16>.size * 4,
-            from: MTLRegionMake2D(0, 0, width, height),
-            mipmapLevel: 0
-        )
-        var rgb = [SIMD3<Float>](repeating: .zero, count: gridWidth * gridHeight)
-        for gy in 0..<gridHeight {
-            let y = min(height - 1, gy * height / gridHeight)
-            for gx in 0..<gridWidth {
-                let x = min(width - 1, gx * width / gridWidth)
-                let offset = (y * width + x) * 4
-                rgb[gy * gridWidth + gx] = SIMD3(
-                    max(Float(values[offset]), 0) * configuration.paperWhiteNits,
-                    max(Float(values[offset + 1]), 0) * configuration.paperWhiteNits,
-                    max(Float(values[offset + 2]), 0) * configuration.paperWhiteNits
+        var values = [Float16](repeating: 0, count: gridWidth * gridHeight * 4)
+        if let fullTexture {
+            // Only the sampled rows are read (18 rows, not the 66 MB frame); the
+            // texels picked are the same, so the result is bit-identical.
+            var row = [Float16](repeating: 0, count: width * 4)
+            for gy in 0..<gridHeight {
+                let y = min(height - 1, gy * height / gridHeight)
+                fullTexture.getBytes(
+                    &row,
+                    bytesPerRow: width * MemoryLayout<Float16>.size * 4,
+                    from: MTLRegionMake2D(0, y, width, 1),
+                    mipmapLevel: 0
                 )
+                for gx in 0..<gridWidth {
+                    let x = min(width - 1, gx * width / gridWidth)
+                    for c in 0..<4 { values[(gy * gridWidth + gx) * 4 + c] = row[x * 4 + c] }
+                }
             }
+        } else {
+            stagingTexture.getBytes(
+                &values,
+                bytesPerRow: gridWidth * MemoryLayout<Float16>.size * 4,
+                from: MTLRegionMake2D(0, 0, gridWidth, gridHeight),
+                mipmapLevel: 0
+            )
+        }
+        var rgb = [SIMD3<Float>](repeating: .zero, count: gridWidth * gridHeight)
+        for index in 0..<(gridWidth * gridHeight) {
+            let offset = index * 4
+            rgb[index] = SIMD3(
+                max(Float(values[offset]), 0) * configuration.paperWhiteNits,
+                max(Float(values[offset + 1]), 0) * configuration.paperWhiteNits,
+                max(Float(values[offset + 2]), 0) * configuration.paperWhiteNits
+            )
         }
         return GeneratedFrame(
             timestampSeconds: timestampSeconds,
@@ -284,11 +315,41 @@ public final class HDRCoreOfflineEvaluator {
     /// state. Sparse alignment samples are not consecutive video frames and
     /// must never be fed through the production temporal controller as if they
     /// formed a causal sequence.
+    ///
+    /// With `sparseRender` on and SDR2HDR_SPARSE_RENDER_VERIFY=1, every call
+    /// also renders the full frame and compares the grid points. The largest
+    /// difference so far is kept in `sparseRenderLargestDifference` and any
+    /// non-zero difference is printed to standard error.
     public func evaluateSpatiallyIndependent(
         pixelBuffer: CVPixelBuffer,
         timestampSeconds: Double,
         configuration: HDRConfiguration,
         sceneStatistics: HDRSceneStatistics? = nil
+    ) throws -> GeneratedFrame {
+        let generated = try evaluateNeutral(
+            pixelBuffer: pixelBuffer, timestampSeconds: timestampSeconds,
+            configuration: configuration, sceneStatistics: sceneStatistics)
+        if sparseRender, Self.sparseRenderVerification {
+            sparseRender = false
+            defer { sparseRender = true }
+            let full = try evaluateNeutral(
+                pixelBuffer: pixelBuffer, timestampSeconds: timestampSeconds,
+                configuration: configuration, sceneStatistics: sceneStatistics)
+            let difference = Self.largestDifference(full.rgbNits, generated.rgbNits)
+            sparseRenderLargestDifference = max(sparseRenderLargestDifference, difference)
+            if difference > 0 {
+                FileHandle.standardError.write(Data(
+                    "sparse-render difference \(difference) nits at t=\(timestampSeconds)\n".utf8))
+            }
+        }
+        return generated
+    }
+
+    private func evaluateNeutral(
+        pixelBuffer: CVPixelBuffer,
+        timestampSeconds: Double,
+        configuration: HDRConfiguration,
+        sceneStatistics: HDRSceneStatistics?
     ) throws -> GeneratedFrame {
         let previousAutomatic = automaticTemporalEstimationEnabled
         automaticTemporalEstimationEnabled = false
@@ -305,6 +366,43 @@ public final class HDRCoreOfflineEvaluator {
             timestampSeconds: timestampSeconds,
             configuration: configuration
         )
+    }
+
+    private static let sparseRenderVerification =
+        ProcessInfo.processInfo.environment["SDR2HDR_SPARSE_RENDER_VERIFY"] == "1"
+
+    /// Largest full-versus-sample-only difference seen in verification, nits.
+    public private(set) var sparseRenderLargestDifference: Float = 0
+
+    private static func largestDifference(_ a: [SIMD3<Float>], _ b: [SIMD3<Float>]) -> Float {
+        var maximum: Float = a.count == b.count ? 0 : .infinity
+        for (x, y) in zip(a, b) {
+            let d = abs(x - y)
+            maximum = max(maximum, max(d.x, max(d.y, d.z)))
+        }
+        return maximum
+    }
+
+    /// Renders the same frame with neutral temporal state twice, once in
+    /// full and once sample-only, and returns the largest absolute difference
+    /// in nits over the grid (0 means bit-identical). Run it on a few Tune
+    /// frames per input format before turning `sparseRender` on.
+    public func sparseRenderMaximumDifference(
+        pixelBuffer: CVPixelBuffer,
+        timestampSeconds: Double,
+        configuration: HDRConfiguration
+    ) throws -> Float {
+        let previous = sparseRender
+        defer { sparseRender = previous }
+        sparseRender = false
+        let full = try evaluateNeutral(
+            pixelBuffer: pixelBuffer, timestampSeconds: timestampSeconds,
+            configuration: configuration, sceneStatistics: nil)
+        sparseRender = true
+        let sampled = try evaluateNeutral(
+            pixelBuffer: pixelBuffer, timestampSeconds: timestampSeconds,
+            configuration: configuration, sceneStatistics: nil)
+        return Self.largestDifference(full.rgbNits, sampled.rgbNits)
     }
 
     public func resetTemporalState(averageLuminance: Float = 0.5) {
@@ -354,6 +452,24 @@ public final class HDRCoreOfflineEvaluator {
             throw CalibrationError.decodeFailed("could not allocate offline shared readback texture")
         }
         readbackTexture = created
+        return created
+    }
+
+    /// The whole-frame readback texture for the full render, made once per size.
+    private var fullReadbackTexture: MTLTexture?
+
+    private func makeFullReadbackTexture(width: Int, height: Int) throws -> MTLTexture {
+        if let fullReadbackTexture, fullReadbackTexture.width == width, fullReadbackTexture.height == height {
+            return fullReadbackTexture
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
+        descriptor.storageMode = .shared
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        guard let created = device.makeTexture(descriptor: descriptor) else {
+            throw CalibrationError.decodeFailed("could not allocate offline full-frame readback texture")
+        }
+        fullReadbackTexture = created
         return created
     }
 }

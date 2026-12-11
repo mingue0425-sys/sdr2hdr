@@ -97,17 +97,30 @@ public enum HDRReference {
             linear = simd_max(toBT709 * linear, SIMD3<Float>(repeating: 0))
         }
         let luminance = max(simd_dot(linear, HDRColorMath.bt709Luminance), 0)
-        var expandedLuminance = toneExpand(
-            luminance,
+        let impact = min(max(configuration.perceptualImpact, 0), 1)
+        let isYouTubeDecode = decode == .youtubeHLGInverse || decode == .youtubeHLGInverseLuminanceGain
+        let outputLevelBase = configuration.effectiveOutputLevel(for: decode)
+        let skinW = impact > 0 ? skinHighlightWeight(signal) : 0
+        let maxLinear = min(max(max(linear.x, max(linear.y, linear.z)), 0), 1)
+        let driverLuminance: Float
+        if impact > 0, !isYouTubeDecode {
+            let emissiveMix = min(1, impact * 1.35) * (1 - skinW) * smoothstep(0.30, 0.80, maxLinear)
+            driverLuminance = luminance + (maxLinear - luminance) * emissiveMix
+        } else {
+            driverLuminance = luminance
+        }
+        let driverExpanded = toneExpand(
+            driverLuminance,
             configuration: configuration,
             temporalAdaptation: temporalAdaptation,
             sceneStatistics: sceneStatistics
         )
         // A fixed denominator floor attenuates valid near-black light twice.
         // Positive RGB has positive luminance, so only exact black needs a guard.
-        var gain = luminance > 0 ? expandedLuminance / luminance : 0
+        var gain = driverLuminance > 0 ? driverExpanded / driverLuminance : 0
+        var expandedLuminance = impact > 0 && !isYouTubeDecode ? luminance * gain : driverExpanded
         let knee = highlightAreaKnee(configuration: configuration)
-        if configuration.highlightAreaAwareness > 0, highlightArea > 0, luminance > knee {
+        if configuration.highlightAreaAwareness > 0, highlightArea > 0, driverLuminance > knee {
             // Only the expansion above the knee is reduced, so the result is
             // continuous at the knee and keeps the curve's order.
             let kneeExpanded = toneExpand(
@@ -116,10 +129,31 @@ public enum HDRReference {
                 temporalAdaptation: temporalAdaptation,
                 sceneStatistics: sceneStatistics
             )
-            let reduction = highlightAreaReduction(mask: highlightArea, configuration: configuration)
-            let reduced = kneeExpanded + (expandedLuminance - kneeExpanded) * (1 - reduction)
-            expandedLuminance = min(expandedLuminance, max(reduced, luminance))
-            gain = expandedLuminance / luminance
+            var reduction = highlightAreaReduction(mask: highlightArea, configuration: configuration)
+            if impact > 0 {
+                let sMax = max(signal.x, max(signal.y, signal.z))
+                let breakthrough = 1 - 0.35 * impact * smoothstep(0.92, 1.0, sMax) * (1 - smoothstep(0.55, 0.85, highlightArea))
+                reduction *= breakthrough
+            }
+            let curveCurrent = driverLuminance * gain
+            let reduced = kneeExpanded + (curveCurrent - kneeExpanded) * (1 - reduction)
+            let clamped = min(curveCurrent, max(reduced, driverLuminance))
+            gain = clamped / driverLuminance
+            expandedLuminance = luminance * gain
+        }
+        if impact > 0, !isYouTubeDecode {
+            let toeDepth: Float
+            switch decode {
+            case .bt709, .sRGB: toeDepth = 0.28 * impact
+            case .bt709ShadowToe: toeDepth = 0.10 * impact
+            default: toeDepth = 0
+            }
+            if toeDepth > 0 {
+                let toeBand = smoothstep(0.0015, 0.018, luminance) * (1 - smoothstep(0.08, 0.30, luminance))
+                let shadowFactor = 1 - toeDepth * toeBand
+                gain *= shadowFactor
+                expandedLuminance *= shadowFactor
+            }
         }
         // Output level (YouTube decodes): before skin protection, which works
         // in on-screen units; the saturation compensation stays in curve units.
@@ -128,9 +162,31 @@ public enum HDRReference {
         let midtoneScale = configuration.sdrMidtoneAnchor ? sdrMidtoneScale(
             configuration: configuration, transferFunction: transferFunction, inputPrimaries: inputPrimaries,
             temporalAdaptation: temporalAdaptation, sceneStatistics: sceneStatistics) : 1
-        let outputLevel = configuration.effectiveOutputLevel(for: decode) * midtoneScale
+        let outputLevel = outputLevelBase * midtoneScale
         gain *= outputLevel
         expandedLuminance *= outputLevel
+        if impact > 0, isYouTubeDecode, configuration.highlightAreaAwareness > 0, highlightArea > 0, expandedLuminance > 1.10 {
+            let ytReduction = 0.72 * impact * configuration.highlightAreaAwareness *
+                smoothstep(HDRConfiguration.highlightAreaBroadLow, HDRConfiguration.highlightAreaBroadHigh, highlightArea)
+            let held = 1.10 + (expandedLuminance - 1.10) * (1 - ytReduction)
+            gain *= held / expandedLuminance
+            expandedLuminance = held
+        }
+        if impact > 0, expandedLuminance > 0 {
+            let rawPeakRatio = configuration.peakNits / configuration.paperWhiteNits
+            let coreCeiling = (configuration.outputMode == .edr ? min(rawPeakRatio, configuration.masteringHeadroom) : rawPeakRatio) * outputLevel
+            if expandedLuminance < coreCeiling {
+                let smallArea = 1 - smoothstep(0.10, 0.42, max(highlightArea, broadSurface))
+                let coreSignal = isYouTubeDecode ? min(max(expandedLuminance / max(outputLevel, 1), 0), 1) : driverLuminance
+                let coreBoost = 1 + 0.52 * impact * smallArea * (1 - skinW) * smoothstep(0.60, 0.98, coreSignal)
+                if coreBoost > 1 {
+                    let boosted = (coreBoost * expandedLuminance) /
+                        max(1 + (coreBoost - 1) * (expandedLuminance / max(coreCeiling, 1e-6)), 1e-6)
+                    gain *= boosted / expandedLuminance
+                    expandedLuminance = boosted
+                }
+            }
+        }
         let ceiling = HDRConfiguration.skinHighlightCeiling(for: decode)
         if configuration.skinHighlightProtection > 0, expandedLuminance > ceiling {
             let region = skinRegion ?? flatFieldSkinRegion(signal)
@@ -155,10 +211,13 @@ public enum HDRReference {
             }
         }
         var expanded = linear * gain
-        let chromaReduction = highlightChromaReduction(
+        var chromaReduction = highlightChromaReduction(
             expandedLuminance: expandedLuminance / outputLevel,
             configuration: configuration
         )
+        if impact > 0 {
+            chromaReduction *= (1 - 0.75 * impact * (1 - skinW))
+        }
         expanded = simd_mix(expanded, SIMD3(repeating: expandedLuminance), SIMD3(repeating: min(max(chromaReduction, 0), 1)))
 
         var bt2020 = HDRColorMath.bt709ToBT2020 * expanded
@@ -169,7 +228,17 @@ public enum HDRReference {
                                                     strength: trim.chroma)
         }
         let chromaExpansion = configuration.effectiveChromaExpansion(for: decode)
-        if chromaExpansion > 1 {
+        if impact > 0 {
+            if !isYouTubeDecode {
+                let baseChroma = max(chromaExpansion, 1 + 0.22 * impact)
+                let hiChroma = 0.30 * impact * smoothstep(0.45, 0.95, maxLinear)
+                let factor = 1 + (baseChroma + hiChroma - 1) * (1 - skinW)
+                bt2020 = HDRColorMath.limitToDisplayP3(expandChroma(bt2020, factor: factor))
+            } else {
+                let factor = 1 + 0.12 * impact * (1 - skinW) * smoothstep(1.5, 4.0, expandedLuminance)
+                bt2020 = HDRColorMath.limitToDisplayP3(expandChroma(bt2020, factor: factor))
+            }
+        } else if chromaExpansion > 1 {
             let factor = 1 + (chromaExpansion - 1) * (1 - skinHighlightWeight(signal))
             bt2020 = expandChroma(bt2020, factor: factor)
         }
@@ -281,10 +350,24 @@ public enum HDRReference {
     /// one cell further than the mean so a border that falls inside a cell
     /// still sees a full interior value.
     public static func highlightAreaMask(
-        luminance: [Float], width: Int, height: Int, configuration: HDRConfiguration
+        luminance: [Float],
+        width: Int,
+        height: Int,
+        configuration: HDRConfiguration,
+        transferFunction: HDRTransferFunction = .bt709,
+        outputLevel: Float? = nil
     ) -> [Float] {
-        brightAreaMask(plane: luminance, width: width, height: height) {
-            highlightAreaBrightness($0, configuration: configuration)
+        let impact = min(max(configuration.perceptualImpact, 0), 1)
+        let decode = transferFunction.interpreted(by: configuration.sdrTransferInterpretation)
+        let isYouTubeDecode = decode == .youtubeHLGInverse || decode == .youtubeHLGInverseLuminanceGain
+        let effectiveLevel = outputLevel ?? configuration.effectiveOutputLevel(for: decode)
+        return brightAreaMask(plane: luminance, width: width, height: height) { sample in
+            var lum = max(sample, 0)
+            if impact > 0, isYouTubeDecode {
+                let scaled = min(max(lum * effectiveLevel * 0.85, 0), 1)
+                lum += (scaled - lum) * impact
+            }
+            return highlightAreaBrightness(lum, configuration: configuration)
         }
     }
 

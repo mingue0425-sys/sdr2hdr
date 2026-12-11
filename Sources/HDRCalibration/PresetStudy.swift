@@ -105,6 +105,10 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
     /// "lut-v2-709" / "lut-v2-scale" / "lut-v2-offsets" for youtube-hlg-lut-v2);
     /// nil is the 13x3 grid (every shape before v9).
     public var trimTable: String?
+    /// `HDRConfiguration.sceneStatisticsGridWidth` / `sdrDequantizeStrength`;
+    /// nil = 16 / 0 (every shape before the 2026-12 quality checks).
+    public var sceneStatisticsGridWidth: Int?
+    public var sdrDequantizeStrength: Float?
 
     /// The tone curve's largest value: luminance 1 (V4: shoulder 1, low-mid
     /// transition 1, no shadow weight) at the temporal factor's upper bound
@@ -144,6 +148,8 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
         toneTrim = configuration.youtubeToneTrim > 0 ? configuration.youtubeToneTrim : nil
         chromaTrim = configuration.youtubeChromaTrim > 0 ? configuration.youtubeChromaTrim : nil
         trimTable = configuration.youtubeTrimTable == .grid ? nil : configuration.youtubeTrimTable.studyName
+        sceneStatisticsGridWidth = configuration.sceneStatisticsGridWidth == 16 ? nil : configuration.sceneStatisticsGridWidth
+        sdrDequantizeStrength = configuration.sdrDequantizeStrength > 0 ? configuration.sdrDequantizeStrength : nil
     }
 
     /// Whether either trim is above 0.
@@ -172,7 +178,9 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
             youtubeOutputLevel: outputLevel == 1 ? nil : outputLevel,
             youtubeToneTrim: toneTrim.flatMap { $0 > 0 ? $0 : nil },
             youtubeChromaTrim: chromaTrim.flatMap { $0 > 0 ? $0 : nil },
-            youtubeTrimTable: trimTable
+            youtubeTrimTable: trimTable,
+            sceneStatisticsGridWidth: sceneStatisticsGridWidth,
+            sdrDequantizeStrength: sdrDequantizeStrength
         )
     }
 }
@@ -524,25 +532,23 @@ public enum PresetStudy {
 
     // MARK: - Engines
 
+    /// One engine renders each pair once; absolute and shape-only scoring
+    /// (one level gain per content family) share that render.
     struct Engines {
-        let absolute: V2EvaluationEngine
-        let shape: V2EvaluationEngine
+        let engine: V2EvaluationEngine
+        let familyByPairID: [String: String]
 
         func releaseEvaluators() {
-            absolute.releaseEvaluators()
-            shape.releaseEvaluators()
+            engine.releaseEvaluators()
         }
     }
 
     static func makeEngines(device: MTLDevice, familyByPairID: [String: String], declaredPairIDs: Set<String>) -> Engines {
         let weights = V4CalibrationConfiguration().weights
-        let absolute = V2EvaluationEngine(device: device, weights: weights)
-        let shape = V2EvaluationEngine(device: device, weights: weights)
-        shape.configureLevelNormalization(.familyMidtoneGainV1, familyByPairID: familyByPairID)
+        let engine = V2EvaluationEngine(device: device, weights: weights)
         // Only the declared reference row carries a declared policy.
-        absolute.configureDeclaredSource(pairIDs: declaredPairIDs)
-        shape.configureDeclaredSource(pairIDs: declaredPairIDs)
-        return Engines(absolute: absolute, shape: shape)
+        engine.configureDeclaredSource(pairIDs: declaredPairIDs)
+        return Engines(engine: engine, familyByPairID: familyByPairID)
     }
 
     static func makeEngines(device: MTLDevice, manifest: PresetStudyManifest) -> Engines {
@@ -558,11 +564,9 @@ public enum PresetStudy {
         id: String, stage: String, split: DatasetSplit, shape: PresetStudyShape?
     ) throws -> Row {
         let threshold = V4CalibrationConfiguration().confidenceThreshold
-        let absolute = try engines.absolute.evaluate(
-            preparedPairs: prepared, parameters: parameters, label: id, split: split, confidenceThreshold: threshold
-        )
-        let shaped = try engines.shape.evaluate(
-            preparedPairs: prepared, parameters: parameters, label: id, split: split, confidenceThreshold: threshold
+        let (absolute, shaped) = try engines.engine.evaluateAbsoluteAndShape(
+            preparedPairs: prepared, parameters: parameters, label: id, split: split, confidenceThreshold: threshold,
+            familyByPairID: engines.familyByPairID
         )
         func objectives(_ evaluation: V2DatasetEvaluation) -> [String: Double] {
             Dictionary(uniqueKeysWithValues: evaluation.videos.map { ($0.pairID, $0.metrics.objective) })
