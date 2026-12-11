@@ -272,9 +272,23 @@ private func run(arguments: [String]) async throws {
             let name = String(format: "%03d", i)
             let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent("in-\(name).u8")))
             let result = try probe.frame(codes: codes, width: width, height: height, configuration: configuration)
-            try result.luma.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("out-\(name).f32"))
-            try result.average.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("avg-\(name).f32"))
+            if !arguments.contains("--timing") {
+                try result.luma.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("out-\(name).f32"))
+                try result.average.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("avg-\(name).f32"))
+            }
             decisions.append(result.decisions)
+        }
+        // --timing: GPU time per frame by path (the first 5 frames are warm-up), no output files.
+        if arguments.contains("--timing") {
+            for path in ["clean", "grain"] {
+                let rows = decisions.dropFirst(5).filter { ($0["path"] as? String) == path }
+                for key in ["gpuMilliseconds", "cpuMilliseconds", "wallMilliseconds", "encodeMilliseconds"] {
+                    let values = rows.compactMap { $0[key] as? Double }.sorted()
+                    guard !values.isEmpty else { continue }
+                    print(String(format: "%@ %@: n %d p50 %.2f p95 %.2f max %.2f", path, key, values.count,
+                                 values[values.count / 2], values[min(values.count - 1, values.count * 95 / 100)], values.last!))
+                }
+            }
         }
         let json = try JSONSerialization.data(withJSONObject: ["decisions": decisions, "allocatedBytes": probe.allocatedBytes], options: [.prettyPrinted, .sortedKeys])
         try json.write(to: out.appendingPathComponent("metal.json"))
@@ -344,12 +358,17 @@ private func run(arguments: [String]) async throws {
                   "grid16 ratio \(f(s.grid["16"]?.ratio)) temporal \(f(s.temporal)) texture \(f(s.textureResidual)) " +
                   "texGrain \(f(s.textureGrain)) laplacian \(f(s.textureLaplacian)) maxAdded \(f(s.maxAddedStep))")
         }
+        func percentile(_ values: [Double], _ p: Double) -> String {
+            let sorted = values.sorted()
+            return sorted.isEmpty ? "-" : String(format: "%.2f", sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))])
+        }
         for (name, frames) in (report.temporal ?? [:]).sorted(by: { $0.key < $1.key }) {
             let grain = frames.filter { $0.path == "grain" }.count
-            let gpu = frames.map(\.gpuMilliseconds).sorted(), wall = frames.map(\.wallMilliseconds).sorted()
             print("\(name) temporal: frames \(frames.count) grain \(grain) clean \(frames.count - grain) cuts \(frames.filter(\.cut).count) " +
-                  "restarts \(frames.filter(\.restart).count) gpu p50 \(String(format: "%.2f", gpu[gpu.count / 2])) ms " +
-                  "wall p50 \(String(format: "%.2f", wall[wall.count / 2])) ms")
+                  "restarts \(frames.filter(\.restart).count) encode p50 \(percentile(frames.map(\.encodeMilliseconds), 0.5)) ms (CPU, no GPU wait)")
+        }
+        for (name, times) in (report.commandGPUMilliseconds ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("\(name) command buffer GPU: p50 \(percentile(times, 0.5)) ms p95 \(percentile(times, 0.95)) ms (\(times.count) frames)")
         }
         return
     }

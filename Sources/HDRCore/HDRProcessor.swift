@@ -803,12 +803,20 @@ public final class HDRProcessor {
     private var temporalDeblockEngine: TemporalDeblockEngine?
     private var temporalDeblockLastTimestamp: Double?
     private var temporalDeblockLastDelta: Double?
-    private var temporalDeblockLast: (output: MTLTexture, frame: HDRTemporalDeblockFrame)?
+    private var temporalDeblockLast: (frame: TemporalDeblockEngine.Frame, width: Int, height: Int)?
 
-    /// The last frame of the temporal deblock (`sdrDeblockTemporal`): its deblocked
-    /// luma (r32Float, 8-bit codes, -1 where it did not act) and what it decided.
+    /// The last frame of the temporal deblock (`sdrDeblockTemporal`): its deblocked luma (r32Float, 8-bit codes,
+    /// -1 where it did not act) and what it decided. Read it only after that frame's command buffer completed.
     public var lastTemporalDeblock: (output: MTLTexture, frame: HDRTemporalDeblockFrame)? {
-        temporalDeblockLock.withLock { temporalDeblockLast }
+        temporalDeblockLock.withLock {
+            temporalDeblockLast.map { last in
+                let d = TemporalDeblockEngine.decisions(last.frame, width: last.width, height: last.height)
+                return (last.frame.output, HDRTemporalDeblockFrame(
+                    path: d.path, cut: d.cut, restart: d.restart, globalShift: d.globalShift, movedShare: d.movedShare,
+                    resetShare: d.resetShare, noiseMedian: d.noiseMedian, resetCellShare: d.resetCellShare,
+                    levelCellShare: d.levelCellShare, encodeMilliseconds: d.encodeMilliseconds))
+            }
+        }
     }
 
     /// GPU memory the temporal deblock holds (0 until it first runs).
@@ -816,10 +824,11 @@ public final class HDRProcessor {
         temporalDeblockLock.withLock { temporalDeblockEngine?.allocatedBytes ?? 0 }
     }
 
-    /// Runs the temporal deblock on this frame's Y plane. Restarts at the first
-    /// frame, a size change, and a timestamp that goes back or jumps by more
-    /// than 1.5 of the last frame interval (a seek).
-    private func runTemporalDeblock(y: MTLTexture, timestamp: CMTime?, configuration: HDRConfiguration) throws -> MTLTexture {
+    /// Encodes the temporal deblock of this frame's Y plane into the frame's command buffer (no GPU wait).
+    /// Restarts at the first frame, a size change, and a timestamp that goes back or jumps by more than 1.5 of the
+    /// last frame interval (a seek).
+    private func encodeTemporalDeblock(y: MTLTexture, timestamp: CMTime?, configuration: HDRConfiguration,
+                                       commandBuffer: MTLCommandBuffer) throws -> MTLTexture {
         try temporalDeblockLock.withLock {
             if temporalDeblockEngine == nil {
                 temporalDeblockEngine = try TemporalDeblockEngine(context: context, kernels: try context.kernels(youtubeTrim: false))
@@ -836,14 +845,10 @@ public final class HDRProcessor {
                 }
             }
             temporalDeblockLastTimestamp = seconds
-            let result = try temporalDeblockEngine!.process(y: y, restart: restart, configuration: configuration)
-            let d = result.decisions
-            temporalDeblockLast = (result.output, HDRTemporalDeblockFrame(
-                path: d.path, cut: d.cut, restart: d.restart, movedShare: d.movedShare, resetShare: d.resetShare,
-                noiseMedian: d.noiseMedian, gpuMilliseconds: d.gpuMilliseconds, cpuMilliseconds: d.cpuMilliseconds,
-                wallMilliseconds: d.wallMilliseconds, resetCellShare: d.resetCellShare, levelCellShare: d.levelCellShare,
-                stageMilliseconds: d.stageMilliseconds))
-            return result.output
+            let frame = try temporalDeblockEngine!.encode(y: y, restart: restart, configuration: configuration,
+                                                          commandBuffer: commandBuffer)
+            temporalDeblockLast = (frame, y.width, y.height)
+            return frame.output
         }
     }
 
@@ -1477,8 +1482,9 @@ public final class HDRProcessor {
         switch inputTextures.pixelFormat {
         case .nv12VideoRange, .nv12FullRange:
             if configuration.sdrDeblockStrength > 0, configuration.sdrDeblockTemporal, let y = inputTextures.y {
-                // The temporal deblock runs to completion on its own queue; the main kernel reads its output.
-                temporalDeblockOutput = try runTemporalDeblock(y: y, timestamp: timestamp, configuration: configuration)
+                // The temporal deblock is encoded ahead of the main encoder in the same command buffer.
+                temporalDeblockOutput = try encodeTemporalDeblock(y: y, timestamp: timestamp, configuration: configuration,
+                                                                  commandBuffer: metalCommandBuffer)
                 parameters.sdrDeblockTemporal = 1
                 deblock = nil
             } else if configuration.sdrDeblockStrength > 0, let y = inputTextures.y {
@@ -1880,15 +1886,14 @@ public struct HDRTemporalDeblockFrame: Codable, Equatable, Sendable {
     public var path: String
     public var cut: Bool
     public var restart: Bool
+    public var globalShift: [Int]?
     public var movedShare: Double
     public var resetShare: Double
     public var noiseMedian: Double
-    public var gpuMilliseconds: Double
-    public var cpuMilliseconds: Double
-    public var wallMilliseconds: Double
     public var resetCellShare: Double
     public var levelCellShare: Double
-    public var stageMilliseconds: [Double]
+    /// CPU time to encode the frame; nothing in it waits for the GPU.
+    public var encodeMilliseconds: Double
 }
 
 public struct HDRRuntimeMetrics: Equatable, Sendable {

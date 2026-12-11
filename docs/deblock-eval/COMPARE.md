@@ -183,3 +183,43 @@ same command and compare with this script.
 The temporal reference on branch `deblock-temporal` takes over keeping the grain. Guard-off output is byte-identical
 before and after on 66 files: the probe on the 7 parity frames × 128/64/0 × both gates, and processor and stored
 dumps of the sunset crop for 64, 128 and 0.
+
+## Temporal 64t (motion.py round 4 on Metal, branch deblock-temporal-metal)
+
+`--on-deblock 64t`: the port described in `TEMPORAL_METAL.md`, grain guard off. Same five crops and settings as above.
+The GPU-only engine (no CPU wait) gives the same numbers as the first port with CPU waits, to the fourth decimal.
+
+| Crop | temporal off | 64 (V-64) | 64t | stored maxAdded 64 / 64t | stored grid32 on 64 / 64t |
+| --- | --- | --- | --- | --- | --- |
+| sky-skyline | 0.0740 | 0.0661 (-10.7%) | 0.0976 (+32%) | 0.199 / 1.868 | 0.0062 / 0.0684 |
+| sky-sunset | 0.0231 | 0.0244 (+5.6%) | 0.0787 (+241%) | 0.164 / 1.407 | 0.0004 / 0.0166 |
+| sky-clouds | 0.0145 | 0.0154 (+6.2%) | 0.0551 (+280%) | 0.155 / 1.158 | 0.0024 / 0.0216 |
+| tune-faces | 2.9721 | 2.9656 | 2.9677 | 0.182 / 1.882 | 0.0067 / 0.0793 |
+| tune-crowd | 13.1184 | 13.1278 | 13.1917 (+0.6%) | 0.188 / 1.986 | 0.0198 / 0.0578 |
+
+Texture stays within 0.1% of off. 64t fails the maxAdded <= 0.25 rule on every crop (V-64: 0.155-0.199).
+
+Paths and cuts (frames include the 0.5 s lead-in): skyline 1230 frames, 171 cuts, grain 844 / clean 386;
+sunset and clouds 1230, 238 cuts, 650 / 580; faces 570, 59 cuts, 566 / 4; crowd 570, 187 cuts, 243 / 327.
+
+**False cuts.** In the skyline and sunset crops the reference's cut test (over half of the 64-px cells changed,
+`cut_share` 0.5, `cut_level` 2) sits right at its limit: about half the cells cover moving water, so a cut fires every
+2-3 frames and restarts the still sky as well. This is the reference's behaviour (the Metal decisions equal it), not a
+port bug, and it is the main reason 64t flickers more than off.
+
+**Skyline buildings** (single frames at 2, 10, 18 s, `scripts/deblock_edge_buckets.py`): in the >= 3-code edge bucket
+the Laplacian changes 0.0% and the changed share is 0.000 for 64t; strictly, at 2 s, 14 pixels moved (5 above 0.1, at
+most 0.37 code) at y 507-512, x 401-407. Sky (<= 1 bucket) Laplacian: 64t -24% / -72% / -65%, V-64 -76% / -82% / -65%.
+Sheet: `.build/tmp/deblock-eval/skyline-dump-t/skyline-t2-deblock-64t.png`.
+
+**Side-by-side clips** (20 s from 1 s, ProRes 4444 PQ, same settings as the V-64 clips above),
+`scripts/deblock_clip_flicker.py` 10-bit changed-share ratio on / off; frames within 8 frames after a cut or restart
+are split out (the study JSON is the optional 4th argument):
+
+| Clip | all frames | within 8 frames of a cut | other frames | V-64 (all) |
+| --- | --- | --- | --- | --- |
+| sunset | x5.70 (mean abs dY x4.25) | x5.74 (853 frames) | x4.63 (346) | x1.96 |
+| clouds | x5.30 | x5.32 (853) | x4.92 (346) | x1.70 |
+| skyline | x2.61 | x3.63 (711) | x2.33 (488) | x1.53 |
+
+Clips were made with the first port (CPU waits); the GPU-only engine's study numbers are identical.

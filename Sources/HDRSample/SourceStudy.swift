@@ -77,6 +77,8 @@ enum SourceStudy {
         var deblock: [DeblockVariant]?
         /// Temporal variants: every frame's path and cut decisions and timings (lead-in included).
         var temporal: [String: [HDRTemporalDeblockFrame]]?
+        /// Per panel, every frame's GPU time of its command buffer (the conversion, and the temporal deblock when on).
+        var commandGPUMilliseconds: [String: [Double]]?
         var decode: String
         var units: [String: String]
         var summary: [String: FlatAreaAccumulator.Summary]
@@ -154,6 +156,7 @@ enum SourceStudy {
         // A temporal variant's stored panel is its processor's own deblocked luma (stateful, every frame).
         let temporalNames = Set(deblock.filter(\.temporal).map(\.name))
         var temporalFrames: [String: [HDRTemporalDeblockFrame]] = [:]
+        var commandGPU: [String: [Double]] = [:]
         let readback: MTLTexture = try {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba16Float, width: crop.width, height: crop.height, mipmapped: false)
@@ -190,6 +193,7 @@ enum SourceStudy {
                 guard command.status == .completed else {
                     throw command.error ?? NSError(domain: "HDRSample", code: 6, userInfo: [NSLocalizedDescriptionKey: "Metal processing failed"])
                 }
+                commandGPU[panel.name, default: []].append((command.gpuEndTime - command.gpuStartTime) * 1000)
                 outputs[panel.name] = pqLuma(readback, paperWhiteNits: panel.configuration.paperWhiteNits)
                 if clip != nil { clipFrames[panel.name] = SideBySideClip.halves(readback) }
                 if temporalNames.contains(panel.name), let last = panel.processor.lastTemporalDeblock {
@@ -267,6 +271,7 @@ enum SourceStudy {
             leadInSeconds: from - start, framesPerSecond: fps, frameSize: [reader.width, reader.height],
             preset: options.preset, on: overrides.isEmpty ? nil : overrides, deblock: deblock.isEmpty ? nil : deblock,
             temporal: temporalFrames.isEmpty ? nil : temporalFrames,
+            commandGPUMilliseconds: commandGPU,
             decode: "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
             units: ["source": "8-bit stored luma codes", "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
                     "on": "as off", "deblock-*": "as off",
