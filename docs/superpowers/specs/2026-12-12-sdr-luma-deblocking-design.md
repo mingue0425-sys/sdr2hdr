@@ -1,6 +1,6 @@
 # SDR luma deblocking for VP9 plateaus (design, 2026-12-12)
 
-Status: for the owner's approval. Decisions the owner has made are marked **(owner)**. Everything else is a
+Status: approved by the owner 2026-12-12, with the answers to the builder check folded in. Decisions the owner has made are marked **(owner)**. Everything else is a
 proposal by the coordinator, marked **(proposed)**, and the owner can change it before the plan is written. Where
 this document leaves a detail open, it says "left to the builder".
 
@@ -29,7 +29,11 @@ Measured on the source frame (`.build/tmp/quality/plateau_probe.py`, 960×540 su
 2. Leave texture, real edges and fine detail alone (see anti-goals).
 3. Off by default: a new `HDRConfiguration.sdrDeblockStrength` with default 0. At 0, every output value is
    bit-identical to today, on full and sparse (sampled) render **(owner)**.
-4. Usable in the player (realtime 4K60) and in the calibration evaluator, including `SDR2HDR_SPARSE_RENDER=1`.
+4. An HDRCore path fast enough for the player (realtime 4K60). Turning it on in HDRPlayer (option, saved setting,
+   UI) is not part of this work; it comes with adoption into a preset **(owner)**. The calibration evaluator can
+   run it too, including `SDR2HDR_SPARSE_RENDER=1`, but only for the auxiliary check in metric 5.
+5. The filter runs on the decoded frame at its own resolution, before any scaling. The VP9 block grid belongs to
+   that resolution (a 1440p VP9 stream has its grid at 1440p), so the statistics are only right there **(owner)**.
 
 ## Non-goals
 
@@ -154,8 +158,12 @@ All are computed on output luma in PQ code space, with off (strength 0) and each
 4. **Temporal (owner):** over each 20 s clip, inside the flat mask, mean |out(t) − out(t−1)| for each variant minus
    the same for off. Both see the same camera motion, so a rise means the filter adds flicker. Proposed limit: no
    more than 5% above off.
-5. **Tune safety:** `HDRCalibrate preset-study --phase check` with the v10 candidate plus deblock, sparse render.
-   Tune mean must not be worse than 0.05314 by more than 1e-4. Per-window better/worse counts are reported.
+5. **Safety (owner):** the calibration evaluator scores 320-px proxies (`PreparedEvaluationPlan.proxyWidth`), where
+   the 32-px grid is about 2.7 px and blurred, so a Tune score cannot judge this filter. The main safety check is
+   texture at source resolution: metric 3 on two Tune face and crowd windows, plus their area sheets.
+   **Auxiliary (owner):** also run `HDRCalibrate preset-study --phase check` on Tune with the v10 candidate plus
+   deblock (sparse render). Deblocking should barely move block means, so an unchanged Tune score (within 1e-4 of
+   0.05314, per-window better/worse counts reported) confirms that no brightness leaks.
 
 ### Looking (owner)
 
@@ -180,19 +188,6 @@ limit and the Tune safety check goes to the owner's playback review. Adoption in
 - Frame sizes that are not multiples of 8, 32 or 128, such as 2160 rows.
 - Configuration validation and `PresetStudyShape` round trip.
 
-## Open questions for the owner (from the builder check, 2026-12-12)
-
-1. **The calibration evaluator scores 320-px proxies, not source frames.** `PreparedEvaluationPlan.proxyWidth`
-   defaults to 320, and `FrameIO` scales with bicubic before the SDR frame reaches HDRCore. At that size the 32-px
-   VP9 grid is about 2.7 px and blurred, so goal 4 (evaluator use) and metric 5 (Tune safety) would test a different
-   filter from the player's. Options: (a) run the Tune check on proxies anyway and accept that it is weak; (b) build
-   a source-resolution evaluation path (large: memory, cache); (c) keep deblock out of the evaluator and replace
-   metric 5 with source-resolution texture checks on Tune face and crowd windows. Coordinator's pick: (c).
-2. **Does "usable in the player" include a way to turn it on in HDRPlayer** (option flag, saved setting, UI), or only
-   an HDRCore path that fits the 1 ms budget? The player's own downloader fetches VP9 ≤1440p or H.264 1080p, so a
-   player switch also raises whether it runs on re-encoded inputs. Coordinator's pick: HDRCore path only now; the
-   player switch comes with adoption into a preset.
-
 ## Decided by the owner (2026-12-12)
 
 - Approach A. Luma only first. Default 0.
@@ -200,6 +195,9 @@ limit and the Tune safety check goes to the owner's playback review. Adoption in
 - Interpolate between flat block values (centres), not edge smoothing. Compare the multi-level form (64/128).
 - Evaluate with flat-area measures. Tune is a safety check only.
 - Check temporal stability by playing 20 s clips, not only by sheets.
+- Builder check answers: safety by source-resolution texture checks on Tune face/crowd windows, with the proxy Tune
+  score as an auxiliary no-brightness-leak check; HDRCore path only, no player controls yet; the filter runs at
+  the decoded resolution before scaling.
 
 ## Left to the builder
 
