@@ -250,6 +250,37 @@ private func run(arguments: [String]) async throws {
         try writeAnchoredHoldTable(to: tablePath, low: low, high: high)
         return
     }
+    // The temporal deblock alone on a directory of raw 8-bit frames in-NNN.u8 with ref.json (width, height,
+    // frames) from scripts/deblock_temporal_parity.py. Writes out-NNN.f32, avg-NNN.f32 and metal.json to --out.
+    if let sequenceDirectory = argumentValue("--temporal-probe", in: arguments) {
+        let input = URL(fileURLWithPath: sequenceDirectory)
+        let out = URL(fileURLWithPath: argumentValue("--out", in: arguments) ?? sequenceDirectory)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let meta = try JSONSerialization.jsonObject(with: Data(contentsOf: input.appendingPathComponent("ref.json"))) as? [String: Any] ?? [:]
+        guard let width = meta["width"] as? Int, let height = meta["height"] as? Int, let frames = meta["frames"] as? Int,
+              let device = MTLCreateSystemDefaultDevice() else {
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--temporal-probe needs ref.json and a Metal device"])
+        }
+        var configuration = HDRConfiguration()
+        configuration.sdrDeblockStrength = 1
+        configuration.sdrDeblockMaxLevel = Int(argumentValue("--level", in: arguments) ?? "64") ?? 64
+        configuration.sdrDeblockRangeCodes = 1
+        configuration.sdrDeblockClampCodes = 1
+        let probe = try HDRTemporalDeblockProbe(device: device)
+        var decisions: [[String: Any]] = []
+        for i in 0..<frames {
+            let name = String(format: "%03d", i)
+            let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent("in-\(name).u8")))
+            let result = try probe.frame(codes: codes, width: width, height: height, configuration: configuration)
+            try result.luma.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("out-\(name).f32"))
+            try result.average.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("avg-\(name).f32"))
+            decisions.append(result.decisions)
+        }
+        let json = try JSONSerialization.data(withJSONObject: ["decisions": decisions, "allocatedBytes": probe.allocatedBytes], options: [.prettyPrinted, .sortedKeys])
+        try json.write(to: out.appendingPathComponent("metal.json"))
+        print("temporal probe: \(frames) frames \(width)x\(height), state \(probe.allocatedBytes / 1_000_000) MB")
+        return
+    }
     // The SDR luma deblock alone on a raw 8-bit plane (for the check against tools/deblock-reference).
     if let probeInput = argumentValue("--deblock-probe", in: arguments) {
         let size = argumentValue("--size", in: arguments)?.split(separator: "x").compactMap { Int($0) } ?? []

@@ -85,8 +85,10 @@ internal struct HDRShaderParameters {
     var sdrDeblockRangeCodes: Float
     var sdrDeblockClampCodes: Float
     /// 0 = union gate, 1 = gradient gate. Int32 to match Metal `int`.
-    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
     var sdrDeblockGate: Int32
+    /// 1 when the temporal deblock ran (texture 5 then holds its deblocked luma).
+    /// Must stay the last field, matching `SDRToHDRParameters` in SDRToHDR.metal.
+    var sdrDeblockTemporal: Int32 = 0
 }
 
 internal final class MetalContext {
@@ -226,6 +228,23 @@ internal final class MetalContext {
 
     /// The kernels for a frame. The build with the trim reading `table` is
     /// compiled the first time a frame needs it.
+    private var plainPipelines: [String: MTLComputePipelineState] = [:]
+
+    /// A kernel that reads no function constant (the temporal deblock passes), built once.
+    func plainPipeline(named name: String) throws -> MTLComputePipelineState {
+        trimKernelsLock.lock()
+        defer { trimKernelsLock.unlock() }
+        if let built = plainPipelines[name] { return built }
+        guard let function = library.makeFunction(name: name) else { throw HDRProcessorError.shaderFunctionMissing(name) }
+        do {
+            let built = try device.makeComputePipelineState(function: function)
+            plainPipelines[name] = built
+            return built
+        } catch {
+            throw HDRProcessorError.pipelineCreationFailed(String(describing: error))
+        }
+    }
+
     func kernels(youtubeTrim: Bool, table: HDRYouTubeTrimTable = .grid) throws -> Kernels {
         guard youtubeTrim else { return plainKernels }
         trimKernelsLock.lock()
