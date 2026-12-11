@@ -8,6 +8,7 @@
   ],
   "shaderFiles": [
     "Sources/HDRCore/Shaders/SDRToHDR.metal",
+    "Sources/HDRCore/Shaders/SDRToHDRTables.metalinc",
     "Sources/HDRPlayer/Shaders/Presentation.metal"
   ],
   "exactFiles": [

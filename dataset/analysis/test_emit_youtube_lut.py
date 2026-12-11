@@ -1,4 +1,5 @@
-"""emit_youtube_lut.py: v1 output unchanged; v2 mode writes its own Swift file and only its own Metal block.
+"""emit_youtube_lut.py: v1 output unchanged; v2 mode writes its own Swift file and only its own Metal block; the
+tables live in SDRToHDRTables.metalinc, and SDRToHDR.metal with that file inlined is the old single file byte for byte.
 
 Run: python3 -I dataset/analysis/test_emit_youtube_lut.py
 """
@@ -19,6 +20,7 @@ import emit_youtube_lut as emit  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 METAL = 'Sources/HDRCore/Shaders/SDRToHDR.metal'
+TABLES = 'Sources/HDRCore/Shaders/SDRToHDRTables.metalinc'
 V1_SWIFT = 'Sources/HDRCore/YouTubeTrimLUT.swift'
 V2_SWIFT = 'Sources/HDRCore/YouTubeTrimLUTV2.swift'
 V1_RECORD = 'dataset/analysis/youtube-hlg-lut-v1.json'
@@ -47,25 +49,25 @@ class EmitTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         os.makedirs(f'{self.root}/Sources/HDRCore/Shaders')
         os.makedirs(f'{self.root}/dataset/analysis')
-        shutil.copy(f'{ROOT}/{METAL}', f'{self.root}/{METAL}')
-        self.original = read(f'{self.root}/{METAL}')
+        shutil.copy(f'{ROOT}/{TABLES}', f'{self.root}/{TABLES}')
+        self.original = read(f'{self.root}/{TABLES}')
 
     def test_v1_output_is_unchanged(self):
         emit.main([f'{ROOT}/{V1_RECORD}', self.root])
         self.assertEqual(read(f'{self.root}/{V1_SWIFT}'), read(f'{ROOT}/{V1_SWIFT}'))
-        self.assertEqual(read(f'{self.root}/{METAL}'), self.original)
+        self.assertEqual(read(f'{self.root}/{TABLES}'), self.original)
 
     def test_v2_block_replaces_only_its_markers(self):
         record_path = f'{self.root}/{V2_RECORD}'
         shutil.copy(f'{ROOT}/{V2_RECORD}', record_path)
         record = json.loads(read(record_path))
         base = without_v2_block(self.original)
-        with open(f'{self.root}/{METAL}', 'w') as f:
+        with open(f'{self.root}/{TABLES}', 'w') as f:
             f.write(base)
 
         # First run: the block goes right after the v1 block; nothing else moves.
         emit.main(['--v2', record_path, self.root])
-        first = read(f'{self.root}/{METAL}')
+        first = read(f'{self.root}/{TABLES}')
         self.assertEqual(without_v2_block(first), base)
         v1_end = base.index(emit.END) + len(emit.END)
         self.assertEqual(first[:v1_end], base[:v1_end])
@@ -86,7 +88,7 @@ class EmitTests(unittest.TestCase):
         with open(record_path, 'w') as f:
             json.dump(record, f)
         emit.main(['--v2', record_path, self.root])
-        second = read(f'{self.root}/{METAL}')
+        second = read(f'{self.root}/{TABLES}')
         self.assertEqual(without_v2_block(second), base)
         self.assertNotEqual(second, first)
         self.assertEqual(second.count(V2_BEGIN), 1)
@@ -116,10 +118,101 @@ class EmitTests(unittest.TestCase):
     def test_v2_refuses_a_source_without_the_v1_block(self):
         record_path = f'{self.root}/{V2_RECORD}'
         shutil.copy(f'{ROOT}/{V2_RECORD}', record_path)
-        with open(f'{self.root}/{METAL}', 'w') as f:
+        with open(f'{self.root}/{TABLES}', 'w') as f:
             f.write('// no blocks here\n')
         with self.assertRaises(SystemExit):
             emit.main(['--v2', record_path, self.root])
+
+
+    def test_emit_refuses_a_package_without_the_tables_file(self):
+        os.remove(f'{self.root}/{TABLES}')
+        with self.assertRaises(SystemExit):
+            emit.main([f'{ROOT}/{V1_RECORD}', self.root])
+
+
+def float_pairs(block_text, name):
+    """The (x, y) literals of `constant float2 name[...]` as float32, in order."""
+    body = block_text.split(f'constant float2 {name}[', 1)[1].split('= {', 1)[1].split('};', 1)[0]
+    pairs = re.findall(r'float2\(([^,]+)f, ([^)]+)f\)', body)
+    return np.array(pairs, np.float64).astype(np.float32)
+
+
+def swift_table(swift, name):
+    body = swift.split(f'{name}Base64 =', 1)[1].split('\n\n', 1)[0]
+    data = base64.b64decode(''.join(re.findall(r'"([^"]+)"', body.split('}', 1)[0])))
+    return np.frombuffer(data, '<f4').reshape(-1, 2)
+
+
+class SplitTests(unittest.TestCase):
+    """The shader includes the generated tables; inlined again it is the single file it used to be."""
+
+    def setUp(self):
+        os.makedirs(f'{ROOT}/.build/tmp', exist_ok=True)
+        self.root = tempfile.mkdtemp(dir=f'{ROOT}/.build/tmp', prefix='emit-youtube-lut-split-')
+        self.addCleanup(shutil.rmtree, self.root)
+        os.makedirs(f'{self.root}/Sources/HDRCore/Shaders')
+        os.makedirs(f'{self.root}/dataset/analysis')
+        self.shader = read(f'{ROOT}/{METAL}')
+        self.tables = read(f'{ROOT}/{TABLES}')
+        self.inline = emit.expand_includes(self.shader, os.path.dirname(f'{ROOT}/{METAL}'))
+
+    def test_package_passes_check(self):
+        self.assertEqual(emit.main(['--check', ROOT]), 0)
+
+    def test_shader_includes_the_tables_once_and_carries_no_table(self):
+        self.assertEqual(self.shader.count(emit.INCLUDE_LINE), 1)
+        for marker in (emit.BEGIN, emit.END, emit.BEGIN_V2, emit.END_V2):
+            self.assertNotIn(marker, self.shader)
+            self.assertEqual(self.tables.count(marker), 1)
+        self.assertTrue(self.tables.startswith(emit.BEGIN))
+        self.assertTrue(self.tables.endswith(emit.END_V2 + '\n'))
+
+    def test_split_of_the_inline_shader_gives_the_package_files(self):
+        with open(f'{self.root}/{METAL}', 'w') as f:
+            f.write(self.inline)
+        emit.main(['--split', self.root])
+        self.assertEqual(read(f'{self.root}/{METAL}'), self.shader)
+        self.assertEqual(read(f'{self.root}/{TABLES}'), self.tables)
+        # Expanding again is the inline shader byte for byte.
+        expanded = emit.expand_includes(read(f'{self.root}/{METAL}'), f'{self.root}/Sources/HDRCore/Shaders')
+        self.assertEqual(expanded.encode(), self.inline.encode())
+        with self.assertRaises(SystemExit):
+            emit.main(['--split', self.root])  # the tables file exists now
+
+    def test_check_finds_a_hand_edit_of_the_tables(self):
+        for relative in (METAL, TABLES, V1_RECORD, V2_RECORD, V1_SWIFT, V2_SWIFT):
+            os.makedirs(os.path.dirname(f'{self.root}/{relative}'), exist_ok=True)
+            shutil.copy(f'{ROOT}/{relative}', f'{self.root}/{relative}')
+        self.assertEqual(emit.main(['--check', self.root]), 0)
+        edited = self.tables.replace('float2(0.0f, 0.0f)', 'float2(0.0f, 1e-07f)', 1)
+        self.assertNotEqual(edited, self.tables)
+        with open(f'{self.root}/{TABLES}', 'w') as f:
+            f.write(edited)
+        self.assertEqual(emit.main(['--check', self.root]), 1)
+
+    def test_expand_includes_rule(self):
+        directory = self.root
+        with open(f'{directory}/T.metalinc', 'w') as f:
+            f.write('a\nb\n')
+        self.assertEqual(emit.expand_includes('#include <metal_stdlib>\nx\n', directory), '#include <metal_stdlib>\nx\n')
+        self.assertEqual(emit.expand_includes('x\n#include "T.metalinc" // tables\ny\n', directory), 'x\na\nb\ny\n')
+        self.assertEqual(emit.expand_includes('x\n  #  include "T.metalinc"\ny', directory), 'x\na\nb\ny')
+        # Not a whole include line: left alone.
+        self.assertEqual(emit.expand_includes('x #include "T.metalinc"\n', directory), 'x #include "T.metalinc"\n')
+        self.assertEqual(emit.expand_includes('#include "T.metalinc" y\n', directory), '#include "T.metalinc" y\n')
+        with self.assertRaises(SystemExit):
+            emit.expand_includes('#include "missing.metalinc"\n', directory)
+
+    def test_metal_tables_equal_the_swift_twins_bit_for_bit(self):
+        v1 = read(f'{ROOT}/{V1_SWIFT}')
+        v2 = read(f'{ROOT}/{V2_SWIFT}')
+        pairs = [('kYouTubeTrimLUT', swift_table(v1, 'youtubeTrimLUT'))]
+        for name in ('Chroma709', 'Scale', 'Offsets'):
+            pairs.append((f'kYouTubeTrimLUTV2{name}', swift_table(v2, f'youtubeTrimLUTV2{name}')))
+        for metal_name, swift in pairs:
+            metal = float_pairs(self.tables, metal_name)
+            self.assertEqual(metal.shape, (4913, 2), metal_name)
+            np.testing.assert_array_equal(metal.view(np.uint32), swift.view(np.uint32), metal_name)
 
 
 if __name__ == '__main__':

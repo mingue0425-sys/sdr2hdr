@@ -90,6 +90,62 @@ final class MetalLibraryLoaderTests: XCTestCase {
         }
     }
 
+    func testRuntimeSourceInlinesAQuotedIncludeFromTheBundle() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        #include "ProbeTables.metalinc" // generated
+        kernel void loaderProbeA(device float* out [[buffer(0)]]) { out[0] = kProbeTable[1]; }
+        """
+        let tables = "constant float kProbeTable[2] = { 1.0f, 2.0f };\n"
+        let bundle = try makeBundle(files: [
+            "Probe.metal": Data(shader.utf8),
+            "ProbeTables.metalinc": Data(tables.utf8)
+        ])
+        let loaded = try HDRMetalLibraryLoader.load(
+            device: device, bundle: bundle, name: "Probe", requiredFunctions: ["loaderProbeA"]
+        )
+        XCTAssertEqual(loaded.origin, .runtimeSource)
+        XCTAssertNotNil(loaded.library.makeFunction(name: "loaderProbeA"))
+    }
+
+    func testMissingIncludeIsAReadFailure() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let shader = "#include <metal_stdlib>\n#include \"Absent.metalinc\"\n"
+        let bundle = try makeBundle(files: ["Probe.metal": Data(shader.utf8)])
+        XCTAssertThrowsError(try HDRMetalLibraryLoader.load(
+            device: device, bundle: bundle, name: "Probe", requiredFunctions: ["loaderProbeA"]
+        )) { error in
+            guard case .sourceReadFailed(let reason)? = error as? HDRMetalLibraryLoader.Failure else {
+                return XCTFail("expected sourceReadFailed, got \(error)")
+            }
+            XCTAssertTrue(reason.contains("Absent.metalinc"), reason)
+        }
+    }
+
+    /// The rule shared with expand_includes in dataset/analysis/emit_youtube_lut.py.
+    func testExpandIncludesRule() throws {
+        let files = ["T.metalinc": "a\nb\n", "U.metalinc": "#include \"T.metalinc\"\nc"]
+        let resolve: (String) throws -> String = { name in
+            guard let text = files[name] else { throw HDRMetalLibraryLoader.Failure.sourceReadFailed(name) }
+            return text
+        }
+        func expand(_ source: String) throws -> String {
+            try HDRMetalLibraryLoader.expandIncludes(source, resolve: resolve)
+        }
+        XCTAssertEqual(try expand("#include <metal_stdlib>\nx\n"), "#include <metal_stdlib>\nx\n")
+        XCTAssertEqual(try expand("x\n#include \"T.metalinc\" // tables\ny\n"), "x\na\nb\ny\n")
+        XCTAssertEqual(try expand("x\n  #  include \"T.metalinc\"\ny"), "x\na\nb\ny")
+        XCTAssertEqual(try expand("#include \"U.metalinc\"\nz"), "a\nb\nc\nz")
+        // Not a whole include line: left alone.
+        XCTAssertEqual(try expand("x #include \"T.metalinc\"\n"), "x #include \"T.metalinc\"\n")
+        XCTAssertEqual(try expand("#include \"T.metalinc\" y\n"), "#include \"T.metalinc\" y\n")
+        XCTAssertNil(HDRMetalLibraryLoader.includedFileName("#include \"dir/T.metalinc\""))
+        XCTAssertEqual(HDRMetalLibraryLoader.includedFileName("#include \"T.metalinc\""), "T.metalinc")
+        XCTAssertThrowsError(try expand("#include \"missing.metalinc\"\n"))
+    }
+
     // MARK: - Helpers
 
     private func compiledLibraryData() throws -> Data {
