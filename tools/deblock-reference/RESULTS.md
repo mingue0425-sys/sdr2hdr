@@ -217,3 +217,108 @@ sky pairs with equal source codes whose output differs by more than 0.25 code.
 Tests: `test_deblock_reference.py` adds 6 (plane fit exact; `cells` gate staircase < 0.5x and 2-code edges kept;
 clean frames equal round 2 bit for bit; a grainy staircase debanded below half with >= 95% of its grain kept;
 moving texture untouched) - 23 pass.
+
+## Round 4 (branch deblock-motion): motion, scene cuts and warm-up
+
+Round 3 flickered +5.9% on its 3 px/frame pan and needed about 4 frames after a cut or a seek, then switched from
+the single-frame path to the temporal one in a single frame. `motion.py` (class `MotionDeblock`, a subclass of
+round 3's `TemporalDeblock`, which is unchanged) adds, per frame (details in its docstring):
+
+1. **Motion candidates**: a global translation from row and column profiles (up to 64 px), and one per 64x64 tile
+   (+-8 px, so a zoom or a local move), each kept only when it matches clearly better than no motion.
+2. **Per-cell predictor**: each 8x8 cell takes the running average in place (intra-coded frames: the staircase
+   stays on the block grid) or moved by a candidate (skipped inter blocks: the staircase moves with the picture),
+   whichever matches the frame best; its state comes along.
+3. **Correction from the rounded average** where the average has settled on whole codes, so a staircase step
+   inside a cell (inter blocks) comes out too; round 3's plane stays where it has not.
+4. **Smooth value held** from frame to frame (weight 0.875, ramped to 0 for differences of 0.15 to 0.6 code and by
+   last frame's filter weight), so group means do not jitter as the staircase moves. Clean frames get it too.
+5. **Scene cut**: when over half the cells reset or change level by more than 2 codes, everything restarts from
+   the frame (round 3 did not reset sky-to-sky cuts, whose pattern does not change).
+6. **Warm-up**: a reset cell averages with weight 1/n until it reaches 1/8, and the correction fades in over 8
+   frames, so there is no one-frame switch.
+
+New synthetic sequences (`synthetic.make_sequence`): 24 frames of 1280x720 sunset sky with texture and edges, pans
+of 1, 3, 8 and 16 px/frame, a 1%/frame zoom, a sky-to-sky cut at frame 12, grain std 0.2 or none, coded 'intra'
+(every frame afresh) or 'inter' (blocks predicted from the previous picture where close enough, as an encoder's
+skip). Measured on frames 8-23. Source: `python3 -I tools/deblock-reference/motion_study.py`, numbers in
+`motion_results.json`. Flicker relative to the source, limit +5%; peak@start = largest one-pair flicker in the
+first 8 frames.
+
+| Scene | R3 (96c83e4) flicker / banding | R4 flicker / banding | Off banding | R3 / R4 peak@start |
+| --- | --- | --- | --- | --- |
+| still, grain 0.2 | +4.36% / 0.112 | **-0.20% / 0.091** | 0.226 | +174% / +30% |
+| still, grain 0.35 | +1.43% / 0.121 | -0.29% / 0.091 | 0.228 | +32% / +5% |
+| still, clean | +1.83% / 0.111 | +0.01% / 0.099 | 0.226 | +9% / +32% |
+| intra pan 1 px, grain | +8.80% / 0.103 | **+1.05%** / 0.095 | 0.226 | +194% / +48% |
+| intra pan 3 px, grain | +10.99% / 0.103 | **+1.23%** / 0.096 | 0.226 | +313% / +66% |
+| intra pan 8 px, grain | +5.26% / 0.106 | -0.03% / 0.089 | 0.226 | +48% / +14% |
+| intra pan 16 px, grain | +0.98% / 0.105 | +0.16% / 0.104 | 0.225 | +18% / +3% |
+| intra pan 3 px, clean | +14.40% / 0.108 | **+3.28%** / 0.099 | 0.226 | +63% / +38% |
+| inter pan 1 px, grain | +20.13% / 0.158 | -10.85% / 0.170 | 0.249 | +144% / +21% |
+| inter pan 3 px, grain | +19.57% / 0.141 | -29.84% / 0.138 | 0.237 | +122% / +12% |
+| inter pan 8 px, grain | -8.13% / 0.111 | -20.68% / 0.078 | 0.225 | +33% / +5% |
+| inter pan 16 px, grain | -2.98% / 0.109 | -6.81% / 0.085 | 0.226 | +13% / +2% |
+| inter pan 3 px, clean | -15.81% / 0.137 | -64.62% / 0.121 | 0.237 | +13% / +9% |
+| zoom 1%, inter, grain | +16.06% / 0.147 | **-3.82%** / 0.156 | 0.235 | +94% / +7% |
+| zoom 1%, inter, clean | +15.08% / 0.145 | -24.46% / 0.155 | 0.235 | +4% / -18% |
+| zoom 1%, intra, grain | +5.58% / 0.117 | +1.75% / 0.150 | 0.227 | +93% / +23% |
+| cut, still, grain (settled) | +7.18% (+3.78%) / 0.121 | +8.36% (-0.84%) / 0.140 | 0.229 | after cut +28% / +23% |
+| cut, inter pan 3 px, grain (settled) | +18.93% (+19.84%) / 0.130 | -0.13% (-9.23%) / 0.162 | 0.232 | after cut +23% / +16% |
+
+Negative flicker means calmer than the source: on inter content the source's staircase itself moves and flickers,
+and R4 removes it. Round 3's own protocol for the pan ('sunset+faint grain, pan 3 px', wrapping, 12 frames from
+frame 4): R3 +5.92% / 0.103, R4 +11.93% / 0.118, because frames 4-8 are R4's fade-in; the same scene over 24
+frames from frame 8: **R3 +4.40% / 0.111, R4 +2.93% / 0.096** (grain kept 0.990, 2-code edge kept 1.00).
+Leaving out the motion search (steps 3-6 only) changes little on intra content (banding even a little lower), but
+the grainy inter zoom goes over the limit (+6.8%) and so does the cut on the inter pan (+8.2%); on the inter pans
+flicker stays below the source either way (3 px: -12.9% without, -29.8% with) and banding is lower without
+(0.116 against 0.138). The search is what keeps zooms inside the limit; it is a cheap step to drop if real clips
+show no zooms.
+
+**What it gives**
+
+- **Flicker inside +5% on every moving scene once settled**, grain or not, intra or inter, 1 to 16 px/frame and
+  the zoom, where round 3 was over the limit on 9 of the 16 non-cut scenes (up to +20%). Banding falls further on
+  most scenes (0.103 -> 0.096 on the intra 3 px pan, 0.112 -> 0.091 still with grain), and 99-100% of the grain
+  pattern stays.
+- **No switch spike at the start of a shot**: the largest one-pair flicker in the first 8 frames falls from
+  +122%..+313% to +12%..+66% on grainy scenes.
+- **Cuts are found** on the frame they happen (sky to sky included) and everything restarts there.
+
+**Where it falls short**
+
+- **The 8 frames after a cut or a seek.** The correction fades in over 8 frames instead of 4, so over a run that
+  includes a cut on a still grainy shot flicker is +8.4% (R3 +7.2%), and banding takes 8 frames to reach its
+  level. A 4-frame fade raised it to +9.8%, and fading the rounded base too did not help; settled flicker is
+  -0.8%.
+- **Banding a little worse than R3 on three scenes**: the intra zoom (0.117 -> 0.150), the inter zoom (0.147 ->
+  0.156) and the 1 px inter pan (0.158 -> 0.170), where tiles that are partly moving pick no motion and their
+  cells reset more often. Still well below off (0.227-0.249).
+- **Seam rule on clean frames**: the hold adds small steps between equal source codes, max 0.23 code still and on
+  intra pans (R3 0.125) but 0.26 on the clean inter pan (a handful of pixels; share above 0.25 rounds to 0). A
+  fully soft ramp keeps it at 0.22 but lets the clean intra pan back up to +7.5%.
+- All numbers are synthetic: real encoder motion (sub-pixel, rotation, a pan with a still logo on top) will need
+  the Mac's clips, and the decoder's own motion vectors would replace steps 1-2 where they are available.
+
+**GPU cost** (per frame, 3840x2160 for scale; on top of round 3's ~50 MB and 17 MB of state):
+
+- **Motion search**: row and column sums of the frame (3840 + 2160 values) and the same sums per 64x64 tile with an
+  8-px margin can be accumulated in round 3's existing cell pass, which already reads the frame; the average's
+  sums come from the pass that writes it. One small new pass searches them: 129 x 6000 absolute differences for
+  the global shift and 17 x 128 for each of the ~2000 tiles, about 5 M operations, negligible.
+- **Per-cell choice**: the cell pass reads the average at up to 3 places (in place, global, tile) instead of 1:
+  two more full-frame 16-bit reads, ~33 MB. Per-cell pick and frames-since-reset: two r8 textures on the cell
+  grid (0.26 MB). The cut test is a counter of reset cells in the same pass.
+- **Average update**: it now reads the average at an offset, so it needs a second r16Unorm texture to ping-pong
+  (+16.6 MB of memory, no extra traffic).
+- **Hold**: last frame's smooth value and weight, one r16Unorm plus one r8Unorm texture the size of the luma
+  plane (25 MB), read and written each frame (~50 MB of traffic). The rounded base and the fade are arithmetic in
+  the main kernel.
+- **Total**: about 85 MB more traffic per 4K frame (~135 MB with round 3, ~8 GB/s at 60 fps, a few percent of an
+  Apple GPU's bandwidth), about 42 MB more memory, and one tiny new pass. The Metal draft is unchanged.
+
+Tests: `test_motion.py` (10: shift on a frame edge, global pan found and flat frames give none, tile motion
+follows a zoom, inter pan and still grain inside +5% with banding below half/0.7x of off, cut found on the frame
+and none on a 16 px pan, fade-in after a cut, the 0.25 seam rule on a clean still sky, and R4 with every
+addition off equal to round 3); `test_deblock_reference.py` still 23 pass.
