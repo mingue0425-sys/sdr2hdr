@@ -108,7 +108,9 @@ python3 -I scripts/deblock_eval_table.py docs/deblock-eval/compare results/deblo
   switch works.) V-64 builds one corner level less.
 - **The grain guard does not pay.** It keeps only part of the flat grain (stored, skyline 0.168 → 0.070 against
   0.026 without it) but breaks the seam rule on every clip: the largest added step between equal source codes is
-  1.05–1.12 code, against 0.155–0.199 without it (limit 0.25). It also raises the grid-step share and temporal.
+  1.05–1.12 code, against 0.155–0.199 without it (limit 0.25). This looks structural rather than a level-switch
+  bug: the guard keeps a pixel at its source value while a neighbour with the same code moves by up to the 1-code
+  clamp. It also raises the grid-step share and temporal.
 - **Staircases.** Stored grid32 on-grid share falls 0.066–0.274 → 0.0004–0.020 on all clips. The ratio comes to
   about 1 on skyline and clouds and 0.31 on the sunset. On tune-faces and tune-crowd the ratio stays above 1 only
   because off-grid steps fall too; the absolute on-grid share falls by 95% and 93%.
@@ -120,7 +122,8 @@ python3 -I scripts/deblock_eval_table.py docs/deblock-eval/compare results/deblo
   levels still smooth; this is not yet checked on a sheet.
 - **Temporal (spec metric 4, limit +5% over off).** Skyline −10.7%, faces −0.2%, crowd +0.1%, but **sunset +5.7%
   and clouds +6.4%** (+7.1% and +6.8% with the guard). The stored panels show the same (+8.6%, +10.8% over source).
-  Per-frame statistics move a little between frames on slow, near-static skies. This fails the proposed limit by a
+  The likely cause (not yet confirmed) is that the per-frame statistics move a little between frames on slow,
+  near-static skies. This fails the proposed limit by a
   small margin; the spec's follow-up for this is temporal smoothing of the pyramid means, reset at scene cuts.
 - **Flat grain.** Without the guard the faint grain in flat areas is mostly removed (stored 0.13–0.17 → 0.03–0.05).
   That is the intended effect on dither-like noise, but it is the case the owner's playback review has to judge.
