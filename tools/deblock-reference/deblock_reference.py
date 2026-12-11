@@ -28,15 +28,21 @@ estimate changes; the other two are continuous.
 import numpy as np
 
 LEVELS = (8, 16, 32, 64, 128)
-GATES = ('union', 'gradient', 'robust')
+GATES = ('union', 'gradient', 'robust', 'cells')
 # 'robust' gate: largest standard deviation of a flat group, in codes. A half/half one-code step is 0.5, faint
 # grain 0.1...0.4, a 2-code edge splitting a group 30/70 is 0.92, the +-2-code texture about 1.2.
 ROBUST_STD = 0.5
 VARIANTS = ('block', '64', '128')
 
 
-def cell_stats(y):
-    """Level-8 statistics: dict of mean, min, max, count arrays of shape (ceil(H/8), ceil(W/8))."""
+def cell_stats(y, allowance=None, mean_slack=None):
+    """Level-8 statistics: dict of mean, min, max, count arrays of shape (ceil(H/8), ceil(W/8)).
+
+    For the 'cells' gate (round 3) also: cmin/cmax, the range of cell means in the group (here the cell's own mean),
+    and excess, the largest cell range in the group minus that cell's noise allowance in codes (allowance: an array
+    of the cell grid's shape, or None for 0). The temporal filter sets the allowance from the noise left in its
+    running average; a single frame has none. mean_slack (same shape, or None for 0) is how far the cell's mean may
+    sit off because of noise; the 'cells' gate widens its mean tests by the largest slack in the quad."""
     y = np.asarray(y, dtype=np.float64)
     h, w = y.shape
     hc, wc = -(-h // 8), -(-w // 8)
@@ -47,12 +53,19 @@ def cell_stats(y):
     count = real.sum(axis=(1, 3)).astype(np.float64)
     total = np.where(real, blocks, 0.0).sum(axis=(1, 3))
     squares = np.where(real, blocks * blocks, 0.0).sum(axis=(1, 3))
+    mean = total / count
+    mn = np.where(real, blocks, np.inf).min(axis=(1, 3))
+    mx = np.where(real, blocks, -np.inf).max(axis=(1, 3))
     return {
-        'mean': total / count,
+        'mean': mean,
         'square': squares / count,
-        'min': np.where(real, blocks, np.inf).min(axis=(1, 3)),
-        'max': np.where(real, blocks, -np.inf).max(axis=(1, 3)),
+        'min': mn,
+        'max': mx,
         'count': count,
+        'cmin': mean.copy(),
+        'cmax': mean.copy(),
+        'excess': (mx - mn) - (0.0 if allowance is None else allowance),
+        'slack': np.zeros_like(mean) if mean_slack is None else np.asarray(mean_slack, dtype=np.float64),
     }
 
 
@@ -76,12 +89,16 @@ def reduce_level(stats):
         'min': padded(stats['min'], np.inf).min(axis=(1, 3)),
         'max': padded(stats['max'], -np.inf).max(axis=(1, 3)),
         'count': total,
+        'cmin': padded(stats['cmin'], np.inf).min(axis=(1, 3)),
+        'cmax': padded(stats['cmax'], -np.inf).max(axis=(1, 3)),
+        'excess': padded(stats['excess'], -np.inf).max(axis=(1, 3)),
+        'slack': padded(stats['slack'], 0.0).max(axis=(1, 3)),
     }
 
 
-def pyramid(y):
+def pyramid(y, allowance=None, mean_slack=None):
     """{level: stats} for levels 8...128, as the GPU atlas holds them."""
-    levels = {8: cell_stats(y)}
+    levels = {8: cell_stats(y, allowance, mean_slack)}
     for level in LEVELS[1:]:
         levels[level] = reduce_level(levels[level // 2])
     return levels
@@ -143,8 +160,25 @@ def level_value_and_weight(stats, shape, level, range_codes, gate='union'):
             np.abs(me[ay0][:, ax0] - me[ay0][:, ax1]), np.abs(me[ay1][:, ax0] - me[ay1][:, ax1]),
             np.abs(me[ay0][:, ax0] - me[ay1][:, ax0]), np.abs(me[ay0][:, ax1] - me[ay1][:, ax1])])
         quad = ((flat <= ROBUST_STD) & (step <= range_codes)).astype(np.float64)
+    elif gate == 'cells':
+        # Round 3, for the temporal filter's running average: a group is flat when every 8x8 cell in it spans at
+        # most range_codes beyond its noise allowance and its cell means span at most range_codes. Cell means carry
+        # 1/8 of the pixel noise, so the noise left in the average no longer adds up over a 128-px group the way
+        # pixel min/max does. Neighbouring means as in 'gradient'. With no allowance it equals 'gradient' at level 8.
+        # A DC step of exactly one code sits on the threshold, so noise in the cell means (grain the average
+        # follows) widens the mean tests by the quad's largest slack; the pixel test (excess) is not widened.
+        me = stats['mean']
+        q = lambda a: [a[ay0][:, ax0], a[ay0][:, ax1], a[ay1][:, ax0], a[ay1][:, ax1]]
+        excess = np.maximum.reduce(q(stats['excess']))
+        crange = np.maximum.reduce(q(stats['cmax'] - stats['cmin']))
+        slack = np.maximum.reduce(q(stats['slack']))
+        step = np.maximum.reduce([
+            np.abs(me[ay0][:, ax0] - me[ay0][:, ax1]), np.abs(me[ay1][:, ax0] - me[ay1][:, ax1]),
+            np.abs(me[ay0][:, ax0] - me[ay1][:, ax0]), np.abs(me[ay0][:, ax1] - me[ay1][:, ax1])])
+        quad = ((excess <= range_codes) & (crange <= range_codes + slack)
+                & (step <= range_codes + slack)).astype(np.float64)
     else:
-        raise ValueError("gate must be 'union', 'gradient' or 'robust'")
+        raise ValueError("gate must be 'union', 'gradient', 'robust' or 'cells'")
     if level > 8:
         # Border quads lie outside the outermost centres, where the value would be one group's flat mean held to
         # the edge. Above level 8 that mean can be half a code off the edge pixels, so those quads hand over to
@@ -186,8 +220,44 @@ def speckle_offset(y, min_neighbours=5, max_same=1):
     return offset
 
 
+def cell_plane(y):
+    """Least-squares plane a + bx u + by v fitted to each aligned 8x8 cell (u, v centred in the cell; partial cells
+    use their real pixels), evaluated per pixel. A DC-coded cell is its flat level; a per-pixel-coded gradient is the
+    gradient without its rounding pattern or grain."""
+    y = np.asarray(y, dtype=np.float64)
+    h, w = y.shape
+    hc, wc = -(-h // 8), -(-w // 8)
+    real = np.zeros((hc * 8, wc * 8), dtype=bool)
+    real[:h, :w] = True
+    pad = np.zeros((hc * 8, wc * 8))
+    pad[:h, :w] = y
+    v, u = np.mgrid[0:hc * 8, 0:wc * 8]
+    u, v = (u % 8).astype(np.float64), (v % 8).astype(np.float64)
+
+    def cells(a):
+        return a.reshape(hc, 8, wc, 8)
+
+    r = cells(real.astype(np.float64))
+    n = r.sum(axis=(1, 3), keepdims=True)
+    uc = cells(u) - (cells(u) * r).sum(axis=(1, 3), keepdims=True) / n
+    vc = cells(v) - (cells(v) * r).sum(axis=(1, 3), keepdims=True) / n
+    yc = cells(pad)
+    mean = (yc * r).sum(axis=(1, 3), keepdims=True) / n
+    suu = (uc * uc * r).sum(axis=(1, 3), keepdims=True)
+    svv = (vc * vc * r).sum(axis=(1, 3), keepdims=True)
+    suv = (uc * vc * r).sum(axis=(1, 3), keepdims=True)
+    suy = (uc * (yc - mean) * r).sum(axis=(1, 3), keepdims=True)
+    svy = (vc * (yc - mean) * r).sum(axis=(1, 3), keepdims=True)
+    det = suu * svv - suv * suv
+    ok = det > 1e-9
+    bx = np.where(ok, (svv * suy - suv * svy) / np.where(ok, det, 1.0), 0.0)
+    by = np.where(ok, (suu * svy - suv * suy) / np.where(ok, det, 1.0), 0.0)
+    plane = mean + bx * uc + by * vc
+    return plane.reshape(hc * 8, wc * 8)[:h, :w]
+
+
 def deblock(y, variant='128', strength=1.0, range_codes=1.0, clamp_codes=1.0, return_weight=False,
-            keep_grain=False, gate='union'):
+            keep_grain=False, gate='union', allowance=None, mean_slack=None, base=None):
     """Deblocked stored luma in code units. strength 0 returns the input unchanged (as float64).
 
     keep_grain: the grain guard. The filter replaces a pixel by a smooth value built from cell means, which also
@@ -204,7 +274,7 @@ def deblock(y, variant='128', strength=1.0, range_codes=1.0, clamp_codes=1.0, re
         return (centre.copy(), np.zeros_like(centre)) if return_weight else centre.copy()
     if variant not in VARIANTS:
         raise ValueError(f'variant must be one of {VARIANTS}')
-    levels = pyramid(centre)
+    levels = pyramid(centre, allowance, mean_slack)
     cap = {'block': 32, '64': 64, '128': 128}[variant]
     per_pixel_cap = block_estimate(levels, centre.shape) if variant == 'block' else None
     result = centre.copy()
@@ -219,6 +289,10 @@ def deblock(y, variant='128', strength=1.0, range_codes=1.0, clamp_codes=1.0, re
         result = result + weight * (value - result)
         acted = np.maximum(acted, weight)
         remaining = remaining * (1.0 - weight)
+    if base is not None:
+        # Round 3: move the pixel by the smooth value minus `base` (the cell's plane) instead of minus the pixel
+        # itself, so everything finer than the plane (grain, dither, rounding pattern) stays as it was.
+        result = result + (1.0 - remaining) * (centre - np.asarray(base, dtype=np.float64))
     if keep_grain:
         # result = (1 - W) centre + W smooth with W = 1 - remaining; the guard makes it
         # (1 - W) centre + W (smooth + offset), which fades out with W like the filter itself.
