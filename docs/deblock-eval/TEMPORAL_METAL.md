@@ -20,11 +20,19 @@ Every decision the reference makes on the CPU is made on the GPU and written to 
 | | median of the new noise, `sdrTemporalFlags` | Path (clean or grain), hold on or off; writes the indirect dispatch arguments from a branch table (0 clean, 1 grain, 2 hold). |
 | 2 filter | `sdrTemporalUpdateAverage` | A update (ping-pong; restart copies y). |
 | | indirect: clean pyramid on y (`sdrDeblockCellStats/Reduce/Corners`) or grain pyramid on A (`sdrTemporalCellStats/Reduce/Corners`) | Only the chosen path runs; the other gets zero threadgroups. |
-| | smooth, hold partial, hold final (indirect), output | S and W, the frame-wide hold mean, the hold, the deblocked luma (codes; -1 where W = 0). |
-| Main kernel | `nv12LumaSignal` | Reads the deblocked luma where it is >= 0, dequantize elsewhere. |
+| | `sdrTemporalSmoothHold` (16 x 16 threadgroups, always) | When the frame holds, first finishes the last frame's hold (its S, W still in place) into held; then S and W; then the hold mean's per-threadgroup sums. |
+| | `sdrTemporalHoldFinal` (indirect) | The frame-wide hold mean, into the record. |
+| Main kernel | `nv12LumaSignal` -> `temporalDeblockedCode` | Computes the deblocked code itself from y, S and W, held, A, the cell planes and the record (the hold, then clean or grain output); dequantize where W = 0. |
 
-State is r32Float / float buffers for parity (about 327 MB at 4K). Restart (the reference's `cut=True`): the first
-frame, a size change, a timestamp that goes back or jumps more than 1.5 frame intervals.
+`sdrTemporalOutput` writes the same code to an r32Float texture only for the probe and the source study
+(`HDRProcessor.recordsTemporalDeblockOutput`); playback does not run it.
+
+State (PERF_BUDGET 4.1 item 2): A r16Unorm (codes / 255, steps of 1/257 code), S and W one r32Uint (S x 257 low half,
+W x 65535 high half), held S~ and W one r32Uint the same way; a W above 0 never rounds to 0. Main-kernel bindings:
+texture 5 A, 6 planes, 8 S and W, 9 held; buffer 4 the record, 5 the cell confidence (1x1 placeholders when off).
+About 127 MB at 4K. Restart (the reference's `cut=True`): the first frame, a size change, a timestamp that goes back
+or jumps more than 1.5 frame intervals. The engine's textures are rewritten by the next frame, so a frame's main
+kernel must run on the same queue before the next frame's deblock (Metal's hazard tracking orders them).
 
 The first port (2fff35d to 423521d) used three command buffers on the engine's own queue with a CPU wait after each
 (motion search and cell state on the CPU in Double). `docs/PERF_BUDGET.md` on `perf-budget` (4.1, item 1) names
@@ -42,6 +50,12 @@ previous frame's remaining work.
 - Clean path: clip(y + W (S~ - y), +-1). Grain path: y + clip(W (S~ - base(A)) x fade, +-1), base = plane +
   q (rint(A) - plane). Strength is not used by the reference.
 
+### Known difference: 16-bit state
+
+Python keeps A, S and the held values in float64. Quantising A to 1/257 code moves outputs by a few thousandths of
+a code on still scenes and flips near-tie motion decisions: in the pans most frames have one differing tile, nearly
+always in the 16-row bottom tile row of a 720-row frame, where the vertical shift rests on 16 samples.
+
 ### Known difference: exact ties
 
 The reference compares in float64 after dividing (cost / count against 0.8 x zero / count, score against
@@ -58,14 +72,41 @@ every frame's output and every decision with `HDRSample --temporal-probe`.
 
 | Run | Path, cut, noise | Output, max abs difference (codes) |
 | --- | --- | --- |
-| Synthetic, 7 sequences | all equal | <= 1.2e-4 except tie frames; inter-zoom-grain: a tie at frame 1 after the restart (integer A) grows to 1.0 code on about 2% of pixels |
-| Real 4K sunset, 6 frames | all equal | 4.6e-5 |
-| Real 4K skyline from 1.5 s, 33 frames (`.build/tmp/deblock-eval/full4k_ref.py`) | all equal, cuts at 9, 10, 23, 27 | 0.925 worst, on 32 x 32 px at frames 6, 18, 28 (per-cell near-ties, gaps 1e-6 to 3.5e-16), decaying x 0.875 |
+| Synthetic, 7 sequences, 32-bit state (100ef58) | all equal | <= 1.2e-4 except tie frames; inter-zoom-grain: a tie at frame 1 after the restart (integer A) grows to 1.0 code on about 2% of pixels |
+| Same, 16-bit state (8619c14 and later) | all equal; 56 frames with a differing tile shift or moved share | still scenes p99.9 0.002-0.01, max 0.05; pans and zoom up to 1.1 (tile near-ties) |
+| Real 4K sunset, 6 frames, 32-bit | all equal | 4.6e-5 |
+| Real 4K skyline from 1.5 s, 33 frames (`.build/tmp/deblock-eval/full4k_ref.py`), 32-bit | all equal, cuts at 9, 10, 23, 27 | 0.925 worst, on 32 x 32 px at frames 6, 18, 28 (per-cell near-ties, gaps 1e-6 to 3.5e-16), decaying x 0.875 |
+| Same, 16-bit | all equal | 0.98 worst; p99.9 per frame 0.002-0.07 |
+
+Between the steps: the main-kernel version (80c024f) has the same decisions as the 16-bit one; where the stored luma
+is equal its main-kernel output is equal except on 0.12% of those pixels (max 0.07 in the output's units, float
+rounding). The fused smooth-and-hold pass (f065945) is bitwise identical to 80c024f (240 probe files, 33 skyline
+dumps).
 
 Non-temporal paths are unchanged: 42 `--deblock-probe` files (7 frames x 128/64/0 x both gates) and 21 processor
-and stored dumps of the sunset crop (off, 64, 128, 0) are byte-identical to the files from before the port.
+and stored dumps of the sunset crop (off, 64, 128, 0) are byte-identical to the files from before the port, after every step.
 
 ## GPU time at 4K (Apple M2 8 GB)
+
+### Whole frame, by step
+
+`HDRSample --temporal-probe .build/tmp/deblock-eval/probe4k --whole-frame`: 60 frames of `sdr_t600` from 1 s
+(3840 x 2160, neutral chroma), `PlayerOptions` base configuration, one command buffer per frame holding the whole
+processing (deblock + main kernel), first 5 frames skipped. The four builds ran interleaved, three rounds; the table
+gives the median of the three p50s and p95s. No CPU wait for the GPU inside a frame in any of them; the harness
+waits once per frame after commit to time it. Other apps used 3-18% of the GPU between runs.
+
+| Commit | Step | 64t p50 / p95 (ms) | off p50 (ms) | Added by the deblock (p50) | Engine memory |
+| --- | --- | --- | --- | --- | --- |
+| 100ef58 | GPU only, one command buffer | 27.6 / 31.1 | 6.2 | 21.4 ms | 327 MB |
+| 8619c14 | 16-bit state | 25.7 / 27.6 | 6.2 | 19.5 ms | 227 MB |
+| 80c024f | output in the main kernel | 24.7 / 27.3 | 6.2 | 18.5 ms | 127 MB |
+| f065945 | smooth and hold in one pass | 24.9 / 26.3 | 6.2 | 18.6 ms | 127 MB |
+
+The last two are within run-to-run noise (about +-0.5 ms). Halving the traffic took 2.8 ms off; the remaining 18.6 ms
+are far over a 10 ms share for everything we add, so traffic is not the main cost any more.
+
+### Engine alone, with and without CPU sync (before the steps above)
 
 `HDRSample --temporal-probe .build/tmp/deblock-eval/probe4k --timing`: 90 frames of `sdr_t600` from 1 s
 (3840 x 2160 Y planes), engine only, first 5 frames skipped. Same machine, back to back, load average 5.7-6.0.
@@ -74,7 +115,7 @@ and stored dumps of the sunset crop (off, 64, 128, 0) are byte-identical to the 
 | --- | --- | --- | --- | --- | --- | --- |
 | 423521d (first port) | **yes**, 3 x `waitUntilCompleted` | 3 (GPU = sum) | clean | 29.2 / 42.8 | 17.7 (motion search, cell state) | 47.8 |
 | | | | grain | 29.4 / 43.0 | 16.2 | 51.5 |
-| this version | **no** | 1 (inside the caller's) | clean | 24.6 / 28.9 | 0.05 (encode only) | – |
+| 100ef58 | **no** | 1 (inside the caller's) | clean | 24.6 / 28.9 | 0.05 (encode only) | – |
 | | | | grain | 25.9 / 26.9 | 0.05 | – |
 
 The probe itself waits once per frame after commit to read the record and time it; the engine does not. In
@@ -82,7 +123,5 @@ The probe itself waits once per frame after commit to read the record and time i
 For scale, `HDRBenchmark` 4K NV12 `calibrated-v6-youtube` without deblock measured 3.03 ms p50 on this machine at the
 same time (PERF_BUDGET's reference: 1.66 ms), so the machine was about 1.8x slower or busier than the reference run.
 
-The engine is about 25 ms of GPU per 4K frame: over the whole 16.7 ms frame and far over a 10 ms budget for
-everything we add. Next steps from PERF_BUDGET 4.1: 16-bit state (A r16Unorm, S/W r16Float, held W r8Unorm,
-327 -> about 113 MB), fusing the output pass into the main kernel, smooth and hold partial in one pass, the A-side
-profile and cell gate statistics in the A update, and a fast path for clean frames without motion.
+Left from PERF_BUDGET 4.1: the A-side profile and the cell gate statistics in the A update, and a fast path for
+clean frames without motion.
