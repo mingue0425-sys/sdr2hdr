@@ -155,6 +155,8 @@ enum SourceStudy {
         }
         // A temporal variant's stored panel is its processor's own deblocked luma (stateful, every frame).
         let temporalNames = Set(deblock.filter(\.temporal).map(\.name))
+        // The stored temporal luma is written only for the study (playback computes it in the main kernel).
+        for panel in panels where temporalNames.contains(panel.name) { panel.processor.recordsTemporalDeblockOutput = clipURL == nil }
         var temporalFrames: [String: [HDRTemporalDeblockFrame]] = [:]
         var commandGPU: [String: [Double]] = [:]
         let readback: MTLTexture = try {
@@ -198,10 +200,12 @@ enum SourceStudy {
                 if clip != nil { clipFrames[panel.name] = SideBySideClip.halves(readback) }
                 if temporalNames.contains(panel.name), let last = panel.processor.lastTemporalDeblock {
                     temporalFrames[panel.name, default: []].append(last.frame)
-                    var values = [Float](repeating: 0, count: crop.width * crop.height)
-                    last.output.getBytes(&values, bytesPerRow: crop.width * 4,
-                                         from: MTLRegionMake2D(crop.x, crop.y, crop.width, crop.height), mipmapLevel: 0)
-                    temporalStored[panel.name] = values
+                    if let output = last.output {
+                        var values = [Float](repeating: 0, count: crop.width * crop.height)
+                        output.getBytes(&values, bytesPerRow: crop.width * 4,
+                                        from: MTLRegionMake2D(crop.x, crop.y, crop.width, crop.height), mipmapLevel: 0)
+                        temporalStored[panel.name] = values
+                    }
                 }
             }
             // The lead-in only settles the scene statistics, as in playback.

@@ -170,6 +170,9 @@ internal final class MetalContext {
     let areaTentPipeline: MTLComputePipelineState
     /// 1x1 zero mask bound when the feature is off (the kernels do not sample it).
     let areaPlaceholderTexture: MTLTexture
+    /// 1x1 r32Uint and a zero buffer bound in the temporal deblock's main-kernel slots when it is off (not read).
+    let temporalPlaceholderTexture: MTLTexture
+    let temporalPlaceholderBuffer: MTLBuffer
 
     init(device: MTLDevice, commandQueue suppliedQueue: MTLCommandQueue? = nil) throws {
         self.device = device
@@ -224,6 +227,18 @@ internal final class MetalContext {
         var zero: Float16 = 0
         placeholderTexture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 2)
         self.areaPlaceholderTexture = placeholderTexture
+        let uintPlaceholder = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Uint, width: 1, height: 1, mipmapped: false)
+        uintPlaceholder.usage = [.shaderRead]
+        uintPlaceholder.storageMode = .shared
+        guard let temporalTexture = device.makeTexture(descriptor: uintPlaceholder),
+              let temporalBuffer = device.makeBuffer(length: 256, options: .storageModeShared) else {
+            throw HDRProcessorError.outputTextureCreationFailed
+        }
+        var zeroWord: UInt32 = 0
+        temporalTexture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zeroWord, bytesPerRow: 4)
+        memset(temporalBuffer.contents(), 0, 256)
+        self.temporalPlaceholderTexture = temporalTexture
+        self.temporalPlaceholderBuffer = temporalBuffer
     }
 
     /// The kernels for a frame. The build with the trim reading `table` is

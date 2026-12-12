@@ -13,9 +13,6 @@ import Metal
 /// The record can be read on the CPU after the command buffer completes.
 final class TemporalDeblockEngine {
     static let tile = 64
-    static let holdK: Float = 0.875
-    static let holdBand: Float = 0.6
-    static let holdSoft: Float = 0.75
     static let cell = 8
 
     struct Decisions: Codable {
@@ -38,10 +35,16 @@ final class TemporalDeblockEngine {
         var gpuMilliseconds: Double = 0
     }
 
-    /// One encoded frame: the deblocked luma (r32Float, codes, -1 where it does not act) and its decision record.
+    /// One encoded frame: what the main kernel reads to compute the deblocked luma (nv12LumaSignal), the decision
+    /// record, and the deblocked luma itself (r32Float, codes, -1 where it does not act) only when asked for.
     struct Frame {
-        let output: MTLTexture
+        let average: MTLTexture
+        let plane: MTLTexture
+        let smooth: MTLTexture
+        let held: MTLTexture
+        let confidence: MTLBuffer
         let record: MTLBuffer
+        let output: MTLTexture?
         let index: Int
         let encodeMilliseconds: Double
     }
@@ -66,8 +69,7 @@ final class TemporalDeblockEngine {
         let width: Int, height: Int, cellsX: Int, cellsY: Int, tilesX: Int, tilesY: Int
         let averages: [MTLTexture]
         let held: MTLTexture, smooth: MTLTexture
-        /// A ring of three, so a frame still being converted keeps its own (up to three frames in flight).
-        let outputs: [MTLTexture]
+        /// A ring of three, so the CPU can read a completed frame's decisions while later frames run.
         let records: [MTLBuffer]
         let deblock: DeblockTextures
         let atlas2: MTLTexture
@@ -76,7 +78,7 @@ final class TemporalDeblockEngine {
         let stats: MTLBuffer, choice: MTLBuffer, cellUpdate: MTLBuffer, gate: MTLBuffer, confidence: MTLBuffer
         let states: [MTLBuffer]
         let histogram: MTLBuffer, select: MTLBuffer, arguments: MTLBuffer
-        let partials: MTLBuffer, holdMean: MTLBuffer
+        let partials: MTLBuffer
     }
 
     private let context: MetalContext
@@ -86,7 +88,9 @@ final class TemporalDeblockEngine {
     private var branchTables: [Int: (entries: [Branch], buffer: MTLBuffer)] = [:]
     private var current = 0
     private var stateCurrent = 0
-    private var outputIndex = 0
+    private var recordIndex = 0
+    /// Deblocked-luma textures for the probe and the source study (a ring of three), made on first use.
+    private var outputs: [MTLTexture] = []
     private var started = false
     private var frameIndex = 0
 
@@ -127,16 +131,18 @@ final class TemporalDeblockEngine {
     /// Bytes of GPU memory the engine holds.
     var allocatedBytes: Int {
         guard let r = resources else { return 0 }
-        let textures: [MTLTexture] = r.averages + r.outputs + [r.held, r.smooth, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
+        let textures: [MTLTexture] = r.averages + outputs + [r.held, r.smooth, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
         let buffers: [MTLBuffer] = r.records + r.states + [r.columnSums, r.rowSums, r.profiles, r.tileShifts, r.stats, r.choice, r.cellUpdate,
-                                                           r.gate, r.confidence, r.histogram, r.select, r.arguments, r.partials, r.holdMean]
+                                                           r.gate, r.confidence, r.histogram, r.select, r.arguments, r.partials]
             + branchTables.values.map(\.buffer)
         return textures.map(\.allocatedSize).reduce(0, +) + buffers.map(\.allocatedSize).reduce(0, +)
     }
 
     /// Encodes one frame into commandBuffer. y: the 8-bit luma plane (r8Unorm). restart: a cut forced by the caller
-    /// (first frame, seek). Returns at once; read the record only after the command buffer completes.
-    func encode(y: MTLTexture, restart forced: Bool, configuration: HDRConfiguration, commandBuffer: MTLCommandBuffer) throws -> Frame {
+    /// (first frame, seek). writeOutput: also write the deblocked luma to a texture (probe, source study). Returns at
+    /// once; read the record and the output only after the command buffer completes.
+    func encode(y: MTLTexture, restart forced: Bool, configuration: HDRConfiguration, commandBuffer: MTLCommandBuffer,
+                writeOutput: Bool = false) throws -> Frame {
         let start = DispatchTime.now().uptimeNanoseconds
         if resources?.width != y.width || resources?.height != y.height {
             try allocate(width: y.width, height: y.height)
@@ -146,9 +152,9 @@ final class TemporalDeblockEngine {
         let restart = forced || !started
         started = true
         frameIndex += 1
-        outputIndex = (outputIndex + 1) % r.outputs.count
-        let output = r.outputs[outputIndex]
-        let record = r.records[outputIndex]
+        let lastRecord = r.records[recordIndex]
+        recordIndex = (recordIndex + 1) % r.records.count
+        let record = r.records[recordIndex]
         let average = r.averages[current], next = r.averages[1 - current]
         let stateIn = r.states[stateCurrent], stateOut = r.states[1 - stateCurrent]
         let table = try branchTable(r, maxLevel: configuration.sdrDeblockMaxLevel)
@@ -319,7 +325,7 @@ final class TemporalDeblockEngine {
                 filter.setBytes(&gate, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
             case .holdPartial:
                 // S and W first (both branches done by now).
-                encodeSmooth(filter, r: r, y: y, average: next, record: record, configuration: configuration)
+                encodeSmooth(filter, r: r, y: y, average: next, record: record, lastRecord: lastRecord, configuration: configuration)
                 filter.setComputePipelineState(pipelines.holdPartial)
                 filter.setTexture(r.smooth, index: 0)
                 filter.setTexture(r.held, index: 1)
@@ -328,40 +334,55 @@ final class TemporalDeblockEngine {
                 filter.setComputePipelineState(pipelines.holdFinal)
                 filter.setBuffer(r.partials, offset: 0, index: 0)
                 filter.setBytes(&partialCount, length: 4, index: 1)
-                filter.setBuffer(r.holdMean, offset: 0, index: 2)
+                filter.setBuffer(record, offset: 0, index: 2)
             }
             filter.dispatchThreadgroups(indirectBuffer: r.arguments, indirectBufferOffset: i * 12,
                                         threadsPerThreadgroup: entry.threadsPerThreadgroup)
             filter.memoryBarrier(scope: [.textures, .buffers])
         }
-        filter.setComputePipelineState(pipelines.output)
-        filter.setTexture(y, index: 0)
-        filter.setTexture(next, index: 1)
-        filter.setTexture(r.smooth, index: 2)
-        filter.setTexture(r.held, index: 3)
-        filter.setTexture(r.plane, index: 5)
-        filter.setTexture(output, index: 6)
-        var params = TemporalOutputParams(cells: SIMD2(UInt32(r.cellsX), UInt32(r.cellsY)), clampCodes: configuration.sdrDeblockClampCodes,
-                                          holdK: Self.holdK, holdBand: Self.holdBand, holdSoft: Self.holdSoft)
-        filter.setBytes(&params, length: MemoryLayout<TemporalOutputParams>.stride, index: 0)
-        filter.setBuffer(r.holdMean, offset: 0, index: 1)
-        filter.setBuffer(r.confidence, offset: 0, index: 2)
-        filter.setBuffer(record, offset: 0, index: 3)
-        filter.dispatchThreads(pixels, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.output))
+        var output: MTLTexture?
+        if writeOutput {
+            if outputs.first?.width != r.width || outputs.first?.height != r.height {
+                outputs = try (0..<3).map { _ in
+                    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: r.width, height: r.height, mipmapped: false)
+                    d.usage = [.shaderRead, .shaderWrite]
+                    d.storageMode = .shared
+                    guard let t = context.device.makeTexture(descriptor: d) else { throw HDRProcessorError.outputTextureCreationFailed }
+                    return t
+                }
+            }
+            let texture = outputs[recordIndex]
+            filter.setComputePipelineState(pipelines.output)
+            filter.setTexture(y, index: 0)
+            filter.setTexture(next, index: 1)
+            filter.setTexture(r.smooth, index: 2)
+            filter.setTexture(r.held, index: 3)
+            filter.setTexture(r.plane, index: 5)
+            filter.setTexture(texture, index: 6)
+            var clampCodes = configuration.sdrDeblockClampCodes
+            filter.setBytes(&clampCodes, length: 4, index: 0)
+            filter.setBuffer(r.confidence, offset: 0, index: 2)
+            filter.setBuffer(record, offset: 0, index: 3)
+            filter.dispatchThreads(pixels, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.output))
+            output = texture
+        }
         filter.endEncoding()
 
         current = 1 - current
         stateCurrent = 1 - stateCurrent
-        return Frame(output: output, record: record, index: frameIndex - 1,
+        return Frame(average: next, plane: r.plane, smooth: r.smooth, held: r.held, confidence: r.confidence, record: record,
+                     output: output, index: frameIndex - 1,
                      encodeMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
     }
 
     private func encodeSmooth(_ encoder: MTLComputeCommandEncoder, r: Resources, y: MTLTexture, average: MTLTexture,
-                              record: MTLBuffer, configuration: HDRConfiguration) {
+                              record: MTLBuffer, lastRecord: MTLBuffer, configuration: HDRConfiguration) {
         encoder.setComputePipelineState(pipelines.smooth)
         encoder.setTexture(y, index: 0)
         encoder.setTexture(r.smooth, index: 1)
         encoder.setTexture(average, index: 2)
+        encoder.setTexture(r.held, index: 3)
+        encoder.setBuffer(lastRecord, offset: 0, index: 2)
         encoder.setTexture(r.deblock.atlas, index: 5)
         encoder.setTexture(r.deblock.corners, index: 6)
         var modes = SIMD2<Int32>(Int32(configuration.sdrDeblockMaxLevel), 0)
@@ -448,8 +469,7 @@ final class TemporalDeblockEngine {
         resources = Resources(
             width: width, height: height, cellsX: cellsX, cellsY: cellsY, tilesX: tilesX, tilesY: tilesY,
             averages: [try texture(.r16Unorm, width, height, shared: true), try texture(.r16Unorm, width, height, shared: true)],
-            held: try texture(.r32Uint, width, height), smooth: try texture(.rg16Unorm, width, height),
-            outputs: try (0..<3).map { _ in try texture(.r32Float, width, height, shared: true) },
+            held: try texture(.r32Uint, width, height), smooth: try texture(.r32Uint, width, height),
             records: try (0..<3).map { _ in try buffer(MemoryLayout<TemporalFrameRecord>.stride, shared: true) },
             deblock: deblock, atlas2: try texture(.rgba32Float, atlasSize.columns, atlasSize.atlasRows),
             plane: try texture(.rgba32Float, cellsX, cellsY),
@@ -459,7 +479,7 @@ final class TemporalDeblockEngine {
             gate: try buffer(cells * 8), confidence: try buffer(cells * 4),
             states: [try buffer(cells * 16), try buffer(cells * 16)],
             histogram: try buffer(3 * 65_536 * 4), select: try buffer(32), arguments: try buffer(64 * 12),
-            partials: try buffer(groups * 8), holdMean: try buffer(8))
+            partials: try buffer(groups * 8))
         current = 0
         stateCurrent = 0
     }
@@ -496,17 +516,10 @@ struct TemporalFrameRecord {
     var noiseMedian: Float
     var countMax: Float
     var cells: UInt32
-    var pad0: UInt32
-    var pad1: UInt32
+    var holdMean: Float
+    var holdCount: Float
 }
 
-struct TemporalOutputParams {
-    var cells: SIMD2<UInt32>
-    var clampCodes: Float
-    var holdK: Float
-    var holdBand: Float
-    var holdSoft: Float
-}
 
 /// Runs the temporal deblock alone on a sequence of 8-bit luma planes (one
 /// call per frame, in order) and returns the deblocked stored luma in codes
@@ -536,7 +549,8 @@ public final class HDRTemporalDeblockProbe {
         guard let y else { throw HDRProcessorError.outputTextureCreationFailed }
         codes.withUnsafeBytes { y.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width) }
         guard let command = context.commandQueue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
-        let frame = try engine.encode(y: y, restart: restart, configuration: try configuration.validated(), commandBuffer: command)
+        let frame = try engine.encode(y: y, restart: restart, configuration: try configuration.validated(), commandBuffer: command,
+                                      writeOutput: true)
         command.commit()
         command.waitUntilCompleted()
         if let error = command.error { throw HDRProcessorError.pipelineCreationFailed(String(describing: error)) }
@@ -544,7 +558,7 @@ public final class HDRTemporalDeblockProbe {
         decisions.gpuMilliseconds = (command.gpuEndTime - command.gpuStartTime) * 1000
         if !decisions.restart { decisions.tiles = engine.tileShifts }
         var luma = [Float](repeating: 0, count: width * height)
-        frame.output.getBytes(&luma, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        frame.output!.getBytes(&luma, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         for i in luma.indices where luma[i] < 0 { luma[i] = Float(codes[i]) }
         var stored = [UInt16](repeating: 0, count: width * height)
         engine.average!.getBytes(&stored, bytesPerRow: width * 2, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)

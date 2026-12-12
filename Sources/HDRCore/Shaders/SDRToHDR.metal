@@ -6803,22 +6803,15 @@ inline float deblockLumaStored(YTexture yTexture, texture2d<float, access::read>
 // Per 64-row band b, the column sums over the band's rows: (sum of y codes, sum of (A - y)). The deviation keeps the
 // float sum small, so the profile means stay exact to about 1e-6 code.
 // Temporal state in 16 bits (docs/PERF_BUDGET.md 4.1 item 2 on perf-budget). The running average A is r16Unorm of
-// codes / 255 (1/257 code steps); S and W are rg16Unorm (S as codes / 255); the held S~ and W of the last frame share
-// one r32Uint (S~ x 257 in the low half, W x 65535 in the high half) so the output pass can update it in place.
-// A W above 0 never rounds to 0.
-inline float2 temporalReadSmooth(texture2d<float, access::read> smooth, uint2 gid) {
-    float2 v = smooth.read(gid).xy;
-    return float2(v.x * 255.0f, v.y);
-}
-inline float4 temporalStoreSmooth(float s, float w) {
-    return float4(clamp(s / 255.0f, 0.0f, 1.0f), w > 0.0f ? max(w, 1.0f / 65535.0f) : 0.0f, 0.0f, 0.0f);
-}
-inline uint temporalPackHeld(float s, float w) {
+// codes / 255 (1/257 code steps). This frame's S and W and the last frame's held S~ and W are each one r32Uint
+// (S x 257 in the low half, W x 65535 in the high half; a W above 0 stays above 0), so the smooth pass can update
+// both in place.
+inline uint temporalPack(float s, float w) {
     uint hs = uint(rint(clamp(s, 0.0f, 255.0f) * 257.0f));
     uint hw = w > 0.0f ? max(uint(rint(clamp(w, 0.0f, 1.0f) * 65535.0f)), 1u) : 0u;
     return hs | (hw << 16);
 }
-inline float2 temporalUnpackHeld(uint v) {
+inline float2 temporalUnpack(uint v) {
     return float2(float(v & 0xffffu) / 257.0f, float(v >> 16) / 65535.0f);
 }
 
@@ -6889,8 +6882,8 @@ struct TemporalFrame {
     float noiseMedian;          // after the update
     float countMax;
     uint cells;
-    uint pad0;
-    uint pad1;
+    float holdMean;             // mean of (last S~ - S) where both W > 0 (sdrTemporalHoldFinal; 0 without a hold)
+    float holdCount;
 };
 
 // dims = (width, height, cellsX, cellsY) and tiles = (tilesX, tilesY) everywhere below.
@@ -6931,6 +6924,8 @@ kernel void sdrTemporalBegin(
     f.noiseMedian = 0.0f;
     f.countMax = 0.0f;
     f.cells = d.cellsX * d.cellsY;
+    f.holdMean = 0.0f;
+    f.holdCount = 0.0f;
 }
 
 // Full-frame profiles (motion.global_motion_px): per row the sums over all columns of y and of A - y, then per
@@ -7625,13 +7620,71 @@ kernel void sdrTemporalCorners(
     corners.write(float4(weight), uint2(corner.x, deblockCornerRow(level, params.y) + corner.y));
 }
 
+constant float temporalHoldK = 0.875f;     // MotionDeblock hold k, band, soft
+constant float temporalHoldBand = 0.6f;
+constant float temporalHoldSoft = 0.75f;
+
+// MotionDeblock._hold for one pixel: S~ from the frame's S and W, the previous frame's held (S~, W) and the frame's
+// hold mean. S itself when the frame has no hold (first frame, restart, cut).
+inline float temporalHeldValue(float s, float w, float2 last, device const TemporalFrame& f) {
+    if (f.holdActive == 0u) {
+        return s;
+    }
+    bool ok = w > 0.0f && last.y > 0.0f;
+    float diff = (ok ? last.x - s : 0.0f) - f.holdMean;
+    float lo = (1.0f - temporalHoldSoft) * temporalHoldBand;
+    float weight = clamp((temporalHoldBand - abs(diff)) / (temporalHoldBand - lo), 0.0f, 1.0f) * temporalHoldK * (ok ? last.y : 0.0f);
+    return s + weight * diff;
+}
+
+// The deblocked luma in codes, -1 where W = 0 (then nv12LumaSignal runs dequantize). Clean path:
+// clip(y + W (S~ - y), +-clamp). Grain path: y + clip(W (S~ - base(A)) fade, +-clamp), base = plane + q (rint(A) - plane).
+// held holds the last frame's (S~, W) once this frame's smooth pass ran. Used by the main kernel (nv12LumaSignal)
+// and by sdrTemporalOutput (probe and study only).
+inline float temporalDeblockedCode(float code, uint2 gid, texture2d<uint, access::read> smooth,
+                                   texture2d<uint, access::read> held, texture2d<float, access::read> average,
+                                   texture2d<float, access::read> plane, device const float* confidence,
+                                   device const TemporalFrame& f, float clampCodes) {
+    float2 sw = temporalUnpack(smooth.read(gid).r);
+    float w = sw.y;
+    if (!(w > 0.0f)) {
+        return -1.0f;
+    }
+    float sHeld = temporalHeldValue(sw.x, w, f.holdActive != 0u ? temporalUnpack(held.read(gid).r) : float2(0.0f), f);
+    if (f.grain == 0u) {
+        return clamp(code + w * (sHeld - code), code - clampCodes, code + clampCodes);
+    }
+    uint2 cells = uint2(deblockGroups(average.get_width(), 8u), deblockGroups(average.get_height(), 8u));
+    float a = average.read(gid).r * 255.0f;
+    uint2 cell = gid / 8u;
+    float4 pl = plane.read(cell);
+    float planeValue = pl.x + pl.y * float(gid.x - cell.x * 8u) + pl.z * float(gid.y - cell.y * 8u);
+    float r = rint(a);
+    float q = clamp((0.35f - abs(a - r)) / (0.35f - 0.2f), 0.0f, 1.0f);
+    float base = planeValue + q * (r - planeValue);
+    float2 t = clamp((float2(gid) + 0.5f) / 8.0f - 0.5f, float2(0.0f), float2(cells) - 1.0f);
+    uint2 c0 = uint2(floor(t));
+    uint2 c1 = min(c0 + 1u, cells - 1u);
+    float2 ft = t - float2(c0);
+    float k00 = confidence[c0.y * cells.x + c0.x];
+    float k10 = confidence[c0.y * cells.x + c1.x];
+    float k01 = confidence[c1.y * cells.x + c0.x];
+    float k11 = confidence[c1.y * cells.x + c1.x];
+    float fade = (k00 * (1.0f - ft.x) + k10 * ft.x) * (1.0f - ft.y) + (k01 * (1.0f - ft.x) + k11 * ft.x) * ft.y;
+    return code + clamp(w * (sHeld - base) * fade, -clampCodes, clampCodes);
+}
+
 // The filter's smooth value S and weight W = 1 - prod(1 - w_L) (motion.smooth_parts) from atlas and corners;
 // S is the centre where W = 0: the 8-bit y on the clean path, A on the grain path. modes.x = maxLevel (64 or 128).
+// First, when this frame holds, the last frame's held S~ (its S, W still in smooth) goes into held: the hold of
+// frame n - 1 is finished here, one frame late, so the main kernel only reads.
 kernel void sdrTemporalSmooth(
     texture2d<float, access::read> centreTexture [[texture(0)]],
-    texture2d<float, access::write> smooth [[texture(1)]],
+    texture2d<uint, access::read_write> smooth [[texture(1)]],
     texture2d<float, access::read> averageTexture [[texture(2)]],
+    texture2d<uint, access::read_write> held [[texture(3)]],
     device const TemporalFrame& f [[buffer(1)]],
+    device const TemporalFrame& last [[buffer(2)]],
     texture2d<float, access::read> atlas [[texture(5)]],
     texture2d<float, access::read> corners [[texture(6)]],
     constant int2& modes [[buffer(0)]],
@@ -7640,6 +7693,11 @@ kernel void sdrTemporalSmooth(
     uint2 frameSize = uint2(centreTexture.get_width(), centreTexture.get_height());
     if (gid.x >= frameSize.x || gid.y >= frameSize.y) {
         return;
+    }
+    if (f.holdActive != 0u) {
+        float2 lastSW = temporalUnpack(smooth.read(gid).r);
+        float sHeld = temporalHeldValue(lastSW.x, lastSW.y, temporalUnpack(held.read(gid).r), last);
+        held.write(uint4(temporalPack(lastSW.y > 0.0f ? sHeld : 0.0f, lastSW.y)), gid);
     }
     float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
     uint cellRows = deblockGroups(frameSize.y, 8u);
@@ -7651,12 +7709,12 @@ kernel void sdrTemporalSmooth(
         remaining *= 1.0f - vw.y;
     }
     float w = 1.0f - remaining;
-    smooth.write(temporalStoreSmooth(w > 0.0f ? sum / w : centre, w), gid);
+    smooth.write(uint4(temporalPack(w > 0.0f ? sum / w : centre, w)), gid);
 }
 
 // Hold mean, stage 1: per 16x16 threadgroup the sum and count of (held S - S) where this and last frame's W > 0.
 kernel void sdrTemporalHoldPartial(
-    texture2d<float, access::read> smooth [[texture(0)]],
+    texture2d<uint, access::read> smooth [[texture(0)]],
     texture2d<uint, access::read> held [[texture(1)]],
     device float2* partials [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]],
@@ -7667,8 +7725,8 @@ kernel void sdrTemporalHoldPartial(
     threadgroup float2 shared[256];
     float2 value = float2(0.0f);
     if (gid.x < smooth.get_width() && gid.y < smooth.get_height()) {
-        float2 sw = temporalReadSmooth(smooth, gid);
-        float2 h = temporalUnpackHeld(held.read(gid).r);
+        float2 sw = temporalUnpack(smooth.read(gid).r);
+        float2 h = temporalUnpack(held.read(gid).r);
         if (sw.y > 0.0f && h.y > 0.0f) {
             value = float2(h.x - sw.x, 1.0f);
         }
@@ -7690,7 +7748,7 @@ kernel void sdrTemporalHoldPartial(
 kernel void sdrTemporalHoldFinal(
     device const float2* partials [[buffer(0)]],
     constant uint& count [[buffer(1)]],
-    device float2* result [[buffer(2)]],
+    device TemporalFrame& f [[buffer(2)]],
     uint tid [[thread_index_in_threadgroup]]
 ) {
     threadgroup float2 shared[256];
@@ -7707,30 +7765,21 @@ kernel void sdrTemporalHoldFinal(
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
     if (tid == 0u) {
-        result[0] = float2(shared[0].y > 0.0f ? shared[0].x / shared[0].y : 0.0f, shared[0].y);
+        f.holdMean = shared[0].y > 0.0f ? shared[0].x / shared[0].y : 0.0f;
+        f.holdCount = shared[0].y;
     }
 }
 
-struct TemporalOutputParams {
-    uint2 cells;
-    float clampCodes;
-    float holdK;
-    float holdBand;
-    float holdSoft;
-};
-
-// The hold (MotionDeblock._hold) and the deblocked luma in codes, -1 where W = 0 (nv12LumaSignal then runs
-// dequantize). Clean path: clip(y + W (S~ - y), +-clamp). Grain path: y + clip(W (S~ - base(A)) fade, +-clamp),
-// base = plane + q (rint(A) - plane). Writes this frame's held S~ and W.
+// The deblocked luma alone (temporalDeblockedCode) for the probe and the source study; playback reads it in the main
+// kernel instead. Reads only.
 kernel void sdrTemporalOutput(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> average [[texture(1)]],
-    texture2d<float, access::read> smooth [[texture(2)]],
-    texture2d<uint, access::read_write> held [[texture(3)]],
+    texture2d<uint, access::read> smooth [[texture(2)]],
+    texture2d<uint, access::read> held [[texture(3)]],
     texture2d<float, access::read> plane [[texture(5)]],
     texture2d<float, access::write> output [[texture(6)]],
-    constant TemporalOutputParams& p [[buffer(0)]],
-    device const float2* holdMean [[buffer(1)]],
+    constant float& clampCodes [[buffer(0)]],
     device const float* confidence [[buffer(2)]],
     device const TemporalFrame& f [[buffer(3)]],
     uint2 gid [[thread_position_in_grid]]
@@ -7739,43 +7788,7 @@ kernel void sdrTemporalOutput(
         return;
     }
     float code = rint(yTexture.read(gid).r * 255.0f);
-    float2 sw = temporalReadSmooth(smooth, gid);
-    float s = sw.x;
-    float w = sw.y;
-    float sHeld = s;
-    if (f.holdActive != 0u) {
-        float2 h = temporalUnpackHeld(held.read(gid).r);
-        float pw = h.y;
-        bool ok = w > 0.0f && pw > 0.0f;
-        float diff = (ok ? h.x - s : 0.0f) - holdMean[0].x;
-        float lo = (1.0f - p.holdSoft) * p.holdBand;
-        float weight = clamp((p.holdBand - abs(diff)) / (p.holdBand - lo), 0.0f, 1.0f) * p.holdK * (ok ? pw : 0.0f);
-        sHeld = s + weight * diff;
-    }
-    held.write(uint4(temporalPackHeld(w > 0.0f ? sHeld : 0.0f, w)), gid);
-    float out;
-    if (f.grain != 0u) {
-        float a = average.read(gid).r * 255.0f;
-        uint2 cell = gid / 8u;
-        float4 pl = plane.read(cell);
-        float planeValue = pl.x + pl.y * float(gid.x - cell.x * 8u) + pl.z * float(gid.y - cell.y * 8u);
-        float r = rint(a);
-        float q = clamp((0.35f - abs(a - r)) / (0.35f - 0.2f), 0.0f, 1.0f);
-        float base = planeValue + q * (r - planeValue);
-        float2 t = clamp((float2(gid) + 0.5f) / 8.0f - 0.5f, float2(0.0f), float2(p.cells) - 1.0f);
-        uint2 c0 = uint2(floor(t));
-        uint2 c1 = min(c0 + 1u, p.cells - 1u);
-        float2 f = t - float2(c0);
-        float k00 = confidence[c0.y * p.cells.x + c0.x];
-        float k10 = confidence[c0.y * p.cells.x + c1.x];
-        float k01 = confidence[c1.y * p.cells.x + c0.x];
-        float k11 = confidence[c1.y * p.cells.x + c1.x];
-        float fade = (k00 * (1.0f - f.x) + k10 * f.x) * (1.0f - f.y) + (k01 * (1.0f - f.x) + k11 * f.x) * f.y;
-        out = code + clamp(w * (sHeld - base) * fade, -p.clampCodes, p.clampCodes);
-    } else {
-        out = clamp(code + w * (sHeld - code), code - p.clampCodes, code + p.clampCodes);
-    }
-    output.write(float4(w > 0.0f ? out : -1.0f), gid);
+    output.write(float4(temporalDeblockedCode(code, gid, smooth, held, average, plane, confidence, f, clampCodes)), gid);
 }
 
 // Realtime kernels: no gain-guidance code at all, so the unguided path keeps
@@ -7786,14 +7799,24 @@ kernel void sdrTemporalOutput(
 // recovers sub-code precision in areas that differ only by quantisation:
 // neighbours more than about 1.5 codes away (edges, texture) get no weight,
 // and the result never leaves the centre code's quantisation interval.
+// The temporal deblock's state the main kernel reads (textures 8 and 9, buffers 4 and 5; placeholders otherwise).
+struct TemporalDeblockInputs {
+    texture2d<uint, access::read> smooth;
+    texture2d<uint, access::read> held;
+    device const TemporalFrame* frame;
+    device const float* confidence;
+};
+
 template <typename YTexture>
 inline float nv12LumaSignal(YTexture yTexture, texture2d<float, access::read> deblockAtlas,
-                            texture2d<float, access::read> deblockCorners, uint2 gid,
+                            texture2d<float, access::read> deblockCorners, TemporalDeblockInputs temporal, uint2 gid,
                             constant SDRToHDRParameters& p) {
     float centre = yTexture.read(gid).r;
     // The deblock runs first; with strength 0 this is the previous code exactly (the textures are not read).
+    // Temporal: deblockAtlas is the running average A, deblockCorners the cell planes.
     if (p.sdrDeblockStrength > 0.0f && p.sdrDeblockTemporal != 0) {
-        float codes = deblockAtlas.read(gid).r;
+        float codes = temporalDeblockedCode(rint(centre * 255.0f), gid, temporal.smooth, temporal.held, deblockAtlas,
+                                            deblockCorners, temporal.confidence, *temporal.frame, p.sdrDeblockClampCodes);
         if (codes >= 0.0f) {
             float deblocked = mix(rint(centre * 255.0f), codes, min(p.sdrDeblockStrength, 1.0f)) / 255.0f;
             return (deblocked - p.yOffset) * p.yScale;
@@ -7855,13 +7878,17 @@ kernel void sdrNV12ToHDR(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
@@ -7909,13 +7936,17 @@ kernel void sdrNV12ToHDRGuided(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);
@@ -7965,6 +7996,10 @@ kernel void sdrNV12ToHDRDebug(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -7974,7 +8009,7 @@ kernel void sdrNV12ToHDRDebug(
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float3 signalRGB = ycbcrToRGB(y, reconstructedChroma(uvTexture, gid, p), p);
     float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 0u, p), skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
@@ -8051,6 +8086,10 @@ kernel void sdrNV12ToHDRSampled(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -8060,7 +8099,7 @@ kernel void sdrNV12ToHDRSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, size, p), broadSurfaceAt(broadMask, gid, size, p)), 1.0f)), cell);
@@ -8113,6 +8152,10 @@ kernel void sdrNV12ToHDRGuidedSampled(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -8122,7 +8165,7 @@ kernel void sdrNV12ToHDRGuidedSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);
