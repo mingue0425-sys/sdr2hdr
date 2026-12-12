@@ -53,8 +53,15 @@ previous frame's remaining work.
 ### Known difference: 16-bit state
 
 Python keeps A, S and the held values in float64. Quantising A to 1/257 code moves outputs by a few thousandths of
-a code on still scenes and flips near-tie motion decisions: in the pans most frames have one differing tile, nearly
-always in the 16-row bottom tile row of a 720-row frame, where the vertical shift rests on 16 samples.
+a code on still scenes and flips decisions that sit at a threshold:
+- Tile shifts: in the pans most frames have one differing tile, nearly always in the 16-row bottom tile row of a
+  720-row frame, where the vertical shift rests on 16 samples. In the zoom 63-77% of the pixels off by more than
+  0.1 code lie in tiles whose shift differed.
+- The pan errors are not there: at inter-pan3-grain frame 6 only 32 of the 7113 pixels off by more than 0.1 lie in
+  a differing tile. They come in cell-sized clusters (about 26 pixels in each of 276 cells) where A itself agrees to
+  0.003 code, which fits a per-cell on/off decision (the cells gate of the grain pyramid, range minus allowance
+  against 1 code) flipping on the quantised A; the synthetic inter-coded frames put many cells exactly at those
+  limits. Not proven: the reference does not log W. They fade (7113, 3187, 337 pixels at frames 6, 10, 13).
 
 ### Known difference: exact ties
 
@@ -73,7 +80,7 @@ every frame's output and every decision with `HDRSample --temporal-probe`.
 | Run | Path, cut, noise | Output, max abs difference (codes) |
 | --- | --- | --- |
 | Synthetic, 7 sequences, 32-bit state (100ef58) | all equal | <= 1.2e-4 except tie frames; inter-zoom-grain: a tie at frame 1 after the restart (integer A) grows to 1.0 code on about 2% of pixels |
-| Same, 16-bit state (8619c14 and later) | all equal; 56 frames with a differing tile shift or moved share | still scenes p99.9 0.002-0.01, max 0.05; pans and zoom up to 1.1 (tile near-ties) |
+| Same, 16-bit state (8619c14 and later) | all equal; 56 frames with a differing tile shift or moved share | still scenes p99.9 0.002-0.01, max 0.05; pans and zoom up to 1.1 (threshold flips, see below) |
 | Real 4K sunset, 6 frames, 32-bit | all equal | 4.6e-5 |
 | Real 4K skyline from 1.5 s, 33 frames (`.build/tmp/deblock-eval/full4k_ref.py`), 32-bit | all equal, cuts at 9, 10, 23, 27 | 0.925 worst, on 32 x 32 px at frames 6, 18, 28 (per-cell near-ties, gaps 1e-6 to 3.5e-16), decaying x 0.875 |
 | Same, 16-bit | all equal | 0.98 worst; p99.9 per frame 0.002-0.07 |
