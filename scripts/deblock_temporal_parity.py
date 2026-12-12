@@ -2,6 +2,7 @@
 input frames and every frame's output, running average and decisions, for HDRSample --temporal-probe to match.
 
 Usage: python3 -I scripts/deblock_temporal_parity.py REF_DIR OUT_DIR [SUNSET_SOURCE]
+Environment: SCENES=a,b to run only those scenes; VARIANT=128 for the 128 cap (default 64; HDRSample --level 128).
 """
 import json, os, subprocess, sys
 import numpy as np
@@ -43,7 +44,7 @@ if sunset and (not only or 'sky-sunset' in only.split(',')):
 for name, scene in items:
     frames = sky_frames(sunset) if scene is None else synthetic.make_sequence(frames=16, **scene)[0]
     d = os.path.join(out_dir, name); os.makedirs(d, exist_ok=True)
-    t = motion.MotionDeblock(variant='64')
+    t = motion.MotionDeblock(variant=os.environ.get('VARIANT', '64'))
     decisions = []
     for i, f in enumerate(frames):
         f = np.rint(np.clip(f, 0, 255))

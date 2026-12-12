@@ -14,13 +14,13 @@ Every decision the reference makes on the CPU is made on the GPU and written to 
 | --- | --- | --- |
 | 1 decisions | `sdrTemporalBegin`, column/row sums, `sdrTemporalProfiles` | Clear the record; profile sums of y and of A - y per 64-px band. |
 | | `sdrTemporalGlobalShift` (2 x 160 threads), `sdrTemporalTileMatch` | Global shift (up to 64 px) and tile shifts (64-px tiles, +-8 px). Comparisons are cross-multiplied in sum units so no division rounds. |
-| | `sdrTemporalCandidates`, `sdrTemporalCutTest` | Per 8x8 cell, predictor choice (in place, global, tile; score < 0.9 best - 0.02); cut test with atomics (over half the cells reset or moved > 2 codes). |
+| | `sdrTemporalCandidates` (128 threads per 16 cells of a cell row), `sdrTemporalCutTest` | Per 8x8 cell, predictor choice (in place, global, tile; score < 0.9 best - 0.02), summed in the reference's order; cut test with atomics (over half the cells reset or moved > 2 codes). |
 | | median clear / histHigh / findHigh / histLow / findLow | Exact median of the old noise (radix select on the float bits, two 16-bit passes): the fill for cells moved in from outside. |
 | | `sdrTemporalCellState` | Cut decision, state warp, alpha, dead band, variance, noise, counts (float4 ping-pong), cell gate and confidence, count max. |
 | | median of the new noise, `sdrTemporalFlags` | Path (clean or grain), hold on or off; writes the indirect dispatch arguments from a branch table (0 clean, 1 grain, 2 hold). |
 | 2 filter | `sdrTemporalUpdateAverage` | A update (ping-pong; restart copies y). |
 | | indirect: clean pyramid on y (`sdrDeblockCellStats/Reduce/Corners`) or grain pyramid on A (`sdrTemporalCellStats/Reduce/Corners`) | Only the chosen path runs; the other gets zero threadgroups. |
-| | `sdrTemporalSmoothHold` (16 x 16 threadgroups, always) | When the frame holds, first finishes the last frame's hold (its S, W still in place) into held; then S and W; then the hold mean's per-threadgroup sums. |
+| | `sdrTemporalSmoothHold` (16 x 16 threadgroups, always) | When the frame holds, first finishes the last frame's hold (its S, W still in place) into held; then S and W from the tile's atlas and corner values in threadgroup memory; then the hold mean's per-threadgroup sums. |
 | | `sdrTemporalHoldFinal` (indirect) | The frame-wide hold mean, into the record. |
 | Main kernel | `nv12LumaSignal` -> `temporalDeblockedCode` | Computes the deblocked code itself from y, S and W, held, A, the cell planes and the record (the hold, then clean or grain output); dequantize where W = 0. |
 
@@ -138,6 +138,17 @@ is equal its main-kernel output is equal except on 0.12% of those pixels (max 0.
 rounding). The fused smooth-and-hold pass (f065945) is bitwise identical to 80c024f (240 probe files, 33 skyline
 dumps).
 
+The two rewrites (ad725a1 smooth and hold, 56b4f5c candidates) are bitwise identical to a3ec369 on the 7 parity
+sequences (240 files) and the 33 skyline dumps, and on two synthetic sequences none of those reach: 1003 x 565 with
+a 3 px pan and grain (partial cells on the right and bottom edges, a partial 16-cell strip; levels 64 and 128) and a
+1280 x 720 ramp of 1-code steps every 320 and 240 px, the only input found where level 128 changes the output (all 12
+frames differ from level 64), so it exercises smooth and hold's fifth level slot. The parity sequences, the skyline
+and 6 full 4K frames give the same output with `--level 128` / `128t` as with 64 (level 128 gets no weight there);
+`VARIANT=128 scripts/deblock_temporal_parity.py` makes the level-128 reference, and Metal at `--level 128`
+passes the tolerance on all 7 sequences. Generators: `.build/tmp/deblock-eval/synodd/make.py`,
+`.build/tmp/deblock-eval/syn128/make.py`. On the odd-size sequence the Python reference agrees with a3ec369 at the two
+threshold-tie cells (A blended, not reset).
+
 Non-temporal paths are unchanged: 42 `--deblock-probe` files (7 frames x 128/64/0 x both gates) and 21 processor
 and stored dumps of the sunset crop (off, 64, 128, 0) are byte-identical to the files from before the port, after every step.
 
@@ -208,6 +219,40 @@ What this says:
   thread, so a SIMD group reads 32 different rows at once.
 - Smooth and hold samples up to four pyramid levels per pixel (8 texel reads each) and reads and writes two r32Uint
   textures in place.
+
+### Smooth and hold, then candidates, rewritten (ad725a1, 56b4f5c; measured 2026-12-12)
+
+Same harness and 60 frames, three builds measured one after another in one session (a3ec369 = the f065945 deblock code,
+ad725a1 = smooth and hold only, 56b4f5c = both), three rounds each; median of the three per-pass p50s. Other apps
+showed 31-96% GPU device utilisation between rounds; the off frame was 6.19-6.22 ms in all of them.
+
+| | a3ec369 clean / grain | ad725a1 (smooth and hold) | 56b4f5c (+ candidates) |
+| --- | --- | --- | --- |
+| smooth and hold | 6.52 / 6.47 | 4.19 / 4.03 | 4.19 / 4.07 |
+| candidates | 4.72 / 4.75 | 4.74 / 4.71 | 4.49 / 4.48 |
+| sum of the timed passes | 23.67 / 25.67 | 21.25 / 22.81 | 20.96 / 22.61 |
+| whole frame, untimed, p50 | 23.13 / 25.25 | 20.88 / 22.80 | 20.54 / 22.54 |
+| added by the deblock, untimed | 16.9 / 19.1 | 14.7 / 16.6 | 14.3 / 16.3 |
+
+All other passes are within 0.05 ms of a3ec369. Timing files: `.build/tmp/deblock-eval/passes-{base,shonly,final5}-{0,1,2}.txt`.
+
+- Smooth and hold: each 16 x 16 threadgroup loads, per level, the 4 x 4 atlas values and 4 x 4 corner values its
+  pixels can read into threadgroup memory (one level slot of 32 threads each, up to 5 levels), and every pixel then
+  interpolates from those instead of 8 texture reads per level. -2.3 / -2.4 ms.
+- Candidates: one threadgroup of 128 threads per strip of 16 cells in a cell row. Each thread reads one pixel column
+  (coalesced) and keeps the code (uchar, exact) and the moved A per candidate in threadgroup memory (13.5 KB); one
+  lane per (cell, candidate) then sums its cell. -0.25 ms. The sums keep the reference loop's order and expressions
+  (`code - av`, then `code - av - meanD`), which is what keeps the bits; a tree or SIMD reduction would change
+  the float sums and with them the choice and the cut test inputs. Since each (cell, candidate) still needs its two
+  64-step dependent sums, the arithmetic is the same as one thread per cell doing its candidates in turn; only the
+  texture reads get cheaper, so this pass cannot get much faster while it stays bit-identical.
+- Tried and dropped for candidates:
+  - one 8 x 8 threadgroup per cell, 9.1 ms: the ordered sums run on 1-3 of 64 threads;
+  - the per-pixel differences in registers, summed by SIMD shuffle, 10.9 ms;
+  - storing d = code - av instead of code and av, 4.3 ms but not bit-identical. On partial edge cells (n = 24, 40)
+    meanD is inexact, so `d - meanD` and the reference's `code - av - meanD` round differently, and on
+    synthetic sequences the change lands exactly on the 0.75 reset threshold: two cells reset that the reference
+    keeps.
 
 ### Engine alone, with and without CPU sync (before the steps above)
 
