@@ -6802,6 +6802,26 @@ inline float deblockLumaStored(YTexture yTexture, texture2d<float, access::read>
 
 // Per 64-row band b, the column sums over the band's rows: (sum of y codes, sum of (A - y)). The deviation keeps the
 // float sum small, so the profile means stay exact to about 1e-6 code.
+// Temporal state in 16 bits (docs/PERF_BUDGET.md 4.1 item 2 on perf-budget). The running average A is r16Unorm of
+// codes / 255 (1/257 code steps); S and W are rg16Unorm (S as codes / 255); the held S~ and W of the last frame share
+// one r32Uint (S~ x 257 in the low half, W x 65535 in the high half) so the output pass can update it in place.
+// A W above 0 never rounds to 0.
+inline float2 temporalReadSmooth(texture2d<float, access::read> smooth, uint2 gid) {
+    float2 v = smooth.read(gid).xy;
+    return float2(v.x * 255.0f, v.y);
+}
+inline float4 temporalStoreSmooth(float s, float w) {
+    return float4(clamp(s / 255.0f, 0.0f, 1.0f), w > 0.0f ? max(w, 1.0f / 65535.0f) : 0.0f, 0.0f, 0.0f);
+}
+inline uint temporalPackHeld(float s, float w) {
+    uint hs = uint(rint(clamp(s, 0.0f, 255.0f) * 257.0f));
+    uint hw = w > 0.0f ? max(uint(rint(clamp(w, 0.0f, 1.0f) * 65535.0f)), 1u) : 0u;
+    return hs | (hw << 16);
+}
+inline float2 temporalUnpackHeld(uint v) {
+    return float2(float(v & 0xffffu) / 257.0f, float(v >> 16) / 65535.0f);
+}
+
 kernel void sdrTemporalColumnSums(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> average [[texture(1)]],
@@ -6819,7 +6839,7 @@ kernel void sdrTemporalColumnSums(
     for (uint y = gid.y * 64u; y < y1; ++y) {
         float code = rint(yTexture.read(uint2(gid.x, y)).r * 255.0f);
         sy += code;
-        sd += average.read(uint2(gid.x, y)).r - code;
+        sd += average.read(uint2(gid.x, y)).r * 255.0f - code;
     }
     sums[gid.y * width + gid.x] = float2(sy, sd);
 }
@@ -6842,7 +6862,7 @@ kernel void sdrTemporalRowSums(
     for (uint x = gid.y * 64u; x < x1; ++x) {
         float code = rint(yTexture.read(uint2(x, gid.x)).r * 255.0f);
         sy += code;
-        sd += average.read(uint2(x, gid.x)).r - code;
+        sd += average.read(uint2(x, gid.x)).r * 255.0f - code;
     }
     sums[gid.y * height + gid.x] = float2(sy, sd);
 }
@@ -7391,7 +7411,7 @@ kernel void sdrTemporalCandidates(
                 if (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) {
                     outside = true;
                 } else {
-                    av = average.read(uint2(src)).r;
+                    av = average.read(uint2(src)).r * 255.0f;
                 }
                 float d = code - av;
                 sum += d;
@@ -7405,7 +7425,7 @@ kernel void sdrTemporalCandidates(
             for (int x = origin.x; x < end.x; ++x) {
                 float code = rint(yTexture.read(uint2(x, y)).r * 255.0f);
                 int2 src = int2(x - v.y, y - v.x);
-                float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : average.read(uint2(src)).r;
+                float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : average.read(uint2(src)).r * 255.0f;
                 sumDev += abs(code - av - meanD);
             }
         }
@@ -7444,16 +7464,16 @@ kernel void sdrTemporalUpdateAverage(
     uint index = (gid.y / 8u) * deblockGroups(uint(width), 8u) + gid.x / 8u;
     float4 update = cellUpdate[index];
     if (f.restartAll != 0u || update.z > 0.5f) {
-        averageOut.write(float4(code), gid);
+        averageOut.write(float4(code / 255.0f), gid);
         return;
     }
     int4 c = choice[index];
     int2 src = int2(gid) - int2(c.z, c.y);
-    float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : averageIn.read(uint2(src)).r;
+    float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : averageIn.read(uint2(src)).r * 255.0f;
     float meanD = stats[index].x;
     float d = code - av;
     float inside = clamp(meanD, -update.y, update.y);
-    averageOut.write(float4(av + (meanD - inside) + update.x * (inside + (d - meanD))), gid);
+    averageOut.write(float4((av + (meanD - inside) + update.x * (inside + (d - meanD))) / 255.0f), gid);
 }
 
 // Level-8 statistics of A for the 'cells' gate, and the least-squares plane of each cell (deblock_reference.cell_plane).
@@ -7482,7 +7502,7 @@ kernel void sdrTemporalCellStats(
     float sv = 0.0f;
     for (uint y = origin.y; y < end.y; ++y) {
         for (uint x = origin.x; x < end.x; ++x) {
-            float a = average.read(uint2(x, y)).r;
+            float a = average.read(uint2(x, y)).r * 255.0f;
             sum += a;
             lo = min(lo, a);
             hi = max(hi, a);
@@ -7499,7 +7519,7 @@ kernel void sdrTemporalCellStats(
         for (uint x = origin.x; x < end.x; ++x) {
             float uc = float(x - origin.x) - mu;
             float vc = float(y - origin.y) - mv;
-            float a = average.read(uint2(x, y)).r - mean;
+            float a = average.read(uint2(x, y)).r * 255.0f - mean;
             suu += uc * uc;
             svv += vc * vc;
             suv += uc * vc;
@@ -7621,7 +7641,7 @@ kernel void sdrTemporalSmooth(
     if (gid.x >= frameSize.x || gid.y >= frameSize.y) {
         return;
     }
-    float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r;
+    float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
     uint cellRows = deblockGroups(frameSize.y, 8u);
     float sum = 0.0f;
     float remaining = 1.0f;
@@ -7631,14 +7651,13 @@ kernel void sdrTemporalSmooth(
         remaining *= 1.0f - vw.y;
     }
     float w = 1.0f - remaining;
-    smooth.write(float4(w > 0.0f ? sum / w : centre, w, 0.0f, 0.0f), gid);
+    smooth.write(temporalStoreSmooth(w > 0.0f ? sum / w : centre, w), gid);
 }
 
 // Hold mean, stage 1: per 16x16 threadgroup the sum and count of (held S - S) where this and last frame's W > 0.
 kernel void sdrTemporalHoldPartial(
     texture2d<float, access::read> smooth [[texture(0)]],
-    texture2d<float, access::read> held [[texture(1)]],
-    texture2d<float, access::read> heldWeight [[texture(2)]],
+    texture2d<uint, access::read> held [[texture(1)]],
     device float2* partials [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]],
@@ -7648,10 +7667,10 @@ kernel void sdrTemporalHoldPartial(
     threadgroup float2 shared[256];
     float2 value = float2(0.0f);
     if (gid.x < smooth.get_width() && gid.y < smooth.get_height()) {
-        float2 sw = smooth.read(gid).xy;
-        float pw = heldWeight.read(gid).r;
-        if (sw.y > 0.0f && pw > 0.0f) {
-            value = float2(held.read(gid).r - sw.x, 1.0f);
+        float2 sw = temporalReadSmooth(smooth, gid);
+        float2 h = temporalUnpackHeld(held.read(gid).r);
+        if (sw.y > 0.0f && h.y > 0.0f) {
+            value = float2(h.x - sw.x, 1.0f);
         }
     }
     shared[tid] = value;
@@ -7707,8 +7726,7 @@ kernel void sdrTemporalOutput(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> average [[texture(1)]],
     texture2d<float, access::read> smooth [[texture(2)]],
-    texture2d<float, access::read_write> held [[texture(3)]],
-    texture2d<float, access::read_write> heldWeight [[texture(4)]],
+    texture2d<uint, access::read_write> held [[texture(3)]],
     texture2d<float, access::read> plane [[texture(5)]],
     texture2d<float, access::write> output [[texture(6)]],
     constant TemporalOutputParams& p [[buffer(0)]],
@@ -7721,23 +7739,23 @@ kernel void sdrTemporalOutput(
         return;
     }
     float code = rint(yTexture.read(gid).r * 255.0f);
-    float2 sw = smooth.read(gid).xy;
+    float2 sw = temporalReadSmooth(smooth, gid);
     float s = sw.x;
     float w = sw.y;
     float sHeld = s;
     if (f.holdActive != 0u) {
-        float pw = heldWeight.read(gid).r;
+        float2 h = temporalUnpackHeld(held.read(gid).r);
+        float pw = h.y;
         bool ok = w > 0.0f && pw > 0.0f;
-        float diff = (ok ? held.read(gid).r - s : 0.0f) - holdMean[0].x;
+        float diff = (ok ? h.x - s : 0.0f) - holdMean[0].x;
         float lo = (1.0f - p.holdSoft) * p.holdBand;
         float weight = clamp((p.holdBand - abs(diff)) / (p.holdBand - lo), 0.0f, 1.0f) * p.holdK * (ok ? pw : 0.0f);
         sHeld = s + weight * diff;
     }
-    held.write(float4(w > 0.0f ? sHeld : 0.0f), gid);
-    heldWeight.write(float4(w), gid);
+    held.write(uint4(temporalPackHeld(w > 0.0f ? sHeld : 0.0f, w)), gid);
     float out;
     if (f.grain != 0u) {
-        float a = average.read(gid).r;
+        float a = average.read(gid).r * 255.0f;
         uint2 cell = gid / 8u;
         float4 pl = plane.read(cell);
         float planeValue = pl.x + pl.y * float(gid.x - cell.x * 8u) + pl.z * float(gid.y - cell.y * 8u);

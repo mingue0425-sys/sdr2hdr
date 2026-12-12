@@ -65,7 +65,7 @@ final class TemporalDeblockEngine {
     private struct Resources {
         let width: Int, height: Int, cellsX: Int, cellsY: Int, tilesX: Int, tilesY: Int
         let averages: [MTLTexture]
-        let held: MTLTexture, heldWeight: MTLTexture, smooth: MTLTexture
+        let held: MTLTexture, smooth: MTLTexture
         /// A ring of three, so a frame still being converted keeps its own (up to three frames in flight).
         let outputs: [MTLTexture]
         let records: [MTLBuffer]
@@ -114,7 +114,7 @@ final class TemporalDeblockEngine {
             cleanCellStats: cleanCellStats, cleanReduce: cleanReduce, cleanCorners: cleanCorners)
     }
 
-    /// The running average after the last encoded frame (r32Float, codes).
+    /// The running average after the last encoded frame (r16Unorm, codes / 255).
     var average: MTLTexture? { resources.map { $0.averages[current] } }
 
     /// The tile shifts (dy, dx) of the last encoded frame, valid once it completed.
@@ -127,7 +127,7 @@ final class TemporalDeblockEngine {
     /// Bytes of GPU memory the engine holds.
     var allocatedBytes: Int {
         guard let r = resources else { return 0 }
-        let textures: [MTLTexture] = r.averages + r.outputs + [r.held, r.heldWeight, r.smooth, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
+        let textures: [MTLTexture] = r.averages + r.outputs + [r.held, r.smooth, r.deblock.atlas, r.deblock.corners, r.atlas2, r.plane]
         let buffers: [MTLBuffer] = r.records + r.states + [r.columnSums, r.rowSums, r.profiles, r.tileShifts, r.stats, r.choice, r.cellUpdate,
                                                            r.gate, r.confidence, r.histogram, r.select, r.arguments, r.partials, r.holdMean]
             + branchTables.values.map(\.buffer)
@@ -323,7 +323,6 @@ final class TemporalDeblockEngine {
                 filter.setComputePipelineState(pipelines.holdPartial)
                 filter.setTexture(r.smooth, index: 0)
                 filter.setTexture(r.held, index: 1)
-                filter.setTexture(r.heldWeight, index: 2)
                 filter.setBuffer(r.partials, offset: 0, index: 0)
             case .holdFinal:
                 filter.setComputePipelineState(pipelines.holdFinal)
@@ -340,7 +339,6 @@ final class TemporalDeblockEngine {
         filter.setTexture(next, index: 1)
         filter.setTexture(r.smooth, index: 2)
         filter.setTexture(r.held, index: 3)
-        filter.setTexture(r.heldWeight, index: 4)
         filter.setTexture(r.plane, index: 5)
         filter.setTexture(output, index: 6)
         var params = TemporalOutputParams(cells: SIMD2(UInt32(r.cellsX), UInt32(r.cellsY)), clampCodes: configuration.sdrDeblockClampCodes,
@@ -449,9 +447,8 @@ final class TemporalDeblockEngine {
         branchTables = [:]
         resources = Resources(
             width: width, height: height, cellsX: cellsX, cellsY: cellsY, tilesX: tilesX, tilesY: tilesY,
-            averages: [try texture(.r32Float, width, height, shared: true), try texture(.r32Float, width, height, shared: true)],
-            held: try texture(.r32Float, width, height), heldWeight: try texture(.r32Float, width, height),
-            smooth: try texture(.rg32Float, width, height),
+            averages: [try texture(.r16Unorm, width, height, shared: true), try texture(.r16Unorm, width, height, shared: true)],
+            held: try texture(.r32Uint, width, height), smooth: try texture(.rg16Unorm, width, height),
             outputs: try (0..<3).map { _ in try texture(.r32Float, width, height, shared: true) },
             records: try (0..<3).map { _ in try buffer(MemoryLayout<TemporalFrameRecord>.stride, shared: true) },
             deblock: deblock, atlas2: try texture(.rgba32Float, atlasSize.columns, atlasSize.atlasRows),
@@ -549,8 +546,9 @@ public final class HDRTemporalDeblockProbe {
         var luma = [Float](repeating: 0, count: width * height)
         frame.output.getBytes(&luma, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         for i in luma.indices where luma[i] < 0 { luma[i] = Float(codes[i]) }
-        var average = [Float](repeating: 0, count: width * height)
-        engine.average!.getBytes(&average, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        var stored = [UInt16](repeating: 0, count: width * height)
+        engine.average!.getBytes(&stored, bytesPerRow: width * 2, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        let average = stored.map { Float($0) / 257 }
         let data = try JSONEncoder().encode(decisions)
         let json = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         return (luma, average, json)
