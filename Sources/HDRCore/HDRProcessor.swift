@@ -813,6 +813,23 @@ public final class HDRProcessor {
     }
     private var temporalDeblockRecordsOutput = false
 
+    /// Probe only (HDRSample --whole-frame --passes): GPU time per pass. The temporal deblock puts every pass in its
+    /// own compute encoder and the main encoder is timed as one pass. Set before the first frame; nil in playback.
+    public var passTimer: GPUPassTimer? {
+        get { temporalDeblockLock.withLock { passTimerStorage } }
+        set { temporalDeblockLock.withLock { passTimerStorage = newValue } }
+    }
+    private var passTimerStorage: GPUPassTimer?
+
+    /// Probe only: the temporal deblock's pipelines with the threadgroup size dispatchThreads gives them.
+    public var temporalDeblockThreadgroups: [String] {
+        temporalDeblockLock.withLock {
+            temporalDeblockEngine?.pipelineThreadgroups().map {
+                "\($0.name) \($0.threadgroup) (execution width \($0.executionWidth), max \($0.maxThreads))"
+            } ?? []
+        }
+    }
+
     /// The last frame of the temporal deblock (`sdrDeblockTemporal`): its deblocked luma (r32Float, 8-bit codes,
     /// -1 where it did not act; only with `recordsTemporalDeblockOutput`) and what it decided. Read it only after
     /// that frame's command buffer completed.
@@ -854,6 +871,7 @@ public final class HDRProcessor {
                 }
             }
             temporalDeblockLastTimestamp = seconds
+            temporalDeblockEngine!.passTimer = passTimerStorage
             let frame = try temporalDeblockEngine!.encode(y: y, restart: restart, configuration: configuration,
                                                           commandBuffer: commandBuffer, writeOutput: temporalDeblockRecordsOutput)
             temporalDeblockLast = (frame, y.width, y.height)
@@ -1506,7 +1524,9 @@ public final class HDRProcessor {
         }
 
         writeHDRMultiFlightDeepProgress("compute-encoder-start frame=\(progressFrame)")
-        guard let encoder = metalCommandBuffer.makeComputeCommandEncoder() else {
+        let timer = passTimer
+        guard let encoder = timer.map({ metalCommandBuffer.makeComputeCommandEncoder(descriptor: $0.descriptor("main encoder")) })
+                ?? metalCommandBuffer.makeComputeCommandEncoder() else {
             throw HDRProcessorError.commandEncoderCreationFailed
         }
         writeHDRMultiFlightDeepProgress("compute-encoder-created frame=\(progressFrame)")

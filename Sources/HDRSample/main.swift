@@ -274,8 +274,22 @@ private func run(arguments: [String]) async throws {
             on.sdrDeblockClampCodes = 1
             on.sdrDeblockTemporal = true
             on = try on.validated()
-            let panels = [("off", try HDRProcessor(device: device, configuration: off)),
+            var panels = [("off", try HDRProcessor(device: device, configuration: off)),
                           ("64t", try HDRProcessor(device: device, configuration: on))]
+            // --passes: two more panels whose passes are timed one by one (one encoder per pass).
+            var timers: [String: GPUPassTimer] = [:]
+            if arguments.contains("--passes") {
+                for (name, configuration) in [("off timed", off), ("64t timed", on)] {
+                    let processor = try HDRProcessor(device: device, configuration: configuration)
+                    guard let timer = GPUPassTimer(device: device) else {
+                        throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "no timestamp counters at encoder boundaries"])
+                    }
+                    processor.passTimer = timer
+                    timers[name] = timer
+                    panels.append((name, processor))
+                }
+            }
+            var passTimes: [String: [String: [Double]]] = [:]
             guard let queue = device.makeCommandQueue() else {
                 throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "no command queue"])
             }
@@ -307,10 +321,20 @@ private func run(arguments: [String]) async throws {
                                               commandBuffer: command)
                     command.commit()
                     await command.completed()
+                    let passes = timers[name]?.takeResults() ?? []
                     guard i >= 5 else { continue }
                     let gpu = (command.gpuEndTime - command.gpuStartTime) * 1000
                     times[name, default: []].append(gpu)
-                    if let last = processor.lastTemporalDeblock { times[name + " " + last.frame.path, default: []].append(gpu) }
+                    let path = processor.lastTemporalDeblock?.frame.path
+                    if let path { times[name + " " + path, default: []].append(gpu) }
+                    if !passes.isEmpty {
+                        let key = name + (path.map { " " + $0 } ?? "")
+                        var sums: [String: Double] = [:]
+                        for p in passes { sums[p.name, default: 0] += p.milliseconds }
+                        sums["(sum of passes)"] = passes.map(\.milliseconds).reduce(0, +)
+                        sums["(first start to last end)"] = (passes.last.map { $0.start + $0.milliseconds } ?? 0)
+                        for (pass, ms) in sums { passTimes[key, default: [:]][pass, default: []].append(ms) }
+                    }
                 }
             }
             for (name, values) in times.sorted(by: { $0.key < $1.key }) {
@@ -318,6 +342,14 @@ private func run(arguments: [String]) async throws {
                 print(String(format: "whole frame %@: n %d GPU p50 %.2f p95 %.2f max %.2f ms", name, v.count, v[v.count / 2],
                              v[min(v.count - 1, v.count * 95 / 100)], v.last!))
             }
+            for (key, passes) in passTimes.sorted(by: { $0.key < $1.key }) {
+                for (pass, values) in passes.sorted(by: { $0.key < $1.key }) {
+                    let v = values.sorted()
+                    print(String(format: "pass %@ | %@: n %d p50 %.3f p95 %.3f ms", key, pass, v.count, v[v.count / 2],
+                                 v[min(v.count - 1, v.count * 95 / 100)]))
+                }
+            }
+            if !timers.isEmpty { for line in panels[1].1.temporalDeblockThreadgroups { print("threadgroup", line) } }
             print("whole frame: \(frames) frames \(width)x\(height), temporal state \(panels[1].1.temporalDeblockAllocatedBytes / 1_000_000) MB")
             return
         }
@@ -327,11 +359,13 @@ private func run(arguments: [String]) async throws {
         configuration.sdrDeblockRangeCodes = 1
         configuration.sdrDeblockClampCodes = 1
         let probe = try HDRTemporalDeblockProbe(device: device)
+        if arguments.contains("--passes") { probe.passTimer = GPUPassTimer(device: device) }
         var decisions: [[String: Any]] = []
         for i in 0..<frames {
             let name = String(format: "%03d", i)
             let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent("in-\(name).u8")))
             let result = try probe.frame(codes: codes, width: width, height: height, configuration: configuration)
+            _ = probe.passTimer?.takeResults()
             if !arguments.contains("--timing") {
                 try result.luma.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("out-\(name).f32"))
                 try result.average.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("avg-\(name).f32"))

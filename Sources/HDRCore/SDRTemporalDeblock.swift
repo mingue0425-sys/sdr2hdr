@@ -171,8 +171,14 @@ final class TemporalDeblockEngine {
         var cells = UInt32(r.cellsX * r.cellsY)
 
         // Decisions: motion, predictor choice, cut test, cell state, medians, path.
-        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw HDRProcessorError.commandEncoderCreationFailed }
+        var encoder = try makeEncoder(commandBuffer, pass: "begin")
         encoder.label = "temporal deblock decisions"
+        // Probe only (passTimer set): a new encoder per pass, so each pass gets its own GPU timestamps.
+        func pass(_ name: String) throws {
+            guard passTimer != nil else { return }
+            encoder.endEncoding()
+            encoder = try makeEncoder(commandBuffer, pass: name)
+        }
         func threads(_ grid: MTLSize, _ pipeline: MTLComputePipelineState) {
             encoder.setComputePipelineState(pipeline)
             encoder.dispatchThreads(grid, threadsPerThreadgroup: context.threadgroupSize(for: pipeline))
@@ -215,6 +221,7 @@ final class TemporalDeblockEngine {
         }
         if !restart {
             // Profiles of the frame and the running average, global and tile motion.
+            try pass("column and row sums")
             encoder.setTexture(y, index: 0)
             encoder.setTexture(average, index: 1)
             encoder.setBuffer(r.columnSums, offset: 0, index: 0)
@@ -222,6 +229,7 @@ final class TemporalDeblockEngine {
             encoder.setBuffer(r.rowSums, offset: 0, index: 0)
             threads(MTLSize(width: r.height, height: r.tilesX, depth: 1), pipelines.rowSums)
             encoder.memoryBarrier(scope: .buffers)
+            try pass("profiles")
             encoder.setBuffer(r.columnSums, offset: 0, index: 0)
             encoder.setBuffer(r.rowSums, offset: 0, index: 1)
             encoder.setBuffer(r.profiles, offset: 0, index: 2)
@@ -229,11 +237,13 @@ final class TemporalDeblockEngine {
             encoder.setBuffer(record, offset: 0, index: 4)
             threads(MTLSize(width: r.width + r.height, height: 1, depth: 1), pipelines.profiles)
             encoder.memoryBarrier(scope: .buffers)
+            try pass("global shift")
             encoder.setComputePipelineState(pipelines.globalShift)
             encoder.setBuffer(r.profiles, offset: 0, index: 0)
             encoder.setBuffer(record, offset: 0, index: 1)
             encoder.setBytes(&dims, length: dimsLength, index: 2)
             encoder.dispatchThreadgroups(MTLSize(width: 2, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 160, height: 1, depth: 1))
+            try pass("tile match")
             encoder.setBuffer(r.columnSums, offset: 0, index: 0)
             encoder.setBuffer(r.rowSums, offset: 0, index: 1)
             encoder.setBuffer(r.tileShifts, offset: 0, index: 2)
@@ -242,6 +252,7 @@ final class TemporalDeblockEngine {
             threads(MTLSize(width: r.tilesX * r.tilesY, height: 2, depth: 1), pipelines.tileMatch)
             encoder.memoryBarrier(scope: .buffers)
             // Predictor choice per cell, then the cut test counts.
+            try pass("candidates")
             encoder.setTexture(y, index: 0)
             encoder.setTexture(average, index: 1)
             encoder.setBuffer(record, offset: 0, index: 0)
@@ -250,14 +261,17 @@ final class TemporalDeblockEngine {
             encoder.setBuffer(r.choice, offset: 0, index: 3)
             threads(cellGrid, pipelines.candidates)
             encoder.memoryBarrier(scope: .buffers)
+            try pass("cut test")
             encoder.setBuffer(r.stats, offset: 0, index: 0)
             encoder.setBuffer(r.choice, offset: 0, index: 1)
             encoder.setBuffer(record, offset: 0, index: 2)
             encoder.setBytes(&dims, length: dimsLength, index: 3)
             threads(cellGrid, pipelines.cutTest)
             encoder.memoryBarrier(scope: .buffers)
+            try pass("median of the old noise")
             median(of: stateIn, slot: 0)
         }
+        try pass("cell state")
         encoder.setBuffer(r.stats, offset: 0, index: 0)
         encoder.setBuffer(r.choice, offset: 0, index: 1)
         encoder.setBuffer(stateIn, offset: 0, index: 2)
@@ -269,8 +283,10 @@ final class TemporalDeblockEngine {
         encoder.setBytes(&dims, length: dimsLength, index: 8)
         threads(cellGrid, pipelines.cellState)
         encoder.memoryBarrier(scope: .buffers)
+        try pass("median of the new noise")
         median(of: stateOut, slot: 1)
         var entryCount = UInt32(table.entries.count)
+        try pass("flags")
         encoder.setComputePipelineState(pipelines.flags)
         encoder.setBuffer(record, offset: 0, index: 0)
         encoder.setBuffer(table.buffer, offset: 0, index: 1)
@@ -280,8 +296,13 @@ final class TemporalDeblockEngine {
         encoder.endEncoding()
 
         // Average update, the branch pyramid (clean: y, single-frame gate; grain: A, cells gate), S and W, hold, output.
-        guard let filter = commandBuffer.makeComputeCommandEncoder() else { throw HDRProcessorError.commandEncoderCreationFailed }
+        var filter = try makeEncoder(commandBuffer, pass: "A update")
         filter.label = "temporal deblock filter"
+        func filterPass(_ name: String) throws {
+            guard passTimer != nil else { return }
+            filter.endEncoding()
+            filter = try makeEncoder(commandBuffer, pass: name)
+        }
         filter.setComputePipelineState(pipelines.update)
         filter.setTexture(y, index: 0)
         filter.setTexture(average, index: 1)
@@ -297,6 +318,7 @@ final class TemporalDeblockEngine {
         var partialCount = UInt32(((r.width + 15) / 16) * ((r.height + 15) / 16))
         for (i, entry) in table.entries.enumerated() {
             let grain = entry.branch == 1
+            try filterPass(Self.passName(entry, grain: grain))
             switch entry.kind {
             case .cellStats:
                 if grain {
@@ -355,6 +377,7 @@ final class TemporalDeblockEngine {
                 }
             }
             let texture = outputs[recordIndex]
+            try filterPass("output texture")
             filter.setComputePipelineState(pipelines.output)
             filter.setTexture(y, index: 0)
             filter.setTexture(next, index: 1)
@@ -376,6 +399,36 @@ final class TemporalDeblockEngine {
         return Frame(average: next, plane: r.plane, smooth: r.smooth, held: r.held, confidence: r.confidence, record: record,
                      output: output, index: frameIndex - 1,
                      encodeMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+    }
+
+    /// Probe only: when set, every pass is its own compute encoder with GPU timestamps (GPUPassTimer).
+    var passTimer: GPUPassTimer?
+
+    private func makeEncoder(_ commandBuffer: MTLCommandBuffer, pass name: String) throws -> MTLComputeCommandEncoder {
+        let encoder = passTimer.map { commandBuffer.makeComputeCommandEncoder(descriptor: $0.descriptor(name)) }
+            ?? commandBuffer.makeComputeCommandEncoder()
+        guard let encoder else { throw HDRProcessorError.commandEncoderCreationFailed }
+        return encoder
+    }
+
+    private static func passName(_ entry: Branch, grain: Bool) -> String {
+        let branch = entry.branch == 2 ? "" : (grain ? "grain " : "clean ")
+        switch entry.kind {
+        case .cellStats: return branch + "cell stats"
+        case .reduce(let from): return branch + "reduce from \(from)"
+        case .corners(let level): return branch + "corners \(level)"
+        case .smoothHold: return "smooth and hold"
+        case .holdFinal: return "hold final"
+        }
+    }
+
+    /// Probe only: threadgroup size per pipeline as dispatchThreads uses it (MetalContext.threadgroupSize).
+    func pipelineThreadgroups() -> [(name: String, threadgroup: String, executionWidth: Int, maxThreads: Int)] {
+        Mirror(reflecting: pipelines).children.compactMap { child in
+            guard let name = child.label, let p = child.value as? MTLComputePipelineState else { return nil }
+            let t = context.threadgroupSize(for: p)
+            return (name, "\(t.width)x\(t.height)", p.threadExecutionWidth, p.maxTotalThreadsPerThreadgroup)
+        }
     }
 
     private func encodeSmoothHold(_ encoder: MTLComputeCommandEncoder, r: Resources, y: MTLTexture, average: MTLTexture,
@@ -540,6 +593,12 @@ public final class HDRTemporalDeblockProbe {
     }
 
     public var allocatedBytes: Int { engine.allocatedBytes }
+
+    /// One encoder per pass with GPU timestamps (to check that the timed encoding computes the same frame).
+    public var passTimer: GPUPassTimer? {
+        get { engine.passTimer }
+        set { engine.passTimer = newValue }
+    }
 
     /// Returns (deblocked codes, the running average after the frame, the decisions as JSON-ready values).
     public func frame(codes: [UInt8], width: Int, height: Int, configuration: HDRConfiguration, restart: Bool = false)

@@ -145,6 +145,51 @@ waits once per frame after commit to time it. Other apps used 3-18% of the GPU b
 The last two are within run-to-run noise (about +-0.5 ms). Halving the traffic took 2.8 ms off; the remaining 18.6 ms
 are far over a 10 ms share for everything we add, so traffic is not the main cost any more.
 
+### Per pass, f065945 (measured at c1e96eb + the pass timer; the deblock code is unchanged)
+
+`HDRSample --temporal-probe .build/tmp/deblock-eval/probe4k --whole-frame --passes`: the same 60 frames, with two
+more panels whose passes are timed one by one (`GPUPassTimer`: every pass its own compute encoder with GPU
+timestamps at its start and end; the main encoder is timed as one pass). Median of three rounds of the per-pass p50;
+20 frames ran the clean path and 35 the grain path. The timed encoding computes the same frames (all 7 parity
+sequences bit-identical with and without `--passes`). Splitting into about 30 encoders costs about 0.3 ms in the sum
+of the passes and 0.6-0.8 ms of whole-frame time, so each pass may read a little high.
+
+Untimed, the deblock adds 17.1 ms (clean) and 18.8 ms (grain) to the 6.19 ms frame; the timed passes add up to 17.4
+and 19.1 ms. (The 18.6 ms above is the p50 over both paths.)
+
+Bytes are footprints at 3840 x 2160 from the formats (y r8 1 B, A r16Unorm 2 B, S/W and held r32Uint 4 B, per-cell
+records 16 B for 129,600 cells, atlas rgba32Float), not from counters: what a pass touches at least once. Reads
+repeated through the cache are counted once and noted where large.
+
+| Pass | Clean ms | Grain ms | Threads x threadgroup | Reads (MB) | Writes (MB) |
+| --- | --- | --- | --- | --- | --- |
+| **smooth and hold** | **6.54** | **6.52** | per pixel, 16 x 16 | S/W 33.2, held 33.2, y 8.3 or A 16.6, atlas and corners 3 (up to 4 levels x 8 texel reads per pixel) | held 33.2, S/W 33.2 |
+| **candidates** | **4.72** | **4.72** | per 8x8 cell (129,600), 32 x 8 | y 8.3, A 16.6 (each cell reads its 64 y and A twice per candidate, 1-3 candidates: 100-150 MB through the cache) | stats and choice 4.1 |
+| grain cell stats | - | 2.12 | per cell, 8 x 8 (indirect) | A 16.6 (twice: mean, then the plane fit), gate 1.0 | atlas, atlas2, plane 6.2 |
+| column and row sums | 1.75 | 1.76 | per column x 64-row band and per row x 64-column band, 32 x 8 | y 8.3 and A 16.6, each twice: 49.8 | 2.1 |
+| A update | 0.98 | 0.72 | per pixel, 32 x 8 | y 8.3, A 16.6, cell records 6.2 | A 16.6 |
+| tile match | 0.96 | 0.96 | 2 x 2,040 tiles, 32 x 8 | sums 2.1 (17 shifts x 63 samples per thread, about 100 MB through the cache) | 0.02 |
+| medians (old and new noise) | 0.85 | 0.73 | histogram per cell 32 x 8; find: 1 threadgroup of 1,024 | cell state 2.1 x 2, histogram 0.8 | histogram 0.8 |
+| clean cell stats | 0.28 | - | per cell, 8 x 8 (indirect) | y 8.3 | atlas 2.1 |
+| main encoder, extra over off | 0.52 | 0.70 | (the main kernel's own grid) | S/W 33.2, held 33.2; grain also A 16.6, plane 2.1, confidence 0.5 | - |
+| global shift | 0.41 | 0.41 | 2 threadgroups x 160 | profiles 0.05 | - |
+| reduce + corners, 4 levels | 0.13 | 0.20 | per group or corner, 8 x 8 (indirect) | atlas levels 0.7 | 0.7 |
+| cell state | 0.11 | 0.10 | per cell, 32 x 8 | stats, choice, state 6.2 | state, cell update, gate, confidence 5.7 |
+| cut test, profiles, hold final, begin, flags | 0.14 | 0.14 | per cell / per profile sample / 1 x 256 / 1 thread | 6 | < 0.1 |
+| zero-threadgroup dispatches of the branch not taken | 0.03 | 0.03 | (9 empty encoders) | - | - |
+| **Total** | **17.4** | **19.1** | | about 280 / 315 | about 100 / 105 |
+
+What this says:
+- Two passes are 60% of the cost: smooth and hold (6.5 ms) and candidates (4.7 ms). Grain cell stats (2.1 ms) and
+  the two profile sums (1.75 ms) come next. The decision passes before the filter take 8.8-8.9 ms on either path.
+- None of them runs near the memory bandwidth: smooth and hold moves about 150 MB in 6.5 ms (23 GB/s), the
+  profile sums 52 MB in 1.75 ms. So halving the state (8619c14) helped little, as seen above.
+- Candidates, grain cell stats and tile match give one thread a whole serial loop (a cell's 64 pixels, twice per
+  candidate; 17 shifts x 63 samples): few threads, long dependent loops. Row sums read 64 pixels along a row per
+  thread, so a SIMD group reads 32 different rows at once.
+- Smooth and hold samples up to four pyramid levels per pixel (8 texel reads each) and reads and writes two r32Uint
+  textures in place.
+
 ### Engine alone, with and without CPU sync (before the steps above)
 
 `HDRSample --temporal-probe .build/tmp/deblock-eval/probe4k --timing`: 90 frames of `sdr_t600` from 1 s
