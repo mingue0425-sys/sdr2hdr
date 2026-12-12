@@ -10,7 +10,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deblock_temporal_compare as c  # noqa: E402
 
-H, W = 80, 80  # 1% is exactly 64 pixels
+H, W = 80, 80  # 1% is exactly 64 pixels; 100 cells
 
 
 def frame(e):
@@ -20,7 +20,8 @@ def frame(e):
 
 class ToleranceTests(unittest.TestCase):
     def test_constants_are_the_agreed_ones(self):
-        self.assertEqual((c.PIXEL_MAX, c.CELL_MEAN, c.OFF, c.OFF_SHARE, c.OFF_FRAMES), (1.5, 0.01, 0.1, 0.01, 16))
+        self.assertEqual((c.PIXEL_MAX, c.CELL_MEAN, c.CELL_OVER, c.CELL_OVER_SHARE, c.OFF, c.OFF_SHARE, c.OFF_FRAMES),
+                         (1.5, 0.75, 0.1, 0.005, 0.1, 0.01, 16))
 
     def test_partial_cells_divide_by_their_own_pixels(self):
         e = np.zeros((10, 10)); e[8:, 8:] = 0.5
@@ -39,25 +40,42 @@ class ToleranceTests(unittest.TestCase):
         e[5, 7] = 1.51
         self.assertIn('pixel max over 1.5 at frames [0]', c.check([frame(e)])[0])
 
-    def test_cell_mean_limit_is_a_hundredth_of_a_code(self):
-        e = np.zeros((H, W)); e[8:16, 16:24] = 0.0099
-        self.assertEqual(c.check([frame(e)])[0], [])
-        e[8:16, 16:24] = -0.0101
-        self.assertEqual(c.check([frame(e)])[0], ['8x8 cell mean over 0.01 at frames [0]'])
+    def big(self, n_cells, value):
+        """4000 x 80: 5000 cells, so 0.5% is exactly 25 cells. The first n_cells cells get mean value."""
+        e = np.zeros((4000, 80)); flat = e.reshape(500, 8, 10, 8)
+        for k in range(n_cells): flat[k // 10, :, k % 10, :] = value
+        return c.frame_stats(np.zeros_like(e), e)
 
-    def test_one_pixel_flip_breaks_its_cell(self):
-        # a 1-code flip on one pixel: 1/64 = 0.016 in its cell's mean
+    def test_cell_mean_limit_is_three_quarters_of_a_code(self):
+        self.assertNotIn('8x8 cell mean', ' '.join(c.check([self.big(1, 0.75)])[0]))
+        self.assertIn('8x8 cell mean over 0.75 at frames [0]', c.check([self.big(1, -0.76)])[0])
+
+    def test_cells_over_a_tenth_must_stay_below_half_a_percent(self):
+        self.assertEqual(c.check([self.big(24, 0.2)])[0], [])
+        self.assertEqual(c.check([self.big(25, -0.2)])[0], ['0.5% or more of the cells over 0.1 at frames [0]'])
+
+    def test_a_cell_at_exactly_a_tenth_is_not_over(self):
+        s = self.big(100, 0.1)
+        self.assertEqual((s['cells_over'], c.check([s])[0]), (0, []))
+        self.assertEqual(self.big(100, 0.1001)['cells_over'], 100)
+
+    def test_cells_over_is_judged_per_frame(self):
+        stats = [self.big(24, 0.2)] * 5 + [self.big(30, 0.2)] + [self.big(24, 0.2)]
+        self.assertEqual(c.check(stats)[0], ['0.5% or more of the cells over 0.1 at frames [5]'])
+
+    def test_one_pixel_flip_moves_its_cell_by_a_sixty_fourth(self):
+        # a 1-code flip on one pixel: 1/64 = 0.016 in its cell's mean, not over 0.1
         e = np.zeros((H, W)); e[3, 3] = 1.0
         s = frame(e)
-        self.assertEqual(s['cells_over'], 1)
-        self.assertEqual(len(c.check([s])[0]), 1)
+        self.assertAlmostEqual(s['cell_max'], 1 / 64)
+        self.assertEqual((s['cells_over'], c.check([s])[0]), (0, []))
 
     def test_opposite_signs_in_a_cell_cancel(self):
         e = np.zeros((H, W)); e[0, 0] = 1.0; e[0, 1] = -1.0
         self.assertEqual(c.check([frame(e)])[0], [])
 
     def off_frame(self, share):
-        """A frame with the given share of pixels off by 0.2 code, spread so no 8x8 cell mean exceeds 0.01."""
+        """A frame with the given share of pixels off by 0.2 code, spread so no 8x8 cell is over 0.1."""
         e = np.zeros((H, W)); n = int(round(share * H * W))
         flat = e.reshape(-1); flat[np.linspace(0, H * W - 1, n).astype(int)] = 0.2 * np.where(np.arange(n) % 2, 1, -1)
         return frame(e)

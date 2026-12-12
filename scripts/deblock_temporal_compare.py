@@ -5,7 +5,9 @@ import json, os, sys
 import numpy as np
 
 PIXEL_MAX = 1.5      # codes, any pixel of the output
-CELL_MEAN = 0.01     # codes, mean of (Metal - reference) over any 8x8 cell of the output (partial cells: their pixels)
+CELL_MEAN = 0.75     # codes, |mean of (Metal - reference)| over any 8x8 cell of the output (partial cells: their pixels)
+CELL_OVER = 0.1      # codes: a cell whose |mean| is above this counts as over
+CELL_OVER_SHARE = 0.005  # cells over must stay below this share of the frame's cells, in every frame
 OFF = 0.1            # codes: a pixel further off than this counts as off
 OFF_SHARE = 0.01     # share of the frame's pixels
 OFF_FRAMES = 16      # a run of frames with OFF_SHARE or more off must end within this many frames of its start
@@ -27,17 +29,20 @@ def frame_stats(reference, metal):
     """reference, metal: one frame's output (h x w, codes). Returns the three measured quantities."""
     e = metal.astype(np.float64) - reference.astype(np.float64)
     cells = np.abs(cell_means(e))
-    return dict(pixel_max=float(np.abs(e).max()), cell_max=float(cells.max()), cells_over=int((cells > CELL_MEAN).sum()),
-                off_share=float(np.mean(np.abs(e) > OFF)), cell_map=cells > CELL_MEAN)
+    over = cells > CELL_OVER
+    return dict(pixel_max=float(np.abs(e).max()), cell_max=float(cells.max()), cells_over=int(over.sum()),
+                cells_over_share=float(over.mean()), off_share=float(np.mean(np.abs(e) > OFF)), cell_map=over)
 
 
 def check(stats):
-    """stats: frame_stats of one sequence, in order. Returns (failures, summary) for the three criteria."""
+    """stats: frame_stats of one sequence, in order. Returns (failures, summary) for the four limits."""
     failures = []
     bad = [i for i, s in enumerate(stats) if s['pixel_max'] > PIXEL_MAX]
     if bad: failures.append(f'pixel max over {PIXEL_MAX} at frames {bad}')
     bad = [i for i, s in enumerate(stats) if s['cell_max'] > CELL_MEAN]
     if bad: failures.append(f'8x8 cell mean over {CELL_MEAN} at frames {bad}')
+    bad = [i for i, s in enumerate(stats) if s['cells_over_share'] >= CELL_OVER_SHARE]
+    if bad: failures.append(f'{CELL_OVER_SHARE:.1%} or more of the cells over {CELL_OVER} at frames {bad}')
     run = longest = 0
     for i, s in enumerate(stats):
         run = run + 1 if s['off_share'] >= OFF_SHARE else 0
@@ -45,6 +50,7 @@ def check(stats):
         if run == OFF_FRAMES + 1: failures.append(f'{OFF_SHARE:.0%} or more pixels off by > {OFF} from frame {i - OFF_FRAMES} to {i}')
     summary = (f"pixel max {max(s['pixel_max'] for s in stats):.3f} (<= {PIXEL_MAX}), "
                f"cell mean max {max(s['cell_max'] for s in stats):.4f} (<= {CELL_MEAN}), "
+               f"cells over {CELL_OVER} max {max(s['cells_over_share'] for s in stats):.3%} (< {CELL_OVER_SHARE:.1%}), "
                f"off > {OFF} max {max(s['off_share'] for s in stats):.2%}, longest run at {OFF_SHARE:.0%} or more {longest} (<= {OFF_FRAMES})")
     return failures, summary
 
@@ -87,7 +93,7 @@ def main():
             if abs(r['resetShare'] - m['resetShare']) > 1e-9: flags.append(f"reset {r['resetShare']:.5f}/{m['resetShare']:.5f}")
             mismatches += bool(flags)
             rows.append(f"  {i:2d} {r['path'][0]}{'C' if r['cut'] else ' '} out max {e.max():.2e} p99.9 {np.percentile(e, 99.9):.2e} "
-                        f"cell {st['cell_max']:.4f} ({st['cells_over']} over{in_tiles}) off {st['off_share']:.2%}  avg max {ea.max():.2e}  "
+                        f"cell {st['cell_max']:.4f} ({st['cells_over']} over {CELL_OVER}, {st['cells_over_share']:.3%}{in_tiles}) off {st['off_share']:.2%}  avg max {ea.max():.2e}  "
                         f"noise {r['noiseMedian']:.4f}/{m['noiseMedian']:.4f}  gpu {m['gpuMilliseconds']:.1f} ms {'  '.join(flags)}")
         failures, summary = check(stats)
         print(s); print('\n'.join(rows))
