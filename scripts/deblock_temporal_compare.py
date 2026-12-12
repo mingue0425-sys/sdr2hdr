@@ -103,7 +103,9 @@ def main():
                         f"cell {st['cell_max']:.4f} ({st['cells_over']} over {CELL_OVER}, {st['cells_over_share']:.3%}{in_tiles}) off {st['off_share']:.2%}  avg max {ea.max():.2e}  "
                         f"noise {r['noiseMedian']:.4f}/{m['noiseMedian']:.4f}  gpu {m['gpuMilliseconds']:.1f} ms {'  '.join(flags)}")
         failures, summary = check(stats)
-        print(s); print('\n'.join(rows))
+        if ref.get('level', 64) != met.get('level', 64):
+            failures.append(f"level {met.get('level', 64)} in Metal, {ref.get('level', 64)} in the reference")
+        print(f"{s} ({w} x {h}, level {ref.get('level', 64)})"); print('\n'.join(rows))
         print(f"  tolerance {'FAIL' if failures else 'pass'}: {summary}")
         for f in failures: print(f'    {f}')
         if failures: failed.append(s)

@@ -355,7 +355,8 @@ private func run(arguments: [String]) async throws {
         }
         var configuration = HDRConfiguration()
         configuration.sdrDeblockStrength = 1
-        configuration.sdrDeblockMaxLevel = Int(argumentValue("--level", in: arguments) ?? "64") ?? 64
+        // The cap: --level, else ref.json's "level" (scripts/deblock_temporal_parity.py), else 64.
+        configuration.sdrDeblockMaxLevel = argumentValue("--level", in: arguments).flatMap { Int($0) } ?? meta["level"] as? Int ?? 64
         configuration.sdrDeblockRangeCodes = 1
         configuration.sdrDeblockClampCodes = 1
         let probe = try HDRTemporalDeblockProbe(device: device)
@@ -384,7 +385,7 @@ private func run(arguments: [String]) async throws {
                 }
             }
         }
-        let json = try JSONSerialization.data(withJSONObject: ["decisions": decisions, "allocatedBytes": probe.allocatedBytes], options: [.prettyPrinted, .sortedKeys])
+        let json = try JSONSerialization.data(withJSONObject: ["decisions": decisions, "allocatedBytes": probe.allocatedBytes, "level": configuration.sdrDeblockMaxLevel], options: [.prettyPrinted, .sortedKeys])
         try json.write(to: out.appendingPathComponent("metal.json"))
         print("temporal probe: \(frames) frames \(width)x\(height), state \(probe.allocatedBytes / 1_000_000) MB")
         return

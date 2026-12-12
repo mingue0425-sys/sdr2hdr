@@ -109,6 +109,8 @@ Worst cell: the largest cell mean in size over the sequence. Cells over 0.1: the
 | inter-pan3-grain | 0.50 (15) | 0.562%, 81 cells (6); next 0.465% (7) | 1: frame 6 | pass |
 | inter-zoom-grain | 0.64 (14) | 0.562%, 81 cells (13); next 0.472% (6) | 1: frame 13 | pass |
 | 4K skyline, 33 frames (`.build/tmp/deblock-eval/sky_tol.py`) | 0.35 (18) | 0.065%, 6 cells (18) | - | pass |
+| odd-pan3-grain, 1003x565, 12 frames (added at 5d7ab0c) | 0.17 (10) | 0.022%, 2 cells (9) | - | pass |
+| ramp-steps-l128, level 128, 12 frames (added at 5d7ab0c) | 0.0052 (5) | 0 | - | pass |
 
 Criteria 1 and 3 pass everywhere: worst pixel 1.117 codes (zoom), at most 0.77% of pixels off by more than 0.1
 (inter-pan frame 6), so no run at 1% starts. With 0.01 code as the threshold for "off" instead, the pans and the
@@ -118,6 +120,13 @@ All 7 sequences and the skyline pass. The cell limit of 0.75 holds everywhere (l
 sequence has one frame at 0.5% or more (81 cells, 9 over the 0.5% line, well below 1%): that is the one frame
 allowed. Without the allowance (the limit as first revised) both failed on that frame. In inter-pan none of the 81
 cells lies in a tile whose shift differed from the reference; in the zoom 32 of the 81 do.
+
+The last two sequences joined the parity set after the candidates rewrite (56b4f5c), whose first version passed every
+other check but changed two partial cells of the odd-size sequence: no other input has partial cells, tiles or levels
+at the edges. odd-pan3-grain pans 3 px a frame over smooth shading with 1-code steps, grain 0.6. ramp-steps-l128 is
+the one input found where the 128 cap changes the output (all 12 frames differ from level 64); its ref.json records
+"level": 128, which `HDRSample --temporal-probe` uses when no --level is given, and the compare script fails a
+sequence whose Metal level differs. Both are made by the parity script (same bytes as the earlier .build/tmp inputs).
 
 ## Checks
 

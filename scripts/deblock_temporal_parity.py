@@ -3,6 +3,9 @@ input frames and every frame's output, running average and decisions, for HDRSam
 
 Usage: python3 -I scripts/deblock_temporal_parity.py REF_DIR OUT_DIR [SUNSET_SOURCE]
 Environment: SCENES=a,b to run only those scenes; VARIANT=128 for the 128 cap (default 64; HDRSample --level 128).
+odd-pan3-grain (1003 x 565: partial cells, tiles and levels at the right and bottom edges) and ramp-steps-l128 (the one
+input found where level 128 changes the output; always run with the 128 cap) are made here, not by synthetic.py.
+ref.json records the cap as "level"; HDRSample --temporal-probe uses it when --level is not given.
 """
 import json, os, subprocess, sys
 import numpy as np
@@ -22,6 +25,20 @@ def tile_logged(frame, average, tile=64, reach=8, min_gain=0.2):
     return vy, vx
 motion.global_motion_px, motion.tile_motion = global_logged, tile_logged
 
+def odd_frames(h=565, w=1003, n=12):
+    """1003 x 565, 12 frames: smooth shading with 1-code steps every 200 px, panning 3 px a frame, grain 0.6."""
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[0:h + 64, 0:w + 64]
+    base = 100 + 40 * np.sin(xx / 37.0) * np.cos(yy / 53.0) + np.floor(xx / 200.0)
+    return [base[16 + (i % 3):16 + (i % 3) + h, 3 * i:3 * i + w] + rng.normal(0, 0.6, (h, w)) for i in range(n)]
+
+def ramp_frames(h=720, w=1280, n=12):
+    """1280 x 720, 12 frames: 1-code steps every 320 px across and 240 px down, drifting 2 px a frame, no grain."""
+    yy, xx = np.mgrid[0:h, 0:w]
+    return [90 + np.floor((xx + 2 * i) / 320.0) + np.floor(yy / 240.0) for i in range(n)]
+
+made = {'odd-pan3-grain': (odd_frames, None), 'ramp-steps-l128': (ramp_frames, '128')}
+
 def sky_frames(path, n=24, crop=(1408, 288, 1024, 576), start=2.0):
     x, y, w, h = crop
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(start), '-i', path, '-frames:v', str(n), '-vf', f'crop={w}:{h}:{x}:{y}',
@@ -38,13 +55,16 @@ scenes = {
 }
 only = os.environ.get('SCENES')
 summary = {}
-items = [(k, v) for k, v in scenes.items() if not only or k in only.split(',')]
+items = [(k, v) for k, v in list(scenes.items()) + list(made.items()) if not only or k in only.split(',')]
 if sunset and (not only or 'sky-sunset' in only.split(',')):
     items.append(('sky-sunset', None))
 for name, scene in items:
-    frames = sky_frames(sunset) if scene is None else synthetic.make_sequence(frames=16, **scene)[0]
+    variant = os.environ.get('VARIANT', '64')
+    if scene is None: frames = sky_frames(sunset)
+    elif isinstance(scene, tuple): frames = scene[0](); variant = scene[1] or variant
+    else: frames = synthetic.make_sequence(frames=16, **scene)[0]
     d = os.path.join(out_dir, name); os.makedirs(d, exist_ok=True)
-    t = motion.MotionDeblock(variant=os.environ.get('VARIANT', '64'))
+    t = motion.MotionDeblock(variant=variant)
     decisions = []
     for i, f in enumerate(frames):
         f = np.rint(np.clip(f, 0, 255))
@@ -58,7 +78,8 @@ for name, scene in items:
                               globalShift=log.get('global'), tiles=log.get('tiles'), movedShare=t.moved_share[-1],
                               resetShare=t.reset_share[-1], noiseMedian=float(np.median(t.noise)),
                               noiseCountMax=float(t.noise_count.max())))
-    json.dump(dict(width=int(frames[0].shape[1]), height=int(frames[0].shape[0]), frames=len(frames), decisions=decisions),
+    json.dump(dict(width=int(frames[0].shape[1]), height=int(frames[0].shape[0]), frames=len(frames), level=int(variant),
+                   decisions=decisions),
               open(os.path.join(d, 'ref.json'), 'w'), indent=1)
     summary[name] = [x['path'][0] + ('C' if x['cut'] else '') for x in decisions]
     print(name, ' '.join(summary[name]), flush=True)
