@@ -6838,49 +6838,61 @@ inline float2 temporalUnpack(uint v) {
     return float2(float(v & 0xffffu) / 257.0f, float(v >> 16) / 65535.0f);
 }
 
-kernel void sdrTemporalColumnSums(
-    texture2d<float, access::read> yTexture [[texture(0)]],
-    texture2d<float, access::read> average [[texture(1)]],
-    device float2* sums [[buffer(0)]],
-    uint2 gid [[thread_position_in_grid]]
-) {
-    uint width = yTexture.get_width();
-    uint height = yTexture.get_height();
-    if (gid.x >= width || gid.y >= (height + 63u) / 64u) {
-        return;
-    }
-    uint y1 = min(gid.y * 64u + 64u, height);
-    float sy = 0.0f;
-    float sd = 0.0f;
-    for (uint y = gid.y * 64u; y < y1; ++y) {
-        float code = rint(yTexture.read(uint2(gid.x, y)).r * 255.0f);
-        sy += code;
-        sd += average.read(uint2(gid.x, y)).r * 255.0f - code;
-    }
-    sums[gid.y * width + gid.x] = float2(sy, sd);
-}
+// Column and row sums of the frame and the running average over 64x64 tiles, one threadgroup of 64 per tile,
+// each texel read once. Thread t walks column t of the tile down in strips of 8 rows, adding to its column sums top
+// to bottom as it reads, and puts the strip's codes and A in threadgroup memory; then threads 0-7 sum the strip's
+// rows left to right (strips of 4, 8, 16, 32 rows: 1.13, 1.15, 1.18, 1.66 ms at 4K). Order and expressions are those of the former per-column and per-row kernels (bit-identical).
+// Column sums are laid out columnSums[band * width + x] per 64-row band, row sums rowSums[b * height + y] per 64-column
+// band b.
+constant uint kSumsStrip = 8u;
+constant uint kSumsStride = 65u;
 
-// Per 64-column band b, the row sums over the band's columns, laid out sums[b * height + y].
-kernel void sdrTemporalRowSums(
+kernel void sdrTemporalSums(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> average [[texture(1)]],
-    device float2* sums [[buffer(0)]],
-    uint2 gid [[thread_position_in_grid]]
+    device float2* columnSums [[buffer(0)]],
+    device float2* rowSums [[buffer(1)]],
+    uint2 tile [[threadgroup_position_in_grid]],
+    uint lane [[thread_index_in_threadgroup]]
 ) {
+    threadgroup uchar codes[kSumsStrip * kSumsStride];
+    threadgroup float averages[kSumsStrip * kSumsStride];
     uint width = yTexture.get_width();
     uint height = yTexture.get_height();
-    if (gid.x >= height || gid.y >= (width + 63u) / 64u) {
-        return;
+    uint2 origin = tile * 64u;
+    uint w = min(64u, width - origin.x);
+    uint h = min(64u, height - origin.y);
+    float cy = 0.0f;
+    float cd = 0.0f;
+    for (uint y0 = 0u; y0 < h; y0 += kSumsStrip) {
+        uint rows = min(kSumsStrip, h - y0);
+        if (lane < w) {
+            for (uint j = 0u; j < rows; ++j) {
+                uint2 p = uint2(origin.x + lane, origin.y + y0 + j);
+                float code = rint(yTexture.read(p).r * 255.0f);
+                float a = average.read(p).r;
+                cy += code;
+                cd += a * 255.0f - code;
+                codes[j * kSumsStride + lane] = uchar(code);
+                averages[j * kSumsStride + lane] = a;
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (lane < rows) {
+            float sy = 0.0f;
+            float sd = 0.0f;
+            for (uint x = 0u; x < w; ++x) {
+                float code = float(codes[lane * kSumsStride + x]);
+                sy += code;
+                sd += averages[lane * kSumsStride + x] * 255.0f - code;
+            }
+            rowSums[tile.x * height + origin.y + y0 + lane] = float2(sy, sd);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
     }
-    uint x1 = min(gid.y * 64u + 64u, width);
-    float sy = 0.0f;
-    float sd = 0.0f;
-    for (uint x = gid.y * 64u; x < x1; ++x) {
-        float code = rint(yTexture.read(uint2(x, gid.x)).r * 255.0f);
-        sy += code;
-        sd += average.read(uint2(x, gid.x)).r * 255.0f - code;
+    if (lane < w) {
+        columnSums[tile.y * width + origin.x + lane] = float2(cy, cd);
     }
-    sums[gid.y * height + gid.x] = float2(sy, sd);
 }
 
 

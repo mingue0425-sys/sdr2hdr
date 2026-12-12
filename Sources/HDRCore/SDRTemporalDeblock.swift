@@ -50,7 +50,7 @@ final class TemporalDeblockEngine {
     }
 
     private struct Pipelines {
-        let begin, columnSums, rowSums, profiles, globalShift, tileMatch, candidates, cutTest: MTLComputePipelineState
+        let begin, sums, profiles, globalShift, tileMatch, candidates, cutTest: MTLComputePipelineState
         let medianClear, medianHistHigh, medianFindHigh, medianHistLow, medianFindLow, cellState, flags: MTLComputePipelineState
         let update, cellStats, reduce, corners, smoothHold, holdFinal, output: MTLComputePipelineState
         let cleanCellStats, cleanReduce, cleanCorners: MTLComputePipelineState
@@ -103,8 +103,8 @@ final class TemporalDeblockEngine {
             throw HDRProcessorError.shaderFunctionMissing("sdrDeblockCellStats/Reduce/Corners")
         }
         pipelines = Pipelines(
-            begin: try make("sdrTemporalBegin"), columnSums: try make("sdrTemporalColumnSums"),
-            rowSums: try make("sdrTemporalRowSums"), profiles: try make("sdrTemporalProfiles"),
+            begin: try make("sdrTemporalBegin"), sums: try make("sdrTemporalSums"),
+            profiles: try make("sdrTemporalProfiles"),
             globalShift: try make("sdrTemporalGlobalShift"), tileMatch: try make("sdrTemporalTileMatch"),
             candidates: try make("sdrTemporalCandidates"), cutTest: try make("sdrTemporalCutTest"),
             medianClear: try make("sdrTemporalMedianClear"), medianHistHigh: try make("sdrTemporalMedianHistHigh"),
@@ -225,9 +225,10 @@ final class TemporalDeblockEngine {
             encoder.setTexture(y, index: 0)
             encoder.setTexture(average, index: 1)
             encoder.setBuffer(r.columnSums, offset: 0, index: 0)
-            threads(MTLSize(width: r.width, height: r.tilesY, depth: 1), pipelines.columnSums)
-            encoder.setBuffer(r.rowSums, offset: 0, index: 0)
-            threads(MTLSize(width: r.height, height: r.tilesX, depth: 1), pipelines.rowSums)
+            encoder.setBuffer(r.rowSums, offset: 0, index: 1)
+            encoder.setComputePipelineState(pipelines.sums)
+            encoder.dispatchThreadgroups(MTLSize(width: r.tilesX, height: r.tilesY, depth: 1),
+                                         threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
             encoder.memoryBarrier(scope: .buffers)
             try pass("profiles")
             encoder.setBuffer(r.columnSums, offset: 0, index: 0)
