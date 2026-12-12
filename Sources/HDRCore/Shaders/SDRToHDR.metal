@@ -6753,6 +6753,29 @@ inline float2 deblockLevelSample(texture2d<float, access::read> atlas, texture2d
     return float2(value, weight);
 }
 
+// deblockLevelSample from a tile's 4x4 windows (sdrTemporalSmoothHold): window index 0 is the lowest i0 of the tile
+// at this level, atlas entries clamped as in deblockLevelSample, corner entries at q = i0 + 1.
+inline float2 deblockLevelSampleTile(threadgroup const float* atlasWindow, threadgroup const float* cornerWindow,
+                                     uint2 gid, uint2 origin, uint level) {
+    float2 t = (float2(gid) + 0.5f) / float(level) - 0.5f;
+    float2 base = floor(t);
+    float2 f = t - base;
+    int2 i0 = int2(base);
+    int2 i0min = int2(floor((float2(origin) + 0.5f) / float(level) - 0.5f));
+    uint2 d = uint2(i0 - i0min);
+    float m00 = atlasWindow[d.y * 4u + d.x];
+    float m10 = atlasWindow[d.y * 4u + d.x + 1u];
+    float m01 = atlasWindow[(d.y + 1u) * 4u + d.x];
+    float m11 = atlasWindow[(d.y + 1u) * 4u + d.x + 1u];
+    float value = mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);
+    float c00 = cornerWindow[d.y * 4u + d.x];
+    float c10 = cornerWindow[d.y * 4u + d.x + 1u];
+    float c01 = cornerWindow[(d.y + 1u) * 4u + d.x];
+    float c11 = cornerWindow[(d.y + 1u) * 4u + d.x + 1u];
+    float weight = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+    return float2(value, weight);
+}
+
 // Deblocked stored value (0...1 like centre) or a negative number when no level acts here (the caller then runs
 // dequantize as today). Top-down with early exit: result = w_top v_top + (1 - w_top) (w_next v_next + ...) + rest
 // x centre, which equals the reference's bottom-up mix. A flat sky interior stops at the first level.
@@ -7697,8 +7720,35 @@ kernel void sdrTemporalSmoothHold(
     uint2 tgCount [[threadgroups_per_grid]]
 ) {
     threadgroup float2 shared[256];
+    // Per level, the 4x4 atlas values and 4x4 corner values this 16x16 tile can read, loaded once by the first
+    // 32 threads per level (slot s = level maxLevel >> s), so each pixel reads threadgroup memory instead of 8
+    // texture reads per level. Same values and the same arithmetic as deblockLevelSample: bit-identical.
+    threadgroup float levelAtlas[5 * 16];
+    threadgroup float levelCorners[5 * 16];
     uint2 frameSize = uint2(centreTexture.get_width(), centreTexture.get_height());
     bool holds = f.holdActive != 0u;
+    uint cellRows = deblockGroups(frameSize.y, 8u);
+    uint2 origin = tg * 16u;
+    {
+        uint slot = tid >> 5;
+        uint level = uint(modes.x) >> slot;
+        if (slot < 5u && level >= 8u) {
+            uint a = tid & 3u;
+            uint b = (tid >> 2) & 3u;
+            int2 groups = int2(int(deblockGroups(frameSize.x, level)), int(deblockGroups(frameSize.y, level)));
+            int2 i0min = int2(floor((float2(origin) + 0.5f) / float(level) - 0.5f));
+            if (((tid >> 4) & 1u) == 0u) {
+                int2 g = clamp(i0min + int2(int(a), int(b)), int2(0), groups - 1);
+                levelAtlas[slot * 16u + b * 4u + a] = atlas.read(uint2(uint(g.x), deblockLevelRow(level, cellRows) + uint(g.y))).x;
+            } else {
+                int2 q = i0min + 1 + int2(int(a), int(b));  // corners exist for q in [0, groups + 1]
+                bool inside = q.x >= 0 && q.y >= 0 && q.x <= groups.x + 1 && q.y <= groups.y + 1;
+                levelCorners[slot * 16u + b * 4u + a] =
+                    inside ? corners.read(uint2(uint(q.x), deblockCornerRow(level, cellRows) + uint(q.y))).x : 0.0f;
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
     float2 value = float2(0.0f);
     if (gid.x < frameSize.x && gid.y < frameSize.y) {
         uint heldBits = 0u;
@@ -7709,11 +7759,11 @@ kernel void sdrTemporalSmoothHold(
             held.write(uint4(heldBits), gid);
         }
         float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
-        uint cellRows = deblockGroups(frameSize.y, 8u);
         float sum = 0.0f;
         float remaining = 1.0f;
-        for (uint level = uint(modes.x); level >= 8u && remaining > 0.0f; level /= 2u) {
-            float2 vw = deblockLevelSample(atlas, corners, gid, level, cellRows, frameSize);
+        uint slot = 0u;
+        for (uint level = uint(modes.x); level >= 8u && remaining > 0.0f; level /= 2u, ++slot) {
+            float2 vw = deblockLevelSampleTile(levelAtlas + slot * 16u, levelCorners + slot * 16u, gid, origin, level);
             sum += remaining * vw.y * vw.x;
             remaining *= 1.0f - vw.y;
         }
