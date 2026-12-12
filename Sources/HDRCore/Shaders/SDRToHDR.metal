@@ -7565,14 +7565,40 @@ kernel void sdrTemporalCellStats(
     texture2d<float, access::write> atlas2 [[texture(2)]],
     texture2d<float, access::write> plane [[texture(3)]],
     device const float2* gate [[buffer(0)]],
-    uint2 cell [[thread_position_in_grid]]
+    uint2 cell [[thread_position_in_grid]],
+    uint2 block [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]]
 ) {
+    // The threadgroup's 64x64 block of A, read once: cell c of the block (row-major, c = tid) at blockA[c * 65 + v * 8 + u].
+    threadgroup float blockA[64 * 65];
     uint width = average.get_width();
     uint height = average.get_height();
+    uint2 blockOrigin = block * 64u;
+    // Thread t reads column t of the block, 16 rows at a time with every read issued before the stores (reads past the
+    // frame edge are clamped and not stored): one read at a time left the pass waiting on memory.
+    uint2 last = uint2(width - 1u, height - 1u);
+    uint px = blockOrigin.x + tid;
+    threadgroup float* columnA = blockA + (tid >> 3u) * 65u + (tid & 7u);
+    for (uint k0 = 0u; k0 < 64u; k0 += 16u) {
+        float v[16];
+        #pragma unroll
+        for (uint k = 0u; k < 16u; ++k) {
+            v[k] = average.read(min(uint2(px, blockOrigin.y + k0 + k), last)).r;
+        }
+        #pragma unroll
+        for (uint k = 0u; k < 16u; ++k) {
+            uint row = k0 + k;
+            if (px < width && blockOrigin.y + row < height) {
+                columnA[(row >> 3u) * 8u * 65u + (row & 7u) * 8u] = v[k];
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
     uint cellsX = deblockGroups(width, 8u);
     if (cell.x >= cellsX || cell.y >= deblockGroups(height, 8u)) {
         return;
     }
+    threadgroup const float* cellA = blockA + tid * 65u;
     uint2 origin = cell * 8u;
     uint2 end = min(origin + 8u, uint2(width, height));
     float sum = 0.0f;
@@ -7582,7 +7608,7 @@ kernel void sdrTemporalCellStats(
     float sv = 0.0f;
     for (uint y = origin.y; y < end.y; ++y) {
         for (uint x = origin.x; x < end.x; ++x) {
-            float a = average.read(uint2(x, y)).r * 255.0f;
+            float a = cellA[(y - origin.y) * 8u + (x - origin.x)] * 255.0f;
             sum += a;
             lo = min(lo, a);
             hi = max(hi, a);
@@ -7599,7 +7625,7 @@ kernel void sdrTemporalCellStats(
         for (uint x = origin.x; x < end.x; ++x) {
             float uc = float(x - origin.x) - mu;
             float vc = float(y - origin.y) - mv;
-            float a = average.read(uint2(x, y)).r * 255.0f - mean;
+            float a = cellA[(y - origin.y) * 8u + (x - origin.x)] * 255.0f - mean;
             suu += uc * uc;
             svv += vc * vc;
             suv += uc * vc;

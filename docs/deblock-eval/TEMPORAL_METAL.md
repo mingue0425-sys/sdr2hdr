@@ -12,7 +12,7 @@ Every decision the reference makes on the CPU is made on the GPU and written to 
 
 | Encoder | Kernels | Work |
 | --- | --- | --- |
-| 1 decisions | `sdrTemporalBegin`, column/row sums, `sdrTemporalProfiles` | Clear the record; profile sums of y and of A - y per 64-px band. |
+| 1 decisions | `sdrTemporalBegin`, `sdrTemporalSums` (column and row sums, one pass), `sdrTemporalProfiles` | Clear the record; profile sums of y and of A - y per 64-px band. |
 | | `sdrTemporalGlobalShift` (2 x 160 threads), `sdrTemporalTileMatch` | Global shift (up to 64 px) and tile shifts (64-px tiles, +-8 px). Comparisons are cross-multiplied in sum units so no division rounds. |
 | | `sdrTemporalCandidates` (128 threads per 16 cells of a cell row), `sdrTemporalCutTest` | Per 8x8 cell, predictor choice (in place, global, tile; score < 0.9 best - 0.02), summed in the reference's order; cut test with atomics (over half the cells reset or moved > 2 codes). |
 | | median clear / histHigh / findHigh / histLow / findLow | Exact median of the old noise (radix select on the float bits, two 16-bit passes): the fill for cells moved in from outside. |
@@ -265,6 +265,40 @@ All other passes are within 0.07 ms of a3ec369 (the largest: median of the old n
     meanD is inexact, so `d - meanD` and the reference's `code - av - meanD` round differently, and on
     synthetic sequences the change lands exactly on the 0.75 reset threshold: two cells reset that the reference
     keeps.
+
+### Column and row sums, then grain cell stats, rewritten (9ac0029, this commit; measured 2026-12-12)
+
+Same harness and 60 frames; f93b129 (the 5d7ab0c deblock code) and the final build run alternately, three rounds each,
+median of the three per-pass p50s. Other apps showed 3-93% GPU device utilisation between rounds; the off frame was
+6.19-6.22 ms in all of them. Each step was checked byte for byte against f93b129: the 9 parity sequences, the 33
+skyline dumps, the 63 spatial files and the odd-size sequence at level 128.
+
+| | f93b129 clean / grain | final clean / grain |
+| --- | --- | --- |
+| column and row sums | 1.80 / 1.80 | 1.15 / 1.14 |
+| grain cell stats | - / 2.12 | - / 1.56 |
+| sum of the timed passes | 21.11 / 22.65 | 20.40 / 21.30 |
+| whole frame, untimed, p50 | 20.67 / 22.54 | 19.90 / 21.21 |
+| added by the deblock, untimed | 14.5 / 16.3 | 13.7 / 15.0 |
+| added by the deblock, untimed, p50 over all 55 frames | 16.0 | 14.7 |
+
+All other passes are within 0.07 ms of f93b129. Timing files: `.build/tmp/deblock-eval/passes-alt{base,final}-{0,1,2}.txt`.
+
+- Column and row sums (`sdrTemporalSums`): one threadgroup of 64 per 64 x 64 tile reads each y and A texel once.
+  Thread t walks column t down in strips of 8 rows, adding to its column sums as it reads, and stores the strip in
+  threadgroup memory (2.6 KB); then 8 threads sum the strip's rows left to right. Same order and expressions as the
+  two former kernels. Strips of 4, 8, 16 and 32 rows: 1.13, 1.15, 1.18, 1.66 ms. The whole tile in threadgroup memory
+  at once (21 KB, 128 threads) was slower than before, 2.11 ms: too few threadgroups fit on a core to hide the reads.
+- Grain cell stats: the 8 x 8 threadgroup (8 x 8 cells) loads its 64 x 64 block of A into threadgroup memory
+  (16.6 KB, one 65-float row per cell); thread t reads column t of the block 16 rows at a time with all 16 reads
+  issued before the stores. The cell loops then read threadgroup memory, unchanged in order and expressions.
+  Loading the block with one read per loop step was slower than before (2.24 ms); with no reads of A at all the pass
+  took 0.07 ms, and with the reads but no cell loops 1.39 ms, so the pass waits on memory, not on arithmetic.
+  Batches of 8, 16, 32, 64 reads: 1.65, 1.56, 1.59, 1.74 ms. Of the 1.56 ms, the load is about 0.6 ms and the two
+  64-step cell loops about 0.45 and 0.5 ms.
+- Tried and dropped for grain cell stats: loops of fixed length 8 for full cells (the compiler unrolls them),
+  0.73-0.77 ms, but not bit-identical (52 of the parity files of 4 grain sequences differ, also with only the row
+  loop fixed), so the unrolled code rounds differently from the loop.
 
 ### Engine alone, with and without CPU sync (before the steps above)
 
