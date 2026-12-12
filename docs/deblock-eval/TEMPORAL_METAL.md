@@ -141,9 +141,11 @@ dumps).
 The two rewrites (ad725a1 smooth and hold, 56b4f5c candidates) are bitwise identical to a3ec369 on the 7 parity
 sequences (240 files) and the 33 skyline dumps, and on two synthetic sequences none of those reach: 1003 x 565 with
 a 3 px pan and grain (partial cells on the right and bottom edges, a partial 16-cell strip; levels 64 and 128) and a
-1280 x 720 ramp of 1-code steps every 320 and 240 px, the only input found where level 128 changes the output (all 12
-frames differ from level 64), so it exercises smooth and hold's fifth level slot. The parity sequences, the skyline
-and 6 full 4K frames give the same output with `--level 128` / `128t` as with 64 (level 128 gets no weight there);
+1280 x 720 ramp of 1-code steps every 320 and 240 px at level 128. At `--level 128` smooth and hold fills five level
+slots (128 down to 8), so every level-128 run reads the fifth one (level 8); the ramp is the only input found where the
+level-128 slot itself carries weight (all 12 frames differ from level 64). The parity sequences, the skyline and 6
+full 4K frames give the same output with `--level 128` / `128t` as with 64 (level 128 gets no weight there), and
+those runs too are bitwise identical between a3ec369 and the rewrites;
 `VARIANT=128 scripts/deblock_temporal_parity.py` makes the level-128 reference, and Metal at `--level 128`
 passes the tolerance on all 7 sequences. Generators: `.build/tmp/deblock-eval/synodd/make.py`,
 `.build/tmp/deblock-eval/syn128/make.py`. On the odd-size sequence the Python reference agrees with a3ec369 at the two
@@ -233,8 +235,9 @@ showed 31-96% GPU device utilisation between rounds; the off frame was 6.19-6.22
 | sum of the timed passes | 23.67 / 25.67 | 21.25 / 22.81 | 20.96 / 22.61 |
 | whole frame, untimed, p50 | 23.13 / 25.25 | 20.88 / 22.80 | 20.54 / 22.54 |
 | added by the deblock, untimed | 16.9 / 19.1 | 14.7 / 16.6 | 14.3 / 16.3 |
+| added by the deblock, untimed, p50 over all 55 frames (the 18.6 ms above) | 18.6 | 16.1 | 16.0 |
 
-All other passes are within 0.05 ms of a3ec369. Timing files: `.build/tmp/deblock-eval/passes-{base,shonly,final5}-{0,1,2}.txt`.
+All other passes are within 0.07 ms of a3ec369 (the largest: median of the old noise on the grain path, 0.32 -> 0.39). Timing files: `.build/tmp/deblock-eval/passes-{base,shonly,final5}-{0,1,2}.txt`.
 
 - Smooth and hold: each 16 x 16 threadgroup loads, per level, the 4 x 4 atlas values and 4 x 4 corner values its
   pixels can read into threadgroup memory (one level slot of 32 threads each, up to 5 levels), and every pixel then
