@@ -260,7 +260,9 @@ final class TemporalDeblockEngine {
             encoder.setBuffer(r.stats, offset: 0, index: 2)
             encoder.setBuffer(r.choice, offset: 0, index: 3)
             encoder.setComputePipelineState(pipelines.candidates)
-            encoder.dispatchThreadgroups(cellGrid, threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            // 16 cells (128 pixel columns) of one cell row per threadgroup; see sdrTemporalCandidates.
+            encoder.dispatchThreadgroups(MTLSize(width: (r.cellsX + 15) / 16, height: r.cellsY, depth: 1),
+                                         threadsPerThreadgroup: MTLSize(width: 128, height: 1, depth: 1))
             encoder.memoryBarrier(scope: .buffers)
             try pass("cut test")
             encoder.setBuffer(r.stats, offset: 0, index: 0)
