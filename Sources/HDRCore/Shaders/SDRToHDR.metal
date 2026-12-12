@@ -7674,62 +7674,62 @@ inline float temporalDeblockedCode(float code, uint2 gid, texture2d<uint, access
     return code + clamp(w * (sHeld - base) * fade, -clampCodes, clampCodes);
 }
 
-// The filter's smooth value S and weight W = 1 - prod(1 - w_L) (motion.smooth_parts) from atlas and corners;
-// S is the centre where W = 0: the 8-bit y on the clean path, A on the grain path. modes.x = maxLevel (64 or 128).
-// First, when this frame holds, the last frame's held S~ (its S, W still in smooth) goes into held: the hold of
-// frame n - 1 is finished here, one frame late, so the main kernel only reads.
-kernel void sdrTemporalSmooth(
+// The filter's smooth value S and weight W = 1 - prod(1 - w_L) (motion.smooth_parts) from atlas and corners, and,
+// when this frame holds, the hold mean's first stage, in one pass of 16x16 threadgroups. S is the centre where W = 0:
+// the 8-bit y on the clean path, A on the grain path. modes.x = maxLevel (64 or 128).
+// First, when this frame holds, the last frame's held S~ (its S and W still in smooth) goes into held: the hold of
+// frame n - 1 is finished here, one frame late, so the main kernel only reads. Then per threadgroup the sum and
+// count of (held S~ - S) where both W > 0, from the packed values (sdrTemporalHoldFinal adds them up).
+kernel void sdrTemporalSmoothHold(
     texture2d<float, access::read> centreTexture [[texture(0)]],
     texture2d<uint, access::read_write> smooth [[texture(1)]],
     texture2d<float, access::read> averageTexture [[texture(2)]],
     texture2d<uint, access::read_write> held [[texture(3)]],
     device const TemporalFrame& f [[buffer(1)]],
     device const TemporalFrame& last [[buffer(2)]],
+    device float2* partials [[buffer(3)]],
     texture2d<float, access::read> atlas [[texture(5)]],
     texture2d<float, access::read> corners [[texture(6)]],
     constant int2& modes [[buffer(0)]],
-    uint2 gid [[thread_position_in_grid]]
-) {
-    uint2 frameSize = uint2(centreTexture.get_width(), centreTexture.get_height());
-    if (gid.x >= frameSize.x || gid.y >= frameSize.y) {
-        return;
-    }
-    if (f.holdActive != 0u) {
-        float2 lastSW = temporalUnpack(smooth.read(gid).r);
-        float sHeld = temporalHeldValue(lastSW.x, lastSW.y, temporalUnpack(held.read(gid).r), last);
-        held.write(uint4(temporalPack(lastSW.y > 0.0f ? sHeld : 0.0f, lastSW.y)), gid);
-    }
-    float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
-    uint cellRows = deblockGroups(frameSize.y, 8u);
-    float sum = 0.0f;
-    float remaining = 1.0f;
-    for (uint level = uint(modes.x); level >= 8u && remaining > 0.0f; level /= 2u) {
-        float2 vw = deblockLevelSample(atlas, corners, gid, level, cellRows, frameSize);
-        sum += remaining * vw.y * vw.x;
-        remaining *= 1.0f - vw.y;
-    }
-    float w = 1.0f - remaining;
-    smooth.write(uint4(temporalPack(w > 0.0f ? sum / w : centre, w)), gid);
-}
-
-// Hold mean, stage 1: per 16x16 threadgroup the sum and count of (held S - S) where this and last frame's W > 0.
-kernel void sdrTemporalHoldPartial(
-    texture2d<uint, access::read> smooth [[texture(0)]],
-    texture2d<uint, access::read> held [[texture(1)]],
-    device float2* partials [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]],
     uint2 tg [[threadgroup_position_in_grid]],
     uint2 tgCount [[threadgroups_per_grid]]
 ) {
     threadgroup float2 shared[256];
+    uint2 frameSize = uint2(centreTexture.get_width(), centreTexture.get_height());
+    bool holds = f.holdActive != 0u;
     float2 value = float2(0.0f);
-    if (gid.x < smooth.get_width() && gid.y < smooth.get_height()) {
-        float2 sw = temporalUnpack(smooth.read(gid).r);
-        float2 h = temporalUnpack(held.read(gid).r);
-        if (sw.y > 0.0f && h.y > 0.0f) {
-            value = float2(h.x - sw.x, 1.0f);
+    if (gid.x < frameSize.x && gid.y < frameSize.y) {
+        uint heldBits = 0u;
+        if (holds) {
+            float2 lastSW = temporalUnpack(smooth.read(gid).r);
+            float sHeld = temporalHeldValue(lastSW.x, lastSW.y, temporalUnpack(held.read(gid).r), last);
+            heldBits = temporalPack(lastSW.y > 0.0f ? sHeld : 0.0f, lastSW.y);
+            held.write(uint4(heldBits), gid);
         }
+        float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
+        uint cellRows = deblockGroups(frameSize.y, 8u);
+        float sum = 0.0f;
+        float remaining = 1.0f;
+        for (uint level = uint(modes.x); level >= 8u && remaining > 0.0f; level /= 2u) {
+            float2 vw = deblockLevelSample(atlas, corners, gid, level, cellRows, frameSize);
+            sum += remaining * vw.y * vw.x;
+            remaining *= 1.0f - vw.y;
+        }
+        float w = 1.0f - remaining;
+        uint smoothBits = temporalPack(w > 0.0f ? sum / w : centre, w);
+        smooth.write(uint4(smoothBits), gid);
+        if (holds) {
+            float2 sw = temporalUnpack(smoothBits);
+            float2 h = temporalUnpack(heldBits);
+            if (sw.y > 0.0f && h.y > 0.0f) {
+                value = float2(h.x - sw.x, 1.0f);
+            }
+        }
+    }
+    if (!holds) {
+        return;  // the same for the whole grid
     }
     shared[tid] = value;
     threadgroup_barrier(mem_flags::mem_threadgroup);

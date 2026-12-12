@@ -52,13 +52,13 @@ final class TemporalDeblockEngine {
     private struct Pipelines {
         let begin, columnSums, rowSums, profiles, globalShift, tileMatch, candidates, cutTest: MTLComputePipelineState
         let medianClear, medianHistHigh, medianFindHigh, medianHistLow, medianFindLow, cellState, flags: MTLComputePipelineState
-        let update, cellStats, reduce, corners, smooth, holdPartial, holdFinal, output: MTLComputePipelineState
+        let update, cellStats, reduce, corners, smoothHold, holdFinal, output: MTLComputePipelineState
         let cleanCellStats, cleanReduce, cleanCorners: MTLComputePipelineState
     }
 
     /// One indirect dispatch of a branch: 0 clean pyramid, 1 grain pyramid, 2 hold.
     private struct Branch {
-        enum Kind { case cellStats, reduce(Int), corners(Int), holdPartial, holdFinal }
+        enum Kind { case cellStats, reduce(Int), corners(Int), smoothHold, holdFinal }
         let kind: Kind
         let branch: UInt32
         let threadgroups: MTLSize
@@ -113,9 +113,13 @@ final class TemporalDeblockEngine {
             flags: try make("sdrTemporalFlags"),
             update: try make("sdrTemporalUpdateAverage"), cellStats: try make("sdrTemporalCellStats"),
             reduce: try make("sdrTemporalReduce"), corners: try make("sdrTemporalCorners"),
-            smooth: try make("sdrTemporalSmooth"), holdPartial: try make("sdrTemporalHoldPartial"),
+            smoothHold: try make("sdrTemporalSmoothHold"),
             holdFinal: try make("sdrTemporalHoldFinal"), output: try make("sdrTemporalOutput"),
             cleanCellStats: cleanCellStats, cleanReduce: cleanReduce, cleanCorners: cleanCorners)
+        // The smooth-and-hold pass reduces over 16x16 threadgroups.
+        guard pipelines.smoothHold.maxTotalThreadsPerThreadgroup >= 256 else {
+            throw HDRProcessorError.pipelineCreationFailed("sdrTemporalSmoothHold allows only \(pipelines.smoothHold.maxTotalThreadsPerThreadgroup) threads per threadgroup")
+        }
     }
 
     /// The running average after the last encoded frame (r16Unorm, codes / 255).
@@ -323,13 +327,12 @@ final class TemporalDeblockEngine {
                 var gate = SIMD2<Float>(configuration.sdrDeblockRangeCodes, grain ? 2 : 1)
                 filter.setBytes(&params, length: MemoryLayout<SIMD4<UInt32>>.stride, index: 0)
                 filter.setBytes(&gate, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
-            case .holdPartial:
-                // S and W first (both branches done by now).
-                encodeSmooth(filter, r: r, y: y, average: next, record: record, lastRecord: lastRecord, configuration: configuration)
-                filter.setComputePipelineState(pipelines.holdPartial)
-                filter.setTexture(r.smooth, index: 0)
-                filter.setTexture(r.held, index: 1)
-                filter.setBuffer(r.partials, offset: 0, index: 0)
+            case .smoothHold:
+                // S and W (both branches done by now) with the hold mean's first stage: always runs, so a direct
+                // dispatch; its partial sums are written only when the frame holds.
+                encodeSmoothHold(filter, r: r, y: y, average: next, record: record, lastRecord: lastRecord,
+                                 configuration: configuration, threadgroups: entry.threadgroups)
+                continue
             case .holdFinal:
                 filter.setComputePipelineState(pipelines.holdFinal)
                 filter.setBuffer(r.partials, offset: 0, index: 0)
@@ -375,21 +378,22 @@ final class TemporalDeblockEngine {
                      encodeMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
     }
 
-    private func encodeSmooth(_ encoder: MTLComputeCommandEncoder, r: Resources, y: MTLTexture, average: MTLTexture,
-                              record: MTLBuffer, lastRecord: MTLBuffer, configuration: HDRConfiguration) {
-        encoder.setComputePipelineState(pipelines.smooth)
+    private func encodeSmoothHold(_ encoder: MTLComputeCommandEncoder, r: Resources, y: MTLTexture, average: MTLTexture,
+                                  record: MTLBuffer, lastRecord: MTLBuffer, configuration: HDRConfiguration,
+                                  threadgroups: MTLSize) {
+        encoder.setComputePipelineState(pipelines.smoothHold)
         encoder.setTexture(y, index: 0)
         encoder.setTexture(r.smooth, index: 1)
         encoder.setTexture(average, index: 2)
         encoder.setTexture(r.held, index: 3)
-        encoder.setBuffer(lastRecord, offset: 0, index: 2)
         encoder.setTexture(r.deblock.atlas, index: 5)
         encoder.setTexture(r.deblock.corners, index: 6)
         var modes = SIMD2<Int32>(Int32(configuration.sdrDeblockMaxLevel), 0)
         encoder.setBytes(&modes, length: MemoryLayout<SIMD2<Int32>>.stride, index: 0)
         encoder.setBuffer(record, offset: 0, index: 1)
-        encoder.dispatchThreads(MTLSize(width: r.width, height: r.height, depth: 1),
-                                threadsPerThreadgroup: context.threadgroupSize(for: pipelines.smooth))
+        encoder.setBuffer(lastRecord, offset: 0, index: 2)
+        encoder.setBuffer(r.partials, offset: 0, index: 3)
+        encoder.dispatchThreadgroups(threadgroups, threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         encoder.memoryBarrier(scope: [.textures, .buffers])
     }
 
@@ -430,7 +434,7 @@ final class TemporalDeblockEngine {
                                       threadsPerThreadgroup: eight))
             }
         }
-        entries.append(Branch(kind: .holdPartial, branch: 2, threadgroups: groups(r.width, r.height, 16),
+        entries.append(Branch(kind: .smoothHold, branch: 2, threadgroups: groups(r.width, r.height, 16),
                               threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1)))
         entries.append(Branch(kind: .holdFinal, branch: 2, threadgroups: MTLSize(width: 1, height: 1, depth: 1),
                               threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1)))
