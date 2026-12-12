@@ -71,6 +71,38 @@ The reference compares in float64 after dividing (cost / count against 0.8 x zer
 the cross-multiplied comparison picks the mathematically exact side. On such frames 1-3 tile shifts (or a cell's
 predictor) differ, and the difference decays by the hold factor 0.875 per frame.
 
+## Tolerance for the 16-bit state (set 2026-12-12)
+
+Metal against the float64 reference, per sequence. `scripts/deblock_temporal_compare.py` checks it after the
+per-frame report and exits 1 when a sequence breaks it; `scripts/test_deblock_temporal_tolerance.py` tests the checker.
+
+1. Pixels: no output pixel more than **1.5 codes** from the reference.
+2. Cells: the mean of (Metal - reference) over every 8x8 output cell within **0.01 code** (partial cells at the
+   right and bottom edges: the mean over their own pixels).
+3. Pixels off: a pixel counts as off when it is more than **0.1 code** from the reference (the measure used for the
+   7113, 3187, 337 pixel counts above). A run of frames with **1% or more** of the pixels off must end within
+   **16 frames** of its first frame.
+
+Decisions (path, cut, noise) are reported, as before, but not part of the tolerance.
+
+### Result: the 16-bit state does not meet criterion 2
+
+| Sequence | 16-bit state (f065945) | 32-bit state (100ef58) | A in 32 bits, S/W and held 16 (experiment, not committed) |
+| --- | --- | --- | --- |
+| still-clean, still-grain, cut10-grain, sky-sunset | pass (cell max 0.0038-0.0080) | pass | pass |
+| intra-pan3-grain | **fail**: cell max 0.025, frames 2, 8, 9, 11 | pass (0.0001) | pass |
+| inter-pan3-grain | **fail**: cell max 0.50, frames 3-15, 200-640 cells a frame; at most 1 of them in a tile whose shift differed | pass (0.0001) | **fail**: 0.028 on 1 cell at frame 13 |
+| inter-zoom-grain | **fail**: cell max 0.64, frames 1-15, 24-630 cells a frame (0-102 in tiles whose shift differed) | **fail**: cell max 0.44, frames 1-15, 15-134 cells a frame (the exact tie at frame 1) | **fail**, as 32-bit |
+| 4K skyline, 33 frames (`.build/tmp/deblock-eval/sky_tol.py`) | **fail**: cell max 0.35, 23 of 33 frames | **fail**: cell max 0.35, frames 6, 18, 19, 28 (the per-cell near-ties) | not run |
+
+Criteria 1 and 3 pass everywhere: worst pixel 1.117 codes (zoom), at most 0.77% of pixels off by more than 0.1
+(inter-pan frame 6), so no run at 1% starts. With 0.01 code as the threshold for "off" instead, the pans and the
+zoom would have 2-4.5% off from frame 5 and still 1.6-2.8% at frame 15, where the sequences end.
+
+So no version meets criterion 2 on the zoom and the skyline: the float64 ties already break it in 32 bits. The
+16-bit state adds the pan failures, and they come from quantising A: with A in 32 bits intra-pan passes and
+inter-pan fails on one cell in one frame. A in 32 bits costs 2 x 33 MB at 4K (two ping-pong textures; 127 -> 193 MB).
+
 ## Checks
 
 Parity: `scripts/deblock_temporal_parity.py` runs the reference on synthetic sequences (still clean, still grain 0.2,
