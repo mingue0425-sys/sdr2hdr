@@ -261,6 +261,66 @@ private func run(arguments: [String]) async throws {
               let device = MTLCreateSystemDefaultDevice() else {
             throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--temporal-probe needs ref.json and a Metal device"])
         }
+        if arguments.contains("--whole-frame") {
+            // The whole processed frame (temporal deblock + main kernel) in PlayerOptions' base configuration: NV12
+            // with neutral chroma, one command buffer per frame, GPU time per panel (off, 64t); first 5 frames skipped.
+            var options = PlayerOptions()
+            if let preset = argumentValue("--preset", in: arguments) { options.preset = preset }
+            let off = try options.baseConfiguration().validated()
+            var on = off
+            on.sdrDeblockStrength = 1
+            on.sdrDeblockMaxLevel = 64
+            on.sdrDeblockRangeCodes = 1
+            on.sdrDeblockClampCodes = 1
+            on.sdrDeblockTemporal = true
+            on = try on.validated()
+            let panels = [("off", try HDRProcessor(device: device, configuration: off)),
+                          ("64t", try HDRProcessor(device: device, configuration: on))]
+            guard let queue = device.makeCommandQueue() else {
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "no command queue"])
+            }
+            var created: CVPixelBuffer?
+            let attributes = [kCVPixelBufferMetalCompatibilityKey as String: true,
+                              kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary
+            guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                      attributes, &created) == kCVReturnSuccess, let pixelBuffer = created else {
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "CVPixelBufferCreate failed"])
+            }
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+            var times: [String: [Double]] = [:]
+            for i in 0..<frames {
+                let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent(String(format: "in-%03d.u8", i))))
+                CVPixelBufferLockBaseAddress(pixelBuffer, [])
+                let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)!.assumingMemoryBound(to: UInt8.self)
+                let yRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+                codes.withUnsafeBufferPointer { src in
+                    for row in 0..<height { (yBase + row * yRow).update(from: src.baseAddress! + row * width, count: width) }
+                }
+                let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1)!
+                memset(uvBase, 128, CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1) * CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
+                CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+                for (name, processor) in panels {
+                    guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+                    _ = try processor.process(pixelBuffer: pixelBuffer, timestamp: CMTime(value: CMTimeValue(i), timescale: 60),
+                                              commandBuffer: command)
+                    command.commit()
+                    await command.completed()
+                    guard i >= 5 else { continue }
+                    let gpu = (command.gpuEndTime - command.gpuStartTime) * 1000
+                    times[name, default: []].append(gpu)
+                    if let last = processor.lastTemporalDeblock { times[name + " " + last.frame.path, default: []].append(gpu) }
+                }
+            }
+            for (name, values) in times.sorted(by: { $0.key < $1.key }) {
+                let v = values.sorted()
+                print(String(format: "whole frame %@: n %d GPU p50 %.2f p95 %.2f max %.2f ms", name, v.count, v[v.count / 2],
+                             v[min(v.count - 1, v.count * 95 / 100)], v.last!))
+            }
+            print("whole frame: \(frames) frames \(width)x\(height), temporal state \(panels[1].1.temporalDeblockAllocatedBytes / 1_000_000) MB")
+            return
+        }
         var configuration = HDRConfiguration()
         configuration.sdrDeblockStrength = 1
         configuration.sdrDeblockMaxLevel = Int(argumentValue("--level", in: arguments) ?? "64") ?? 64
