@@ -7379,10 +7379,13 @@ kernel void sdrTemporalFlags(
     }
 }
 
-// One thread per cell: each candidate predictor (A in place, A moved by the global shift, A moved by the cell's tile
-// shift) against the frame, and the choice (MotionDeblock._update). stats = (mean d, mean |d - mean d|, mean d^2,
-// mean |d|) of the chosen one; change and score are INFINITY where a pixel of the moved A is outside the frame.
-// choice = (candidate index, dy, dx, 0).
+// One 8x8 threadgroup per cell: each candidate predictor (A in place, A moved by the global shift, A moved by the
+// cell's tile shift) against the frame, and the choice (MotionDeblock._update). stats = (mean d, mean |d - mean d|,
+// mean d^2, mean |d|) of the chosen one; change and score are INFINITY where a pixel of the moved A is outside the
+// frame. choice = (candidate index, dy, dx, 0).
+// Each thread reads its pixel once and its moved A per candidate and keeps d = code - A in threadgroup memory; one
+// thread per candidate then sums them in the row-major order of the reference loop, so the sums are bit-identical to
+// a serial pass over the cell.
 kernel void sdrTemporalCandidates(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> average [[texture(1)]],
@@ -7390,13 +7393,18 @@ kernel void sdrTemporalCandidates(
     device const int2* tileShifts [[buffer(1)]],
     device float4* stats [[buffer(2)]],
     device int4* choice [[buffer(3)]],
-    uint2 cell [[thread_position_in_grid]]
+    uint2 cell [[threadgroup_position_in_grid]],
+    uint2 local [[thread_position_in_threadgroup]],
+    uint tid [[thread_index_in_threadgroup]]
 ) {
+    threadgroup float diffs[3 * 64];
+    threadgroup uchar outsideAt[3 * 64];
+    threadgroup float4 candidateStats[3];
     int width = int(yTexture.get_width());
     int height = int(yTexture.get_height());
     uint cellsX = deblockGroups(uint(width), 8u);
     if (cell.x >= cellsX || cell.y >= deblockGroups(uint(height), 8u) || f.restart != 0u) {
-        return;
+        return;  // the same for the whole threadgroup
     }
     uint tilesX = deblockGroups(uint(width), 64u);
     int2 origin = int2(cell) * 8;
@@ -7412,26 +7420,32 @@ kernel void sdrTemporalCandidates(
     if (atomic_load_explicit(&f.hasTile, memory_order_relaxed) != 0u) {
         shifts[count++] = tileShifts[uint(origin.y / 64) * tilesX + uint(origin.x / 64)];
     }
-    float4 best = float4(0.0f);
-    float bestScore = INFINITY;
-    int4 bestChoice = int4(0);
-    for (int k = 0; k < count; ++k) {
-        int2 v = shifts[k];
+    int2 p = origin + int2(local);
+    if (p.x < end.x && p.y < end.y) {
+        float code = rint(yTexture.read(uint2(p)).r * 255.0f);
+        for (int k = 0; k < count; ++k) {
+            int2 v = shifts[k];
+            int2 src = int2(p.x - v.y, p.y - v.x);
+            bool outside = src.x < 0 || src.y < 0 || src.x >= width || src.y >= height;
+            float av = outside ? code : average.read(uint2(src)).r * 255.0f;
+            diffs[uint(k) * 64u + tid] = code - av;
+            outsideAt[uint(k) * 64u + tid] = outside ? 1 : 0;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (int(tid) < count) {
+        uint k = tid;
+        int rows = end.y - origin.y;
+        int cols = end.x - origin.x;
         bool outside = false;
         float sum = 0.0f;
         float sumAbs = 0.0f;
         float sumSq = 0.0f;
-        for (int y = origin.y; y < end.y; ++y) {
-            for (int x = origin.x; x < end.x; ++x) {
-                float code = rint(yTexture.read(uint2(x, y)).r * 255.0f);
-                int2 src = int2(x - v.y, y - v.x);
-                float av = code;
-                if (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) {
-                    outside = true;
-                } else {
-                    av = average.read(uint2(src)).r * 255.0f;
-                }
-                float d = code - av;
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < cols; ++x) {
+                uint i = k * 64u + uint(y * 8 + x);
+                outside = outside || outsideAt[i] != 0;
+                float d = diffs[i];
                 sum += d;
                 sumAbs += abs(d);
                 sumSq += d * d;
@@ -7439,20 +7453,28 @@ kernel void sdrTemporalCandidates(
         }
         float meanD = sum / n;
         float sumDev = 0.0f;
-        for (int y = origin.y; y < end.y; ++y) {
-            for (int x = origin.x; x < end.x; ++x) {
-                float code = rint(yTexture.read(uint2(x, y)).r * 255.0f);
-                int2 src = int2(x - v.y, y - v.x);
-                float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : average.read(uint2(src)).r * 255.0f;
-                sumDev += abs(code - av - meanD);
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < cols; ++x) {
+                sumDev += abs(diffs[k * 64u + uint(y * 8 + x)] - meanD);
             }
         }
         float change = outside ? INFINITY : sumDev / n;
         float score = outside ? INFINITY : sumAbs / n;
+        candidateStats[k] = float4(meanD, change, sumSq / n, score);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid != 0u) {
+        return;
+    }
+    float4 best = float4(0.0f);
+    float bestScore = INFINITY;
+    int4 bestChoice = int4(0);
+    for (int k = 0; k < count; ++k) {
+        float score = candidateStats[k].w;
         if (k == 0 || score < 0.9f * bestScore - 0.02f) {
-            best = float4(meanD, change, sumSq / n, score);
+            best = candidateStats[k];
             bestScore = score;
-            bestChoice = int4(k, v.x, v.y, 0);
+            bestChoice = int4(k, shifts[k].x, shifts[k].y, 0);
         }
     }
     uint index = cell.y * cellsX + cell.x;
