@@ -91,7 +91,7 @@ Decisions (path, cut, noise) are reported, as before, but not part of the tolera
 | --- | --- | --- | --- |
 | still-clean, still-grain, cut10-grain, sky-sunset | pass (cell max 0.0038-0.0080) | pass | pass |
 | intra-pan3-grain | **fail**: cell max 0.025, frames 2, 8, 9, 11 | pass (0.0001) | pass |
-| inter-pan3-grain | **fail**: cell max 0.50, frames 3-15, 200-640 cells a frame; at most 1 of them in a tile whose shift differed | pass (0.0001) | **fail**: 0.028 on 1 cell at frame 13 |
+| inter-pan3-grain | **fail**: cell max 0.50, frames 3-15 (1 cell at frame 3, 124-639 at frames 4-15); at most 1 a frame in a tile whose shift differed | pass (0.0001) | **fail**: 0.028 on 1 cell at frame 13 |
 | inter-zoom-grain | **fail**: cell max 0.64, frames 1-15, 24-630 cells a frame (0-102 in tiles whose shift differed) | **fail**: cell max 0.44, frames 1-15, 15-134 cells a frame (the exact tie at frame 1) | **fail**, as 32-bit |
 | 4K skyline, 33 frames (`.build/tmp/deblock-eval/sky_tol.py`) | **fail**: cell max 0.35, 23 of 33 frames | **fail**: cell max 0.35, frames 6, 18, 19, 28 (the per-cell near-ties) | not run |
 
@@ -101,7 +101,9 @@ zoom would have 2-4.5% off from frame 5 and still 1.6-2.8% at frame 15, where th
 
 So no version meets criterion 2 on the zoom and the skyline: the float64 ties already break it in 32 bits. The
 16-bit state adds the pan failures, and they come from quantising A: with A in 32 bits intra-pan passes and
-inter-pan fails on one cell in one frame. A in 32 bits costs 2 x 33 MB at 4K (two ping-pong textures; 127 -> 193 MB).
+inter-pan fails on one cell in one frame. A in 32 bits adds 33 MB at 4K (two ping-pong textures go from 2 x 16.6 to
+2 x 33.2 MB; 127 -> about 160 MB). Its GPU time was not measured: the whole 16-bit step saved about 1.9 ms, and A's share
+of that is not known.
 
 ## Checks
 
@@ -152,7 +154,10 @@ more panels whose passes are timed one by one (`GPUPassTimer`: every pass its ow
 timestamps at its start and end; the main encoder is timed as one pass). Median of three rounds of the per-pass p50;
 20 frames ran the clean path and 35 the grain path. The timed encoding computes the same frames (all 7 parity
 sequences bit-identical with and without `--passes`). Splitting into about 30 encoders costs about 0.3 ms in the sum
-of the passes and 0.6-0.8 ms of whole-frame time, so each pass may read a little high.
+of the passes and 0.6-1.1 ms of whole-frame time (medians of the three rounds: clean 24.02 timed against 23.25, grain 26.12 against 25.00), so each pass may read
+a little high. The "threadgroup" lines `--passes` prints are the dispatchThreads size of each pipeline; the passes
+dispatched with explicit threadgroups (smooth and hold 16 x 16, the pyramid 8 x 8, hold final 256) are as in the table.
+Other apps showed 54-96% GPU device utilisation between rounds; the off frame stayed at 6.19 ms in all three.
 
 Untimed, the deblock adds 17.1 ms (clean) and 18.8 ms (grain) to the 6.19 ms frame; the timed passes add up to 17.4
 and 19.1 ms. (The 18.6 ms above is the p50 over both paths.)
