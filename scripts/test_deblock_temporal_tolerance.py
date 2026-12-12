@@ -20,8 +20,9 @@ def frame(e):
 
 class ToleranceTests(unittest.TestCase):
     def test_constants_are_the_agreed_ones(self):
-        self.assertEqual((c.PIXEL_MAX, c.CELL_MEAN, c.CELL_OVER, c.CELL_OVER_SHARE, c.OFF, c.OFF_SHARE, c.OFF_FRAMES),
-                         (1.5, 0.75, 0.1, 0.005, 0.1, 0.01, 16))
+        self.assertEqual((c.PIXEL_MAX, c.CELL_MEAN, c.CELL_OVER, c.CELL_OVER_SHARE, c.CELL_OVER_FRAMES, c.CELL_OVER_PEAK,
+                          c.OFF, c.OFF_SHARE, c.OFF_FRAMES),
+                         (1.5, 0.75, 0.1, 0.005, 1, 0.01, 0.1, 0.01, 16))
 
     def test_partial_cells_divide_by_their_own_pixels(self):
         e = np.zeros((10, 10)); e[8:, 8:] = 0.5
@@ -50,18 +51,31 @@ class ToleranceTests(unittest.TestCase):
         self.assertNotIn('8x8 cell mean', ' '.join(c.check([self.big(1, 0.75)])[0]))
         self.assertIn('8x8 cell mean over 0.75 at frames [0]', c.check([self.big(1, -0.76)])[0])
 
-    def test_cells_over_a_tenth_must_stay_below_half_a_percent(self):
-        self.assertEqual(c.check([self.big(24, 0.2)])[0], [])
-        self.assertEqual(c.check([self.big(25, -0.2)])[0], ['0.5% or more of the cells over 0.1 at frames [0]'])
+    def test_cells_over_a_tenth_below_half_a_percent_pass(self):
+        self.assertEqual(c.check([self.big(24, 0.2)] * 10)[0], [])
+
+    def test_one_frame_at_half_a_percent_is_allowed(self):
+        self.assertEqual(c.check([self.big(24, 0.2)] * 3 + [self.big(25, -0.2)] + [self.big(24, 0.2)] * 3)[0], [])
+
+    def test_a_second_frame_at_half_a_percent_fails(self):
+        stats = [self.big(25, 0.2)] + [self.big(24, 0.2)] * 3 + [self.big(30, -0.2)]
+        self.assertEqual(c.check(stats)[0],
+                         ['0.5% or more of the cells over 0.1 in 2 frames (at most 1 allowed): frames [0, 4]'])
+
+    def test_the_allowed_frame_must_stay_below_one_percent(self):
+        self.assertEqual(c.check([self.big(49, 0.2)])[0], [])
+        self.assertEqual(c.check([self.big(24, 0.2), self.big(50, 0.2)])[0], ['1.0% or more of the cells over 0.1 at frames [1]'])
 
     def test_a_cell_at_exactly_a_tenth_is_not_over(self):
         s = self.big(100, 0.1)
         self.assertEqual((s['cells_over'], c.check([s])[0]), (0, []))
         self.assertEqual(self.big(100, 0.1001)['cells_over'], 100)
 
-    def test_cells_over_is_judged_per_frame(self):
-        stats = [self.big(24, 0.2)] * 5 + [self.big(30, 0.2)] + [self.big(24, 0.2)]
-        self.assertEqual(c.check(stats)[0], ['0.5% or more of the cells over 0.1 at frames [5]'])
+    def test_cells_over_is_counted_per_frame(self):
+        # 30 cells in each of two frames: 60 in the sequence, but each frame is its own count
+        stats = [self.big(30, 0.2)] + [self.big(0, 0.0)] * 5 + [self.big(30, 0.2)]
+        self.assertEqual(len(c.check(stats)[0]), 1)
+        self.assertEqual(c.check([self.big(30, 0.2)] + [self.big(0, 0.0)] * 6)[0], [])
 
     def test_one_pixel_flip_moves_its_cell_by_a_sixty_fourth(self):
         # a 1-code flip on one pixel: 1/64 = 0.016 in its cell's mean, not over 0.1

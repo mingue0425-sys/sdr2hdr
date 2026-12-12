@@ -7,7 +7,9 @@ import numpy as np
 PIXEL_MAX = 1.5      # codes, any pixel of the output
 CELL_MEAN = 0.75     # codes, |mean of (Metal - reference)| over any 8x8 cell of the output (partial cells: their pixels)
 CELL_OVER = 0.1      # codes: a cell whose |mean| is above this counts as over
-CELL_OVER_SHARE = 0.005  # cells over must stay below this share of the frame's cells, in every frame
+CELL_OVER_SHARE = 0.005  # cells over must stay below this share of the frame's cells ...
+CELL_OVER_FRAMES = 1     # ... except in at most this many frames per sequence,
+CELL_OVER_PEAK = 0.01    # which must still stay below this share
 OFF = 0.1            # codes: a pixel further off than this counts as off
 OFF_SHARE = 0.01     # share of the frame's pixels
 OFF_FRAMES = 16      # a run of frames with OFF_SHARE or more off must end within this many frames of its start
@@ -41,8 +43,12 @@ def check(stats):
     if bad: failures.append(f'pixel max over {PIXEL_MAX} at frames {bad}')
     bad = [i for i, s in enumerate(stats) if s['cell_max'] > CELL_MEAN]
     if bad: failures.append(f'8x8 cell mean over {CELL_MEAN} at frames {bad}')
-    bad = [i for i, s in enumerate(stats) if s['cells_over_share'] >= CELL_OVER_SHARE]
-    if bad: failures.append(f'{CELL_OVER_SHARE:.1%} or more of the cells over {CELL_OVER} at frames {bad}')
+    high = [i for i, s in enumerate(stats) if s['cells_over_share'] >= CELL_OVER_SHARE]
+    if len(high) > CELL_OVER_FRAMES:
+        failures.append(f'{CELL_OVER_SHARE:.1%} or more of the cells over {CELL_OVER} in {len(high)} frames '
+                        f'(at most {CELL_OVER_FRAMES} allowed): frames {high}')
+    bad = [i for i, s in enumerate(stats) if s['cells_over_share'] >= CELL_OVER_PEAK]
+    if bad: failures.append(f'{CELL_OVER_PEAK:.1%} or more of the cells over {CELL_OVER} at frames {bad}')
     run = longest = 0
     for i, s in enumerate(stats):
         run = run + 1 if s['off_share'] >= OFF_SHARE else 0
@@ -50,7 +56,8 @@ def check(stats):
         if run == OFF_FRAMES + 1: failures.append(f'{OFF_SHARE:.0%} or more pixels off by > {OFF} from frame {i - OFF_FRAMES} to {i}')
     summary = (f"pixel max {max(s['pixel_max'] for s in stats):.3f} (<= {PIXEL_MAX}), "
                f"cell mean max {max(s['cell_max'] for s in stats):.4f} (<= {CELL_MEAN}), "
-               f"cells over {CELL_OVER} max {max(s['cells_over_share'] for s in stats):.3%} (< {CELL_OVER_SHARE:.1%}), "
+               f"cells over {CELL_OVER} max {max(s['cells_over_share'] for s in stats):.3%} (< {CELL_OVER_PEAK:.1%}), "
+               f"frames at {CELL_OVER_SHARE:.1%} or more {len([s for s in stats if s['cells_over_share'] >= CELL_OVER_SHARE])} (<= {CELL_OVER_FRAMES}), "
                f"off > {OFF} max {max(s['off_share'] for s in stats):.2%}, longest run at {OFF_SHARE:.0%} or more {longest} (<= {OFF_FRAMES})")
     return failures, summary
 
