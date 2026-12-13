@@ -812,17 +812,6 @@ final class V2EvaluationEngine {
             )
         }
     }
-
-    private func sceneCutMetrics(_ scenes: [V2SceneEvaluation]) -> (overshoot: Double, recovery: Double) {
-        guard scenes.count > 1 else { return (0, 0) }
-        var errors: [Double] = []
-        for index in 1..<scenes.count {
-            let reference = log((scenes[index].referenceLuminance.p50 + 1) / (scenes[index - 1].referenceLuminance.p50 + 1))
-            let generated = log((scenes[index].generatedLuminance.p50 + 1) / (scenes[index - 1].generatedLuminance.p50 + 1))
-            errors.append(abs(reference - generated))
-        }
-        return (errors.reduce(0, +) / Double(errors.count), 0)
-    }
 }
 
 public final class CalibrationV2Runner {
@@ -1021,16 +1010,6 @@ public final class CalibrationV2Runner {
             contrastStrength: values[3], saturationCompensation: values[4], shadowProtection: values[5],
             temporalStability: values[6], displayHeadroom: values[1] / values[0]
         )
-    }
-
-    private func halton(_ index: Int, base: Int) -> Double {
-        var result = 0.0, fraction = 1.0, value = index
-        while value > 0 {
-            fraction /= Double(base)
-            result += fraction * Double(value % base)
-            value /= base
-        }
-        return result
     }
 
     private func candidate(id: String, stage: String, parameters: CalibrationParameters, tune: V2DatasetEvaluation, baseline: V2DatasetEvaluation) -> V2CandidateEvaluation {

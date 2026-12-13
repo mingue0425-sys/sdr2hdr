@@ -749,41 +749,6 @@ public struct V4DatasetAuditReport: Codable, Sendable {
     }
 }
 
-public struct V4AcquisitionRecord: Codable, Sendable {
-    public var candidate: String
-    public var status: String
-    public var sourceURL: String?
-    public var license: String?
-    public var reason: String
-    public var localPaths: [String]
-
-    public init(
-        candidate: String,
-        status: String,
-        sourceURL: String? = nil,
-        license: String? = nil,
-        reason: String,
-        localPaths: [String] = []
-    ) {
-        self.candidate = candidate
-        self.status = status
-        self.sourceURL = sourceURL
-        self.license = license
-        self.reason = reason
-        self.localPaths = localPaths
-    }
-}
-
-public struct V4AcquisitionReport: Codable, Sendable {
-    public var generatedAt: String
-    public var records: [V4AcquisitionRecord]
-
-    public init(records: [V4AcquisitionRecord]) {
-        self.generatedAt = ISO8601DateFormatter().string(from: Date())
-        self.records = records
-    }
-}
-
 public enum V4FrozenAccessPhase: String, Sendable {
     case metadata
     case decodeSmoke
