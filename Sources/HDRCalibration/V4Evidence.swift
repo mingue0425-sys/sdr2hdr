@@ -277,7 +277,9 @@ public enum V4SourceHasher {
         while let url = enumerator?.nextObject() as? URL {
             let values = try url.resourceValues(forKeys: [.isRegularFileKey])
             guard values.isRegularFile == true else { continue }
-            guard ["swift", "metal"].contains(url.pathExtension.lowercased()) else { continue }
+            // metalinc: shader text that a .metal file includes (the youtube-hlg-lut
+            // tables, SDRToHDRTables.metalinc), so it is source like the shader itself.
+            guard ["swift", "metal", "metalinc"].contains(url.pathExtension.lowercased()) else { continue }
             paths.append(url)
         }
         paths.append(repositoryRoot.appendingPathComponent("Package.swift"))
@@ -342,7 +344,7 @@ public enum V4SourceHasher {
         let commit = try run(["rev-parse", "HEAD"])
         let tree = try run(["rev-parse", "HEAD^{tree}"])
         // Include untracked source files: sourceHash includes every Swift and
-        // Metal file under Sources, so the dirty bit must describe the same
+        // Metal file (and included .metalinc) under Sources, so the dirty bit must describe the same
         // working tree state rather than silently ignoring new source files.
         let status = try run(["status", "--porcelain"])
         return V4GitEvidence(commit: commit, tree: tree, workingTreeDirty: !status.isEmpty)

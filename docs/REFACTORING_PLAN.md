@@ -51,6 +51,7 @@
 1. **SDRToHDR.metal 1.13 MB 중 1.04 MB가 LUT 표**입니다(622~5556줄: `kYouTubeTrimLUT`, `kYouTubeTrimLUTV2Chroma709/Scale/Offsets`, 각 4,913개). 같은 데이터가 Swift에도 있습니다(YouTubeTrimLUT.swift 배열, YouTubeTrimLUTV2.swift base64). `HDRMetalLibraryLoader`의 런타임 소스 컴파일 경로가 .metal 하나를 문자열로 컴파일하기 때문에 `#include`로 쪼갤 수 없습니다. 제안 순서:
    - (1) 표 하나를 원본으로 두고 Metal 표와 Swift 쌍둥이를 스크립트로 생성, 테스트가 양쪽 SHA를 비교 (위험 낮음, 지금 바로 가능).
    - (2) 로더가 여러 .metal 리소스를 이어 붙여 컴파일하도록 바꾼 뒤 `Tables.metal` / 톤 곡선 / 커널로 분리.
+   - (1)+(2)는 `refactor-shader-lut` 브랜치에서 했습니다: 표는 `SDRToHDRTables.metalinc`, 로더가 인용 부호 include를 펼침. docs/SHADER_LUT_CHECKLIST.md 참고.
    - (3) 표를 번들 바이너리에서 MTLBuffer로 읽기: 셰이더 컴파일이 빨라지지만 constant → device 주소 공간이 바뀌어 성능과 비트 동일을 측정해야 함.
 2. **커널 변형 30개**(NV12/P010/BGRA × 일반/Guided/Debug/Sampled + 통계, 커버리지): 템플릿이나 function constant로 줄이기. 디블로킹과 하이라이트 복원 작업이 이 부분을 고치는 중이라 그 뒤에.
 3. **CalibrationV4Runner (약 1,470줄)를 단계별 extension 파일로** (검색, 검증, Frozen, 보고). private 멤버가 파일을 넘나들어 private → internal 변경이 필요하므로 컴파일러가 있어야 안전합니다. scoring-parallel 뒤.
