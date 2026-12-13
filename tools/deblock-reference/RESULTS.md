@@ -128,3 +128,92 @@ gate in `grain_results.json`.
 - **Cost in quality**: slightly more flicker (sunset +3.95% against +2.85%, shallow +2.02% against +1.68%, all under
   5%) and more faint dither smoothed (0.30 against 0.40 kept on the sunset sky). In return banding falls a further
   20% on the sunset sky (0.1124 against 0.1400) and 3% on the shallow one.
+
+## Round 3 (branch deblock-temporal): a temporal deblock for grainy frames
+
+Round 2 left two problems: the grain guard flickers (+15.6% on faint grain), and grain of std >= 0.2 code switches
+the filter off, so grainy skies keep their banding. `temporal.py` finds the staircase on a running average of the
+frames, where grain new every frame has averaged out and the staircase has not, and moves each frame by a smooth
+correction, so the frame's own grain stays as decoded. The Metal draft is unchanged (still 196796a); this is the
+Python reference only.
+
+How it works (details in the `temporal.py` docstring):
+1. Running average per pixel, weight 1/8 on the new frame. Per 8x8 cell, changes of the cell mean beyond a dead band
+   (0.05 code + 3 x the cell's grain mean) are followed at once (fades, a DC level flipping); a cell whose inside
+   pattern changed (moving detail, a cut) is reset to the frame.
+2. The filter runs on the average with a new gate, `cells`: each 8x8 cell may span 1 code plus a noise allowance
+   (8 x the noise left in the average), and the group tests use cell means (which carry 1/8 of the pixel noise),
+   widened by their noise and the dead band.
+3. The correction is W x (smooth value - the plane fitted to the cell of the average), not W x (smooth value -
+   pixel): it carries the staircase only, never a pixel pattern of earlier frames (a first try that subtracted the
+   pixel put the average's old dither pattern into the frame: +37% flicker on faint grain).
+4. A picture with no grain (median cell noise < 0.05 code) takes the round 2 filter, so clean content is unchanged.
+
+Source: `python3 -I tools/deblock-reference/temporal_study.py`, 12 frames of 1280x720 per scene, frames 0-3 are
+the warm-up (frame 0 is the round 2 result) and frames 4-11 are measured; numbers in `temporal_results.json`.
+R2 = 196796a single-frame settings. Grain correlation = share of the decoded grain pattern still in the output
+(high-pass regression; unlike the high-pass std ratio, removing block steps does not lower it). ">0.25" = share of
+sky pairs with equal source codes whose output differs by more than 0.25 code.
+
+| Scene | Setting | Banding | Grid | Grain corr. | Temporal | >0.25 | Edge2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sunset (clean) | R2 V-128 gradient | 0.1115 | 0.00% | - | +1.94% | 0 | 1.00 |
+| sunset (clean) | R3 temporal V-128 | 0.1115 | 0.00% | - | +1.94% | 0 | 1.00 |
+| shallow (clean) | R3 temporal V-128 / V-64 | 0.1715 / 0.1744 | 0.00% | - | +3.32% / +2.24% | 0 | 1.00 |
+| sunset + faint grain (0.2) | off | 0.2242 | 15.3% | 1.000 | 0 | 0 | 1.00 |
+| | R2 V-128 gradient | 0.2228 | 13.9% | 0.738 | +5.00% | 0 | 1.00 |
+| | R2 V-128 gradient + guard | 0.2223 | 13.9% | 0.958 | **+15.7%** | 0.005% | 1.00 |
+| | R2 V-128 union + guard | 0.2234 | 14.9% | 0.970 | +4.83% | 0.004% | 1.00 |
+| | **R3 temporal V-128** | **0.1075** | 0.00% | **0.996** | **+3.70%** | 0.021% | 1.00 |
+| sunset + grain (0.35) | off / every R2 setting | 0.2255 | 15.3% | 1.000 | 0 | 0 | 1.00 |
+| | **R3 temporal V-128** | **0.1156** | 0.06% | 0.996 | +1.46% | 0.20% | 1.00 |
+| sunset + heavy grain (0.5) | off / every R2 setting | 0.2279 | 16.1% | 1.000 | 0 | 0 | 1.00 |
+| | **R3 temporal V-128** | **0.1220** | 1.33% | 0.996 | +0.68% | 0.64% | 1.00 |
+| shallow + faint grain (0.2) | R2 V-128 gradient + guard | 0.2326 | 4.60% | 0.958 | +9.25% | 0.004% | 1.00 |
+| | R3 temporal V-128 / V-64 | 0.1679 / 0.1716 | 0.00% | 0.994 | +3.23% / +2.85% | 0.012% | 1.00 |
+| sunset + faint grain, pan 3 px/frame | R2 V-128 gradient + guard | 0.2167 | 13.6% | 0.930 | +9.75% | 0.009% | 1.00 |
+| | R3 temporal V-128 | 0.1031 | 0.12% | 0.997 | **+5.92%** | 0.033% | 0.98 |
+
+**What it gives**
+
+- **Grain no longer switches the filter off.** Banding on grainy skies falls by half (0.224 -> 0.108 at std 0.2,
+  0.226 -> 0.116 at 0.35, 0.228 -> 0.122 at 0.5), close to the clean-sky result (0.1115), where every round 2
+  setting left it as it was.
+- **Grain kept, flicker inside the limit on still shots.** 99.6% of the decoded grain pattern stays, and flicker is
+  +3.7% (faint), +1.5% and +0.7% (heavier grain): the grain guard's +15.7% is gone without needing the guard.
+- **Clean content is exactly the round 2 result** (the no-grain switch), so the round 2 pick stands there.
+- **V-64 and V-128** differ only on the shallow scenes, as before: V-128 removes a little more banding, V-64
+  flickers a little less.
+
+**What it costs and where it falls short**
+
+- **Motion.** On the panning scene flicker is +5.9%, over the 5% limit: a staircase step moving through a cell
+  changes its inside pattern, so 7.9% of cells reset each frame and the filter switches on and off there. Banding
+  still halves (0.217 -> 0.103) and the 2-code edge keeps 0.98 of its height. Real pans and zooms move more than
+  this; motion-compensating the average (or using the decoder's motion vectors) would be the fix, and is more than
+  a reference can show. Until then, a shot with a lot of motion behaves like a run of resets: no worse than round 2
+  in banding, with some extra flicker at the reset cells.
+- **Warm-up.** After a cut or a seek every cell starts from the frame; banding reaches its level within about 4
+  frames (`warmup` in the JSON).
+- **Seam rule under grain.** The ">0.25" share rises with grain (0.02% faint, 0.6% heavy). Under heavy grain those
+  pairs sit on block edges, where grain made two pixels of different DC levels equal and the correction removes
+  the level step between them (on block edges 11% of such pairs, max 1.25; inside blocks 0.09%, max 0.54, heavy
+  grain, one frame). On clean frames the rule holds as before (0, max 0.125).
+- **GPU cost** (per frame, 3840x2160 for scale):
+  - memory: the running average as one r16Unorm texture the size of the luma plane (16.6 MB; r16Float is too coarse
+    at 128-255, where its step is 1/8 code; r32Float is 33 MB). Per-cell state: grain noise and the share left in
+    the average, two r16Float on the 8x8 grid (0.5 MB). Level-8 atlas gains 4 channels (plane slopes, excess,
+    slack; one more rgba32Float texture the size of the atlas, about 1.3 MB), carried up the reduce passes.
+  - passes: one new cell pass (reads frame and average: d mean, |d - mean| mean, d variance; decides resets and
+    updates the noise) and one new per-pixel pass that updates the average. The existing passes then read the
+    average instead of the frame, and the main kernel reads the cell's plane (one atlas read) to form the
+    correction. The no-grain switch needs the frame's median cell noise: a small histogram over the cell grid, or
+    the previous frame's value.
+  - bandwidth: about three extra full-frame 16-bit reads/writes, ~50 MB per 4K frame (3 GB/s at 60 fps), small
+    against Apple GPU bandwidth. Arithmetic: the plane fit is three sums per cell; the rest is as round 2.
+- **Not tried yet:** motion compensation, and the grain-switch threshold on real grain (0.05 code was set on the
+  synthetic frames). The Mac's real clips should check both.
+
+Tests: `test_deblock_reference.py` adds 6 (plane fit exact; `cells` gate staircase < 0.5x and 2-code edges kept;
+clean frames equal round 2 bit for bit; a grainy staircase debanded below half with >= 95% of its grain kept;
+moving texture untouched) - 23 pass.
