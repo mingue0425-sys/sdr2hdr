@@ -1,0 +1,93 @@
+frame 3840x2160, map 960x540 (1/4), 11 levels
+
+## draft (aa4a996)
+  coverage                                                       22.8 MB  x1
+  prepare                                                        27.0 MB  x1
+  jump flood rgba32Sint x11                               182.5-912.4 MB  x11
+  distance                                                       16.6 MB  x1
+  max pyramid r32F                                            2.8-5.5 MB  x10
+  ring/glow                                                      22.8 MB  x1
+  push x2 (rgba32F)                                              27.7 MB  x20
+  pull x2 (rgba32F)                                              44.2 MB  x20
+  final map                                                      31.6 MB  x1
+  main kernel samples map                                         8.3 MB  x0
+  total 386-1119 MB/frame, 66 dispatches, 23.2-67.1 GB/s at 60 fps, 5.94-17.21 ms at 65 GB/s, memory 292.4 MB
+
+## A: draft + one shared scratch set
+  coverage                                                       22.8 MB  x1
+  prepare                                                        27.0 MB  x1
+  jump flood rgba32Sint x11                               182.5-912.4 MB  x11
+  distance                                                       16.6 MB  x1
+  max pyramid r32F                                            2.8-5.5 MB  x10
+  ring/glow                                                      22.8 MB  x1
+  push x2 (rgba32F)                                              27.7 MB  x20
+  pull x2 (rgba32F)                                              44.2 MB  x20
+  final map                                                      31.6 MB  x1
+  main kernel samples map                                         8.3 MB  x0
+  total 386-1119 MB/frame, 66 dispatches, 23.2-67.1 GB/s at 60 fps, 5.94-17.21 ms at 65 GB/s, memory 114.1 MB
+
+## B: capped jump flood, 32-bit, no fusion
+  coverage                                                       22.8 MB  x1
+  prepare                                                        18.7 MB  x1
+  prepare seeds                                                  10.4 MB  x1
+  jump flood x8                                           132.7-663.6 MB  x8
+  distance + ring/glow                                           33.2 MB  x1
+  push colour                                                    13.8 MB  x10
+  push slope                                                     13.8 MB  x10
+  max pyramid                                                     3.5 MB  x10
+  pull colour+slope                                              49.8 MB  x20
+  final map                                                      33.2 MB  x1
+  main kernel samples map                                         8.3 MB  x0
+  total 340-871 MB/frame, 63 dispatches, 20.4-52.3 GB/s at 60 fps, 5.23-13.40 ms at 65 GB/s, memory 73.6 MB
+
+## C: separable distance, 32-bit, no fusion
+  coverage                                                       22.8 MB  x1
+  prepare                                                        18.7 MB  x1
+  distance rows (mask in, rg8 out)                                3.1 MB  x1
+  distance columns                                                7.3 MB  x1
+  ring/glow                                                      22.8 MB  x1
+  push colour                                                    13.8 MB  x10
+  push slope                                                     13.8 MB  x10
+  max pyramid                                                     3.5 MB  x10
+  pull colour+slope                                              49.8 MB  x20
+  final map                                                      33.2 MB  x1
+  main kernel samples map                                         8.3 MB  x0
+  total 197-197 MB/frame, 56 dispatches, 11.8-11.8 GB/s at 60 fps, 3.03-3.03 ms at 65 GB/s, memory 73.6 MB
+
+## D: C + 16-bit textures
+  coverage                                                       17.1 MB  x1
+  prepare                                                         8.8 MB  x1
+  distance rows (mask in, rg8 out)                                1.6 MB  x1
+  distance columns                                                4.1 MB  x1
+  ring/glow                                                      10.9 MB  x1
+  push colour                                                     6.9 MB  x10
+  push slope                                                      6.9 MB  x10
+  max pyramid                                                     1.7 MB  x10
+  pull colour+slope                                              24.9 MB  x20
+  final map                                                      16.6 MB  x1
+  main kernel samples map                                         4.1 MB  x0
+  total 104-104 MB/frame, 56 dispatches, 6.2-6.2 GB/s at 60 fps, 1.60-1.60 ms at 65 GB/s, memory 36.8 MB
+
+## E: D + fused passes
+  coverage + prepare                                             21.3 MB  x1
+  distance rows (mask in, rg8 out)                                1.6 MB  x1
+  distance columns + ring/glow                                   13.0 MB  x1
+  build colour+slope+max pyramids                                12.4 MB  x2
+  pull colour+slope                                               6.2 MB  x4
+  final map                                                      24.9 MB  x1
+  main kernel samples map                                         4.1 MB  x0
+  total 83-83 MB/frame, 10 dispatches, 5.0-5.0 GB/s at 60 fps, 1.28-1.28 ms at 65 GB/s, memory 36.8 MB
+
+## F: E + region skip (25% of tiles)
+  coverage + prepare                                             14.6 MB  x1
+  distance rows (mask in, rg8 out)                                0.4 MB  x1
+  distance columns + ring/glow                                    3.2 MB  x1
+  build colour+slope+max pyramids                                 5.4 MB  x2
+  pull colour+slope                                               1.6 MB  x4
+  final map                                                       6.2 MB  x1
+  main kernel samples map                                         4.1 MB  x0
+  total 36-36 MB/frame, 10 dispatches, 2.1-2.1 GB/s at 60 fps, 0.55-0.55 ms at 65 GB/s, memory 36.8 MB
+
+## G: E on a frame with nothing clipped (coverage only)
+  coverage (counts clipped cells; later dispatches get 0 groups)             21.3 MB  x1
+  total 21-21 MB/frame, 1 dispatches, 1.3-1.3 GB/s at 60 fps, 0.33-0.33 ms at 65 GB/s, memory 0.0 MB

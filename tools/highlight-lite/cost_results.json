@@ -1,0 +1,514 @@
+[
+ {
+  "plan": "draft (aa4a996)",
+  "mbLow": 386.221464,
+  "mbHigh": 1118.893872,
+  "dispatches": 66,
+  "gbpsLow": 23.17328784,
+  "gbpsHigh": 67.13363232,
+  "msLow": 5.941868676923077,
+  "msHigh": 17.21375187692308,
+  "memoryMB": 292.388616,
+  "rows": [
+   [
+    "coverage",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "prepare",
+    26.9568,
+    26.9568,
+    1
+   ],
+   [
+    "jump flood rgba32Sint x11",
+    182.4768,
+    912.384,
+    11
+   ],
+   [
+    "distance",
+    16.5888,
+    16.5888,
+    1
+   ],
+   [
+    "max pyramid r32F",
+    2.765208,
+    5.530416,
+    10
+   ],
+   [
+    "ring/glow",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "push x2 (rgba32F)",
+    27.654528,
+    27.654528,
+    20
+   ],
+   [
+    "pull x2 (rgba32F)",
+    44.243328,
+    44.243328,
+    20
+   ],
+   [
+    "final map",
+    31.6224,
+    31.6224,
+    1
+   ],
+   [
+    "main kernel samples map",
+    8.2944,
+    8.2944,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "A: draft + one shared scratch set",
+  "mbLow": 386.221464,
+  "mbHigh": 1118.893872,
+  "dispatches": 66,
+  "gbpsLow": 23.17328784,
+  "gbpsHigh": 67.13363232,
+  "msLow": 5.941868676923077,
+  "msHigh": 17.21375187692308,
+  "memoryMB": 114.051672,
+  "rows": [
+   [
+    "coverage",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "prepare",
+    26.9568,
+    26.9568,
+    1
+   ],
+   [
+    "jump flood rgba32Sint x11",
+    182.4768,
+    912.384,
+    11
+   ],
+   [
+    "distance",
+    16.5888,
+    16.5888,
+    1
+   ],
+   [
+    "max pyramid r32F",
+    2.765208,
+    5.530416,
+    10
+   ],
+   [
+    "ring/glow",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "push x2 (rgba32F)",
+    27.654528,
+    27.654528,
+    20
+   ],
+   [
+    "pull x2 (rgba32F)",
+    44.243328,
+    44.243328,
+    20
+   ],
+   [
+    "final map",
+    31.6224,
+    31.6224,
+    1
+   ],
+   [
+    "main kernel samples map",
+    8.2944,
+    8.2944,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "B: capped jump flood, 32-bit, no fusion",
+  "mbLow": 340.087472,
+  "mbHigh": 870.929072,
+  "dispatches": 63,
+  "gbpsLow": 20.40524832,
+  "gbpsHigh": 52.25574432,
+  "msLow": 5.232114953846153,
+  "msHigh": 13.3989088,
+  "memoryMB": 73.616472,
+  "rows": [
+   [
+    "coverage",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "prepare",
+    18.6624,
+    18.6624,
+    1
+   ],
+   [
+    "prepare seeds",
+    10.368,
+    10.368,
+    1
+   ],
+   [
+    "jump flood x8",
+    132.7104,
+    663.552,
+    8
+   ],
+   [
+    "distance + ring/glow",
+    33.1776,
+    33.1776,
+    1
+   ],
+   [
+    "push colour",
+    13.827264,
+    13.827264,
+    10
+   ],
+   [
+    "push slope",
+    13.827264,
+    13.827264,
+    10
+   ],
+   [
+    "max pyramid",
+    3.456816,
+    3.456816,
+    10
+   ],
+   [
+    "pull colour+slope",
+    49.776128,
+    49.776128,
+    20
+   ],
+   [
+    "final map",
+    33.1776,
+    33.1776,
+    1
+   ],
+   [
+    "main kernel samples map",
+    8.2944,
+    8.2944,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "C: separable distance, 32-bit, no fusion",
+  "mbLow": 197.009072,
+  "mbHigh": 197.009072,
+  "dispatches": 56,
+  "gbpsLow": 11.82054432,
+  "gbpsHigh": 11.82054432,
+  "msLow": 3.0309088,
+  "msHigh": 3.0309088,
+  "memoryMB": 73.616472,
+  "rows": [
+   [
+    "coverage",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "prepare",
+    18.6624,
+    18.6624,
+    1
+   ],
+   [
+    "distance rows (mask in, rg8 out)",
+    3.1104,
+    3.1104,
+    1
+   ],
+   [
+    "distance columns",
+    7.2576,
+    7.2576,
+    1
+   ],
+   [
+    "ring/glow",
+    22.8096,
+    22.8096,
+    1
+   ],
+   [
+    "push colour",
+    13.827264,
+    13.827264,
+    10
+   ],
+   [
+    "push slope",
+    13.827264,
+    13.827264,
+    10
+   ],
+   [
+    "max pyramid",
+    3.456816,
+    3.456816,
+    10
+   ],
+   [
+    "pull colour+slope",
+    49.776128,
+    49.776128,
+    20
+   ],
+   [
+    "final map",
+    33.1776,
+    33.1776,
+    1
+   ],
+   [
+    "main kernel samples map",
+    8.2944,
+    8.2944,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "D: C + 16-bit textures",
+  "mbLow": 103.688536,
+  "mbHigh": 103.688536,
+  "dispatches": 56,
+  "gbpsLow": 6.22131216,
+  "gbpsHigh": 6.22131216,
+  "msLow": 1.5952082461538462,
+  "msHigh": 1.5952082461538462,
+  "memoryMB": 36.808236,
+  "rows": [
+   [
+    "coverage",
+    17.1072,
+    17.1072,
+    1
+   ],
+   [
+    "prepare",
+    8.8128,
+    8.8128,
+    1
+   ],
+   [
+    "distance rows (mask in, rg8 out)",
+    1.5552,
+    1.5552,
+    1
+   ],
+   [
+    "distance columns",
+    4.1472,
+    4.1472,
+    1
+   ],
+   [
+    "ring/glow",
+    10.8864,
+    10.8864,
+    1
+   ],
+   [
+    "push colour",
+    6.913632,
+    6.913632,
+    10
+   ],
+   [
+    "push slope",
+    6.913632,
+    6.913632,
+    10
+   ],
+   [
+    "max pyramid",
+    1.728408,
+    1.728408,
+    10
+   ],
+   [
+    "pull colour+slope",
+    24.888064,
+    24.888064,
+    20
+   ],
+   [
+    "final map",
+    16.5888,
+    16.5888,
+    1
+   ],
+   [
+    "main kernel samples map",
+    4.1472,
+    4.1472,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "E: D + fused passes",
+  "mbLow": 83.4691,
+  "mbHigh": 83.4691,
+  "dispatches": 10,
+  "gbpsLow": 5.008146,
+  "gbpsHigh": 5.008146,
+  "msLow": 1.28414,
+  "msHigh": 1.28414,
+  "memoryMB": 36.808236,
+  "rows": [
+   [
+    "coverage + prepare",
+    21.2544,
+    21.2544,
+    1
+   ],
+   [
+    "distance rows (mask in, rg8 out)",
+    1.5552,
+    1.5552,
+    1
+   ],
+   [
+    "distance columns + ring/glow",
+    12.96,
+    12.96,
+    1
+   ],
+   [
+    "build colour+slope+max pyramids",
+    12.443436,
+    12.443436,
+    2
+   ],
+   [
+    "pull colour+slope",
+    6.225664,
+    6.225664,
+    4
+   ],
+   [
+    "final map",
+    24.8832,
+    24.8832,
+    1
+   ],
+   [
+    "main kernel samples map",
+    4.1472,
+    4.1472,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "F: E + region skip (25% of tiles)",
+  "mbLow": 35.643052,
+  "mbHigh": 35.643052,
+  "dispatches": 10,
+  "gbpsLow": 2.13858312,
+  "gbpsHigh": 2.13858312,
+  "msLow": 0.5483546461538462,
+  "msHigh": 0.5483546461538462,
+  "memoryMB": 36.808236,
+  "rows": [
+   [
+    "coverage + prepare",
+    14.6448,
+    14.6448,
+    1
+   ],
+   [
+    "distance rows (mask in, rg8 out)",
+    0.3888,
+    0.3888,
+    1
+   ],
+   [
+    "distance columns + ring/glow",
+    3.24,
+    3.24,
+    1
+   ],
+   [
+    "build colour+slope+max pyramids",
+    5.445036,
+    5.445036,
+    2
+   ],
+   [
+    "pull colour+slope",
+    1.556416,
+    1.556416,
+    4
+   ],
+   [
+    "final map",
+    6.2208,
+    6.2208,
+    1
+   ],
+   [
+    "main kernel samples map",
+    4.1472,
+    4.1472,
+    0
+   ]
+  ]
+ },
+ {
+  "plan": "G: E on a frame with nothing clipped (coverage only)",
+  "mbLow": 21.2544,
+  "mbHigh": 21.2544,
+  "dispatches": 1,
+  "gbpsLow": 1.275264,
+  "gbpsHigh": 1.275264,
+  "msLow": 0.32699076923076925,
+  "msHigh": 0.32699076923076925,
+  "memoryMB": 0.0,
+  "rows": [
+   [
+    "coverage (counts clipped cells; later dispatches get 0 groups)",
+    21.2544,
+    21.2544,
+    1
+   ]
+  ]
+ }
+]

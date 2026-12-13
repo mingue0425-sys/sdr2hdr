@@ -1,0 +1,2622 @@
+[
+ {
+  "label": "draft-dist 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12692029955542217,
+    "dE": 16.344186217616667,
+    "signed": -0.09296969003244135,
+    "struct": 0.950922827701426,
+    "plateau": 0.20821646067745753,
+    "ring_lum": 0.019331372058162644,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08771211312049021,
+    "dE": 13.585532765705555,
+    "signed": -0.08770858016850108,
+    "struct": 0.26619255796636004,
+    "plateau": 0.6132000704473406,
+    "ring_lum": 0.12375830458089288,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11215879025825982,
+    "dE": 6.462391787679749,
+    "signed": -0.07801325822045471,
+    "struct": 0.6418889618999127,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537581305319669,
+    "dE": 14.034229838209477,
+    "signed": -0.2537581305319669,
+    "struct": 0.030903565054293577,
+    "plateau": 0.9941387669929727,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.054156474706299154,
+    "dE": 2.9461614388180415,
+    "signed": -0.054073510315568715,
+    "struct": 0.45801631670226045,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "draft"
+ },
+ {
+  "label": "draft-dist 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.1916761298692592,
+    "dE": 18.348623501703656,
+    "signed": -0.15702000025100632,
+    "struct": 0.9576355016905207,
+    "plateau": 0.1344307403986328,
+    "ring_lum": 0.021277702645163394,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17124589904775941,
+    "dE": 15.938331911719928,
+    "signed": -0.17124196701981298,
+    "struct": 0.1903712725899478,
+    "plateau": 0.5634925537885987,
+    "ring_lum": 0.25227738594643523,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21142809349520095,
+    "dE": 11.794010372227,
+    "signed": -0.17389007762388117,
+    "struct": 0.6184143225472737,
+    "plateau": 0.36935707682467633,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352153038120499,
+    "dE": 18.376222645134924,
+    "signed": -0.3352153038120499,
+    "struct": 0.036762372182353974,
+    "plateau": 0.9940773928253598,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.056922567968279124,
+    "dE": 3.0954468348541164,
+    "signed": -0.05683958687811051,
+    "struct": 0.45169287813208436,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "draft"
+ },
+ {
+  "label": "jfa_cap 1/4",
+  "options": {
+   "dist": "jfa_cap",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12692029955542217,
+    "dE": 16.344186217616667,
+    "signed": -0.09296969003244135,
+    "struct": 0.950922827701426,
+    "plateau": 0.20821646067745753,
+    "ring_lum": 0.019331372058162644,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08771211312049021,
+    "dE": 13.585532765705555,
+    "signed": -0.08770858016850108,
+    "struct": 0.26619255796636004,
+    "plateau": 0.6132000704473406,
+    "ring_lum": 0.12375830458089288,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11215879025825982,
+    "dE": 6.462391787679749,
+    "signed": -0.07801325822045471,
+    "struct": 0.6418889618999127,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537581305319669,
+    "dE": 14.034229838209477,
+    "signed": -0.2537581305319669,
+    "struct": 0.030903565054293577,
+    "plateau": 0.9941387669929727,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.054156474706299154,
+    "dE": 2.9461614388180415,
+    "signed": -0.054073510315568715,
+    "struct": 0.45801631670226045,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "capped jump flood (8 of 11 steps at 4K)"
+ },
+ {
+  "label": "jfa_cap 1/4",
+  "options": {
+   "dist": "jfa_cap",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.1916761298692592,
+    "dE": 18.348623501703656,
+    "signed": -0.15702000025100632,
+    "struct": 0.9576355016905207,
+    "plateau": 0.1344307403986328,
+    "ring_lum": 0.021277702645163394,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17124589904775941,
+    "dE": 15.938331911719928,
+    "signed": -0.17124196701981298,
+    "struct": 0.1903712725899478,
+    "plateau": 0.5634925537885987,
+    "ring_lum": 0.25227738594643523,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21142809349520095,
+    "dE": 11.794010372227,
+    "signed": -0.17389007762388117,
+    "struct": 0.6184143225472737,
+    "plateau": 0.36935707682467633,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352153038120499,
+    "dE": 18.376222645134924,
+    "signed": -0.3352153038120499,
+    "struct": 0.036762372182353974,
+    "plateau": 0.9940773928253598,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.056922567968279124,
+    "dE": 3.0954468348541164,
+    "signed": -0.05683958687811051,
+    "struct": 0.45169287813208436,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "capped jump flood (8 of 11 steps at 4K)"
+ },
+ {
+  "label": "sep 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12693035888306098,
+    "dE": 16.344290498963534,
+    "signed": -0.09297974936008017,
+    "struct": 0.950923641115674,
+    "plateau": 0.20818781771497297,
+    "ring_lum": 0.019331372058162644,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08771211312049021,
+    "dE": 13.585532765705555,
+    "signed": -0.08770858016850108,
+    "struct": 0.26619255796636004,
+    "plateau": 0.6132000704473406,
+    "ring_lum": 0.12375830458089288,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11215879025825982,
+    "dE": 6.462391787679749,
+    "signed": -0.07801325822045471,
+    "struct": 0.6418889618999127,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537581305319669,
+    "dE": 14.034229838209477,
+    "signed": -0.2537581305319669,
+    "struct": 0.030903565054293577,
+    "plateau": 0.9941387669929727,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.054156474706299154,
+    "dE": 2.9461614388180415,
+    "signed": -0.054073510315568715,
+    "struct": 0.45801631670226045,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 1.0064053461484363e-06,
+   "maxStops": 0.0048331881039496965,
+   "meanDE": 5.459617753272421e-05
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable distance"
+ },
+ {
+  "label": "sep 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.19169544315566855,
+    "dE": 18.349033612839,
+    "signed": -0.15703931353741568,
+    "struct": 0.9576356565501543,
+    "plateau": 0.13479025696151287,
+    "ring_lum": 0.021277702645163394,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17124589904775941,
+    "dE": 15.938331911719928,
+    "signed": -0.17124196701981298,
+    "struct": 0.1903712725899478,
+    "plateau": 0.5634925537885987,
+    "ring_lum": 0.25227738594643523,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21142809349520095,
+    "dE": 11.794010372227,
+    "signed": -0.17389007762388117,
+    "struct": 0.6184143225472737,
+    "plateau": 0.36935707682467633,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352153038120499,
+    "dE": 18.376222645134924,
+    "signed": -0.3352153038120499,
+    "struct": 0.036762372182353974,
+    "plateau": 0.9940773928253598,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.056922567968279124,
+    "dE": 3.0954468348541164,
+    "signed": -0.05683958687811051,
+    "struct": 0.45169287813208436,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 1.9322359696329194e-06,
+   "maxStops": 0.008102489265124512,
+   "meanDE": 0.00010490506052940224
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable distance"
+ },
+ {
+  "label": "sep f16 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12691717421019563,
+    "dE": 16.341518636761133,
+    "signed": -0.09297391801119646,
+    "struct": 0.9509124868558916,
+    "plateau": 0.20822619953734192,
+    "ring_lum": 0.01933566970303974,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08760732704695312,
+    "dE": 13.571837248739614,
+    "signed": -0.08760373679479082,
+    "struct": 0.2690051292201602,
+    "plateau": 0.6134422331806975,
+    "ring_lum": 0.12366980542829001,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11216947158479443,
+    "dE": 6.462724960741341,
+    "signed": -0.07800974215161834,
+    "struct": 0.6416762791488742,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537564801862406,
+    "dE": 14.03421687613246,
+    "signed": -0.2537564801862406,
+    "struct": 0.029952661506229255,
+    "plateau": 0.9942922024120048,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0542697055583209,
+    "dE": 2.9521323218438265,
+    "signed": -0.05418671295915615,
+    "struct": 0.47422950005587694,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.00035301218196569,
+   "maxStops": 0.008967586414111738,
+   "meanDE": 0.026702995644188803
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable distance + 16-bit"
+ },
+ {
+  "label": "sep f16 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.19168262318062074,
+    "dE": 18.34641589524732,
+    "signed": -0.15703373796277023,
+    "struct": 0.9576463038744044,
+    "plateau": 0.1347252494276498,
+    "ring_lum": 0.02128213974407605,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17108695444138686,
+    "dE": 15.923252852130185,
+    "signed": -0.17108295933759643,
+    "struct": 0.19351423150704183,
+    "plateau": 0.5618637737137974,
+    "ring_lum": 0.2521487291079082,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21144082119755564,
+    "dE": 11.794511809322056,
+    "signed": -0.1738876608334161,
+    "struct": 0.6182137125364341,
+    "plateau": 0.36877296467514364,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352135320821252,
+    "dE": 18.376181126624484,
+    "signed": -0.3352135320821252,
+    "struct": 0.03538560384200848,
+    "plateau": 0.9942308282443919,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05703599283755594,
+    "dE": 3.1014238382188233,
+    "signed": -0.05695298278615119,
+    "struct": 0.46795717356846556,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0003717663352613174,
+   "maxStops": 0.008967586414111738,
+   "meanDE": 0.027249161500193003
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable distance + 16-bit"
+ },
+ {
+  "label": "sep f16 region(4, 0.3) 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": [
+    4,
+    0.3
+   ],
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12691717421019563,
+    "dE": 16.341518636761133,
+    "signed": -0.09297391801119646,
+    "struct": 0.9509124868558916,
+    "plateau": 0.20822619953734192,
+    "ring_lum": 0.01933566970303974,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08758794673349597,
+    "dE": 13.580617337206954,
+    "signed": -0.08758441389344022,
+    "struct": 0.26801958017300065,
+    "plateau": 0.6111967241986616,
+    "ring_lum": 0.12361023021132402,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11218850055485778,
+    "dE": 6.464110049606883,
+    "signed": -0.07805118127853114,
+    "struct": 0.6417493404184071,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537564801862406,
+    "dE": 14.03421687613246,
+    "signed": -0.2537564801862406,
+    "struct": 0.029952661506229255,
+    "plateau": 0.9942922024120048,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0542697055583209,
+    "dE": 2.9521323218438265,
+    "signed": -0.05418671295915615,
+    "struct": 0.47422950005587694,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0003166149378488658,
+   "maxStops": 0.008967586414111738,
+   "meanDE": 0.024380463853997496
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549,
+    "active_tiles": 0.9847826086956522
+   },
+   "sunset": {
+    "clipped_cells": 8152,
+    "active_tiles": 0.9543478260869566
+   },
+   "specular": {
+    "clipped_cells": 161,
+    "active_tiles": 0.9739130434782609
+   },
+   "graphics": {
+    "clipped_cells": 3679,
+    "active_tiles": 0.9619565217391305
+   }
+  },
+  "name": "separable + 16-bit + region skip, reach 0.3 h"
+ },
+ {
+  "label": "sep f16 region(4, 0.3) 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": [
+    4,
+    0.3
+   ],
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.19168262318062074,
+    "dE": 18.34641589524732,
+    "signed": -0.15703373796277023,
+    "struct": 0.9576463038744044,
+    "plateau": 0.1347252494276498,
+    "ring_lum": 0.02128213974407605,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.1710640158842073,
+    "dE": 15.930716623844239,
+    "signed": -0.1710600844587815,
+    "struct": 0.1924230961095483,
+    "plateau": 0.560807063604604,
+    "ring_lum": 0.25209524399349975,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.2114676610319172,
+    "dE": 11.796163895512679,
+    "signed": -0.1739378325030275,
+    "struct": 0.6182679644963848,
+    "plateau": 0.36858357073574965,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352135320821252,
+    "dE": 18.376181126624484,
+    "signed": -0.3352135320821252,
+    "struct": 0.03538560384200848,
+    "plateau": 0.9942308282443919,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05703599283755594,
+    "dE": 3.1014238382188233,
+    "signed": -0.05695298278615119,
+    "struct": 0.46795717356846556,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.00033365475690265065,
+   "maxStops": 0.008967586414111738,
+   "meanDE": 0.024865048217768745
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549,
+    "active_tiles": 0.9847826086956522
+   },
+   "sunset": {
+    "clipped_cells": 8152,
+    "active_tiles": 0.9543478260869566
+   },
+   "specular": {
+    "clipped_cells": 161,
+    "active_tiles": 0.9739130434782609
+   },
+   "graphics": {
+    "clipped_cells": 3679,
+    "active_tiles": 0.9619565217391305
+   }
+  },
+  "name": "separable + 16-bit + region skip, reach 0.3 h"
+ },
+ {
+  "label": "sep f16 region(4, 0.13) 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": [
+    4,
+    0.13
+   ],
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12691717421019563,
+    "dE": 16.341518636761133,
+    "signed": -0.09297391801119646,
+    "struct": 0.9509124868558916,
+    "plateau": 0.20822619953734192,
+    "ring_lum": 0.01933566970303974,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08676725699371023,
+    "dE": 13.471484914695115,
+    "signed": -0.0867631388356074,
+    "struct": 0.26424597832205654,
+    "plateau": 0.6135963367382882,
+    "ring_lum": 0.12293295055331976,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11241875155122483,
+    "dE": 6.479155096359433,
+    "signed": -0.07847165421512979,
+    "struct": 0.6407220647294058,
+    "plateau": 0.46021499227080076,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537564801862406,
+    "dE": 14.03421687613246,
+    "signed": -0.2537564801862406,
+    "struct": 0.029952661506229255,
+    "plateau": 0.9942922024120048,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0542697055583209,
+    "dE": 2.9521323218438265,
+    "signed": -0.05418671295915615,
+    "struct": 0.47422950005587694,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0011924922090363773,
+   "maxStops": 0.01698919026474715,
+   "meanDE": 0.08490448660739744
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549,
+    "active_tiles": 0.7206521739130435
+   },
+   "sunset": {
+    "clipped_cells": 8152,
+    "active_tiles": 0.758695652173913
+   },
+   "specular": {
+    "clipped_cells": 161,
+    "active_tiles": 0.5304347826086957
+   },
+   "graphics": {
+    "clipped_cells": 3679,
+    "active_tiles": 0.7489130434782608
+   }
+  },
+  "name": "separable + 16-bit + region skip, reach 0.13 h"
+ },
+ {
+  "label": "sep f16 region(4, 0.13) 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": [
+    4,
+    0.13
+   ],
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.19168262318062074,
+    "dE": 18.34641589524732,
+    "signed": -0.15703373796277023,
+    "struct": 0.9576463038744044,
+    "plateau": 0.1347252494276498,
+    "ring_lum": 0.02128213974407605,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.16981048895971027,
+    "dE": 15.81046262098415,
+    "signed": -0.16980590558517286,
+    "struct": 0.18807371764738964,
+    "plateau": 0.5618631443600539,
+    "ring_lum": 0.2512376206141126,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21177632250290357,
+    "dE": 11.814489685526821,
+    "signed": -0.1744456031326898,
+    "struct": 0.6177973349458631,
+    "plateau": 0.38644071359289256,
+    "ring_lum": 0.011642792092567173,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352135320821252,
+    "dE": 18.376181126624484,
+    "signed": -0.3352135320821252,
+    "struct": 0.03538560384200848,
+    "plateau": 0.9942308282443919,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05703599283755594,
+    "dE": 3.1014238382188233,
+    "signed": -0.05695298278615119,
+    "struct": 0.46795717356846556,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0012750116183735298,
+   "maxStops": 0.01698919026474715,
+   "meanDE": 0.08732917601039722
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549,
+    "active_tiles": 0.7206521739130435
+   },
+   "sunset": {
+    "clipped_cells": 8152,
+    "active_tiles": 0.758695652173913
+   },
+   "specular": {
+    "clipped_cells": 161,
+    "active_tiles": 0.5304347826086957
+   },
+   "graphics": {
+    "clipped_cells": 3679,
+    "active_tiles": 0.7489130434782608
+   }
+  },
+  "name": "separable + 16-bit + region skip, reach 0.13 h"
+ },
+ {
+  "label": "sep levels=auto 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "auto",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12835875415516013,
+    "dE": 16.376589273039322,
+    "signed": -0.09441872340270903,
+    "struct": 0.9511596202996172,
+    "plateau": 0.2093195315199188,
+    "ring_lum": 0.01933870622782809,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08771211312049021,
+    "dE": 13.585532765705555,
+    "signed": -0.08770858016850108,
+    "struct": 0.26619255796636004,
+    "plateau": 0.6132000704473406,
+    "ring_lum": 0.12375830458089288,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11223207642842888,
+    "dE": 6.466338640665388,
+    "signed": -0.07809610057836382,
+    "struct": 0.6417928543052035,
+    "plateau": 0.4535958408742521,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537581305319669,
+    "dE": 14.034229838209477,
+    "signed": -0.2537581305319669,
+    "struct": 0.030903565054293577,
+    "plateau": 0.9941387669929727,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.054156474706299154,
+    "dE": 2.9461614388180415,
+    "signed": -0.054073510315568715,
+    "struct": 0.45801631670226045,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0001455656548195953,
+   "maxStops": 0.01164101331899901,
+   "meanDE": 0.007893954985916586
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable + geometry pyramids cut at 2 x cap"
+ },
+ {
+  "label": "sep levels=auto 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "auto",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.1938897641489925,
+    "dE": 18.4187712594355,
+    "signed": -0.15924536152907665,
+    "struct": 0.9576968535996798,
+    "plateau": 0.13591210033339776,
+    "ring_lum": 0.02128814360809991,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17124589904775941,
+    "dE": 15.938331911719928,
+    "signed": -0.17124196701981298,
+    "struct": 0.1903712725899478,
+    "plateau": 0.5634925537885987,
+    "ring_lum": 0.25227738594643523,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21152407087122674,
+    "dE": 11.799221206298991,
+    "signed": -0.17399742790244854,
+    "struct": 0.6182758061886485,
+    "plateau": 0.36935707682467633,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3352153038120499,
+    "dE": 18.376222645134924,
+    "signed": -0.3352153038120499,
+    "struct": 0.036762372182353974,
+    "plateau": 0.9940773928253598,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.056922567968279124,
+    "dE": 3.0954468348541164,
+    "signed": -0.05683958687811051,
+    "struct": 0.45169287813208436,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.00022339559204670375,
+   "maxStops": 0.01925035113100253,
+   "meanDE": 0.012120166652714507
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "separable + geometry pyramids cut at 2 x cap"
+ },
+ {
+  "label": "draft-dist colour_levels=6 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": 6,
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.1226280057392668,
+    "dE": 15.909528477604967,
+    "signed": -0.08936087762273509,
+    "struct": 0.9564835663065548,
+    "plateau": 0.2121690951195551,
+    "ring_lum": 0.019325206483170293,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08484100493523883,
+    "dE": 13.240439096689304,
+    "signed": -0.08483553385767485,
+    "struct": 0.26477003494893425,
+    "plateau": 0.6039538569918985,
+    "ring_lum": 0.1211064151953625,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11227617578000047,
+    "dE": 6.470128460260345,
+    "signed": -0.07822794636079548,
+    "struct": 0.6415565326765222,
+    "plateau": 0.4534064469348582,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.25387123457817584,
+    "dE": 14.037774870172296,
+    "signed": -0.25387123457817584,
+    "struct": 0.029572129560189286,
+    "plateau": 0.9939239574063277,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05460806686429347,
+    "dE": 2.9739862093761733,
+    "signed": -0.05452574156426839,
+    "struct": 0.477514673797709,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.001691684144126159,
+   "maxStops": 0.6762621866223835,
+   "meanDE": 0.15318912016594105
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour pyramid cut at level 6"
+ },
+ {
+  "label": "draft-dist colour_levels=6 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": 6,
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.18664514494494702,
+    "dE": 17.897507133871787,
+    "signed": -0.15267172849327865,
+    "struct": 0.9626350780514621,
+    "plateau": 0.1446384290794665,
+    "ring_lum": 0.02127134144095934,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.16693451904890813,
+    "dE": 15.55268297141629,
+    "signed": -0.1669284324135684,
+    "struct": 0.18859095315066304,
+    "plateau": 0.5502182623956003,
+    "ring_lum": 0.2490301344056407,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21158874420936147,
+    "dE": 11.803499021733737,
+    "signed": -0.17415227573728695,
+    "struct": 0.6180810619346835,
+    "plateau": 0.36935707682467633,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3353286309056207,
+    "dE": 18.380410004169686,
+    "signed": -0.3353286309056207,
+    "struct": 0.03646711042291715,
+    "plateau": 0.9938932703225213,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05737498520904561,
+    "dE": 3.12319911385388,
+    "signed": -0.05729264382090695,
+    "struct": 0.47150517272881604,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.001980596707716284,
+   "maxStops": 0.6762621866223835,
+   "meanDE": 0.16100672370077643
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour pyramid cut at level 6"
+ },
+ {
+  "label": "draft-dist colour_levels=5 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": 5,
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.11966461207229545,
+    "dE": 15.642077351298695,
+    "signed": -0.08715598295534827,
+    "struct": 0.959719808811869,
+    "plateau": 0.21464648670351583,
+    "ring_lum": 0.019321283453927758,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.12589502556914037,
+    "dE": 17.316445944212045,
+    "signed": -0.12588835075886748,
+    "struct": -0.01567123222564227,
+    "plateau": 0.20750191927717565,
+    "ring_lum": 0.16250142832461106,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11242911364455513,
+    "dE": 6.4801383073995,
+    "signed": -0.07849855565842379,
+    "struct": 0.6410402046740717,
+    "plateau": 0.4534064469348582,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2540281009747135,
+    "dE": 14.042346549377259,
+    "signed": -0.2540281009747135,
+    "struct": 0.030911643457937128,
+    "plateau": 0.9936170865682634,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05479854482824912,
+    "dE": 2.985745367007722,
+    "signed": -0.054716490604462084,
+    "struct": 0.4833548250020163,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.018938436535134367,
+   "maxStops": 1.0105032848499373,
+   "meanDE": 2.158310514543751
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour pyramid cut at level 5"
+ },
+ {
+  "label": "draft-dist colour_levels=5 1/4",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": 5,
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.18317432305987624,
+    "dE": 17.615737563476188,
+    "signed": -0.1499590444441736,
+    "struct": 0.9654035080313369,
+    "plateau": 0.14768640225093219,
+    "ring_lum": 0.021267393018836685,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.220184045229358,
+    "dE": 20.042255666092334,
+    "signed": -0.2201766225490035,
+    "struct": -0.05426973698477404,
+    "plateau": 0.13421847154243627,
+    "ring_lum": 0.3016645716437768,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21179489014237463,
+    "dE": 11.815670075901247,
+    "signed": -0.17448146129392927,
+    "struct": 0.6176980397764537,
+    "plateau": 0.3753094577770573,
+    "ring_lum": 0.011642655581925617,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3354858898737326,
+    "dE": 18.385957799709974,
+    "signed": -0.3354858898737326,
+    "struct": 0.04003902078908329,
+    "plateau": 0.9934943382330377,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0575656493747058,
+    "dE": 3.1349176870162725,
+    "signed": -0.05748357931360984,
+    "struct": 0.4774912730170365,
+    "plateau": 0.9821561256359881,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.021577713455952063,
+   "maxStops": 1.0105032848499373,
+   "meanDE": 2.2353201659207014
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour pyramid cut at level 5"
+ },
+ {
+  "label": "sep colour@L1 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 1,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.12994281980374045,
+    "dE": 16.534714522003696,
+    "signed": -0.08647519928413103,
+    "struct": 0.9432948386943776,
+    "plateau": 0.2101855357760692,
+    "ring_lum": 0.01967289789644192,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08771211312049021,
+    "dE": 13.585532765705555,
+    "signed": -0.08770858016850108,
+    "struct": 0.26619255796636004,
+    "plateau": 0.6132000704473406,
+    "ring_lum": 0.12375830458089288,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11278068737278181,
+    "dE": 6.5078092940074335,
+    "signed": -0.06926786187373704,
+    "struct": 0.6659544451541703,
+    "plateau": 0.5028157793324226,
+    "ring_lum": 0.011656315835661957,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2537602097020404,
+    "dE": 14.034316751621441,
+    "signed": -0.2537602097020404,
+    "struct": 0.034476616460881654,
+    "plateau": 0.9947218215852948,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05412691829272943,
+    "dE": 2.9441468756402402,
+    "signed": -0.054042049691102365,
+    "struct": 0.4656751939340406,
+    "plateau": 0.9861625358923983,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0009511997351726542,
+   "maxStops": 1.1255165778928897,
+   "meanDE": 0.05726528266660882
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour map at half the map resolution"
+ },
+ {
+  "label": "sep colour@L1 1/4",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 1,
+   "f16": false,
+   "region": null,
+   "map_scale": 4
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.19475939597172875,
+    "dE": 18.542038411661522,
+    "signed": -0.15046498850526036,
+    "struct": 0.9492322407207584,
+    "plateau": 0.13565084215944748,
+    "ring_lum": 0.02162876351137998,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17124589904775941,
+    "dE": 15.938331911719928,
+    "signed": -0.17124196701981298,
+    "struct": 0.1903712725899478,
+    "plateau": 0.5634925537885987,
+    "ring_lum": 0.25227738594643523,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.21122652014764753,
+    "dE": 11.804748964051235,
+    "signed": -0.1640035016585496,
+    "struct": 0.6470980863650178,
+    "plateau": 0.44688106694148433,
+    "ring_lum": 0.011656315835661957,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.33521741577208364,
+    "dE": 18.376314758226112,
+    "signed": -0.33521741577208364,
+    "struct": 0.040560290366008896,
+    "plateau": 0.9946297603338755,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.056892903156467826,
+    "dE": 3.093436224267894,
+    "signed": -0.05680801350314335,
+    "struct": 0.45946871473146694,
+    "plateau": 0.9861625358923983,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0009675037989267492,
+   "maxStops": 1.1255165778928897,
+   "meanDE": 0.05782012852177687
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 1549
+   },
+   "sunset": {
+    "clipped_cells": 8152
+   },
+   "specular": {
+    "clipped_cells": 161
+   },
+   "graphics": {
+    "clipped_cells": 3679
+   }
+  },
+  "name": "colour map at half the map resolution"
+ },
+ {
+  "label": "draft-dist 1/8",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 8
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.16272127627735317,
+    "dE": 18.480194175987023,
+    "signed": -0.09632498048623084,
+    "struct": 0.9008079731863473,
+    "plateau": 0.1685984317109778,
+    "ring_lum": 0.0203488421703965,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08757399410472755,
+    "dE": 13.572610305416283,
+    "signed": -0.0875706853796232,
+    "struct": 0.26581047056376916,
+    "plateau": 0.6128258189503346,
+    "ring_lum": 0.12348719723284647,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.13507832302861883,
+    "dE": 7.707240747342008,
+    "signed": -0.1113547735298613,
+    "struct": 0.59500745247478,
+    "plateau": 0.4963483734652484,
+    "ring_lum": 0.011648713334073219,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2538525742383355,
+    "dE": 14.04797148900285,
+    "signed": -0.2538525742383355,
+    "struct": 0.029677269368683656,
+    "plateau": 0.9953662503452297,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05343392768110969,
+    "dE": 2.9015515733690815,
+    "signed": -0.05334988757420063,
+    "struct": 0.4659836181102814,
+    "plateau": 0.9732945148767219,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 442
+   },
+   "sunset": {
+    "clipped_cells": 2060
+   },
+   "specular": {
+    "clipped_cells": 65
+   },
+   "graphics": {
+    "clipped_cells": 983
+   }
+  },
+  "name": "everything at map 1/8"
+ },
+ {
+  "label": "draft-dist 1/8",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 8
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.23711474074731015,
+    "dE": 20.815894383405876,
+    "signed": -0.1697056822658805,
+    "struct": 0.9065487975487362,
+    "plateau": 0.12408458186286417,
+    "ring_lum": 0.022412856698684015,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.1710438714545022,
+    "dE": 15.923252649400045,
+    "signed": -0.17104018847852667,
+    "struct": 0.18985683260807457,
+    "plateau": 0.5623257697096977,
+    "ring_lum": 0.25198737701912693,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.24169956247911087,
+    "dE": 13.441881159835827,
+    "signed": -0.21679295291948572,
+    "struct": 0.5584043194433629,
+    "plateau": 0.45003947101111086,
+    "ring_lum": 0.011648713334073219,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3353090689997417,
+    "dE": 18.387663245014554,
+    "signed": -0.3353090689997417,
+    "struct": 0.02692224265624898,
+    "plateau": 0.9952741890938104,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05619736236430079,
+    "dE": 3.0508778837702115,
+    "signed": -0.0561132857781034,
+    "struct": 0.45933571740408313,
+    "plateau": 0.9732945148767219,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 442
+   },
+   "sunset": {
+    "clipped_cells": 2060
+   },
+   "specular": {
+    "clipped_cells": 65
+   },
+   "graphics": {
+    "clipped_cells": 983
+   }
+  },
+  "name": "everything at map 1/8"
+ },
+ {
+  "label": "sep f16 1/8",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 8
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.16277776319658357,
+    "dE": 18.48308267133431,
+    "signed": -0.09635785536407108,
+    "struct": 0.9007658223986471,
+    "plateau": 0.16719804514944944,
+    "ring_lum": 0.020346781874484996,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08765331650257309,
+    "dE": 13.59398142837857,
+    "signed": -0.08765016324335147,
+    "struct": 0.26768968839052854,
+    "plateau": 0.6121653751320888,
+    "ring_lum": 0.12357719972382089,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.1350689982442412,
+    "dE": 7.706812807267176,
+    "signed": -0.11138713901552247,
+    "struct": 0.5947946322243751,
+    "plateau": 0.4963483734652484,
+    "ring_lum": 0.011648554943069381,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2539402243706326,
+    "dE": 14.05261184019394,
+    "signed": -0.2539402243706326,
+    "struct": 0.026967905306729042,
+    "plateau": 0.9951514407585847,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.053414300213686566,
+    "dE": 2.9004302756458036,
+    "signed": -0.05333054301347346,
+    "struct": 0.4658081207321218,
+    "plateau": 0.9724932328254399,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.00030663870921852915,
+   "maxStops": 0.011590436593432136,
+   "meanDE": 0.026589792974171272
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 442
+   },
+   "sunset": {
+    "clipped_cells": 2060
+   },
+   "specular": {
+    "clipped_cells": 65
+   },
+   "graphics": {
+    "clipped_cells": 983
+   }
+  },
+  "name": "separable + 16-bit at map 1/8"
+ },
+ {
+  "label": "sep f16 1/8",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 8
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.237180433367785,
+    "dE": 20.819314638839984,
+    "signed": -0.16974628973181174,
+    "struct": 0.9064312873143255,
+    "plateau": 0.12334655671466854,
+    "ring_lum": 0.022410388473700336,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.1711642142420325,
+    "dE": 15.944653682654941,
+    "signed": -0.17116070350874577,
+    "struct": 0.19242815528398924,
+    "plateau": 0.5618197441259143,
+    "ring_lum": 0.25209888445164996,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.24169650543343296,
+    "dE": 13.441903931082903,
+    "signed": -0.21683321346520337,
+    "struct": 0.5581511577368253,
+    "plateau": 0.45003947101111086,
+    "ring_lum": 0.011648554943069381,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3353969831836424,
+    "dE": 18.392268944337342,
+    "signed": -0.3353969831836424,
+    "struct": 0.02421714594474399,
+    "plateau": 0.9950593795071654,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05617765423910769,
+    "dE": 3.0497536555948743,
+    "signed": -0.05609386154219526,
+    "struct": 0.4591337029594076,
+    "plateau": 0.9724932328254399,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0003205582044268994,
+   "maxStops": 0.013925139624285732,
+   "meanDE": 0.026929786185529023
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 442
+   },
+   "sunset": {
+    "clipped_cells": 2060
+   },
+   "specular": {
+    "clipped_cells": 65
+   },
+   "graphics": {
+    "clipped_cells": 983
+   }
+  },
+  "name": "separable + 16-bit at map 1/8"
+ },
+ {
+  "label": "draft-dist 1/2",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 2
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.11527312735186183,
+    "dE": 15.936483068388581,
+    "signed": -0.08765170951785696,
+    "struct": 0.9542580706191984,
+    "plateau": 0.1515322957574465,
+    "ring_lum": 0.018229932789107364,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08773720942568078,
+    "dE": 13.586629428940958,
+    "signed": -0.08773365596234109,
+    "struct": 0.2662734811694589,
+    "plateau": 0.6133321592109898,
+    "ring_lum": 0.12378501219015509,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.08583645185544393,
+    "dE": 5.071949160857567,
+    "signed": -0.05214164937326716,
+    "struct": 0.8505147690051091,
+    "plateau": 0.26017915911720424,
+    "ring_lum": 0.01163753461411627,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.25405584184182867,
+    "dE": 14.034034386201416,
+    "signed": -0.25405584184182867,
+    "struct": 0.036264420589781216,
+    "plateau": 0.9920213582103292,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.052772263131008704,
+    "dE": 2.8625089579442844,
+    "signed": -0.052661148855237004,
+    "struct": 0.4769582607425538,
+    "plateau": 0.35062776809696494,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 5753
+   },
+   "sunset": {
+    "clipped_cells": 32282
+   },
+   "specular": {
+    "clipped_cells": 451
+   },
+   "graphics": {
+    "clipped_cells": 14086
+   }
+  },
+  "name": "draft at map 1/2"
+ },
+ {
+  "label": "draft-dist 1/2",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 2
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.17388178898216788,
+    "dE": 17.778261727019693,
+    "signed": -0.1455184280079476,
+    "struct": 0.9633608333862309,
+    "plateau": 0.07154687145174865,
+    "ring_lum": 0.0197868226070363,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17128296255396455,
+    "dE": 15.939962191344511,
+    "signed": -0.17127900757377323,
+    "struct": 0.19047702430219676,
+    "plateau": 0.5638007609037802,
+    "ring_lum": 0.25230720274173146,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.17382007564645957,
+    "dE": 9.777587501184746,
+    "signed": -0.1363222340658904,
+    "struct": 0.8427125122225412,
+    "plateau": 0.19056612571432455,
+    "ring_lum": 0.01163753461411627,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3355140856611769,
+    "dE": 18.379892532903565,
+    "signed": -0.3355140856611769,
+    "struct": 0.04943661602879204,
+    "plateau": 0.9919906711265228,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05553090013999265,
+    "dE": 3.0117292039501793,
+    "signed": -0.05541559380826075,
+    "struct": 0.47148361503204955,
+    "plateau": 0.3481524988546016,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 5753
+   },
+   "sunset": {
+    "clipped_cells": 32282
+   },
+   "specular": {
+    "clipped_cells": 451
+   },
+   "graphics": {
+    "clipped_cells": 14086
+   }
+  },
+  "name": "draft at map 1/2"
+ },
+ {
+  "label": "sep f16 1/2",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 2
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.11535539079065125,
+    "dE": 15.93783614862174,
+    "signed": -0.0877096469891328,
+    "struct": 0.9542565132948996,
+    "plateau": 0.15125063907805844,
+    "ring_lum": 0.018245426144915373,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08770315336921246,
+    "dE": 13.584146432621221,
+    "signed": -0.08769954849262661,
+    "struct": 0.2683583706371523,
+    "plateau": 0.6121213455442057,
+    "ring_lum": 0.12376311336947775,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.08583973789789459,
+    "dE": 5.072234377876311,
+    "signed": -0.05215234399640378,
+    "struct": 0.8504147176224379,
+    "plateau": 0.25998976517781025,
+    "ring_lum": 0.011637392162696599,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.25410064760865836,
+    "dE": 14.036179707560185,
+    "signed": -0.25410064760865836,
+    "struct": 0.037141255823967184,
+    "plateau": 0.9919906711265228,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05267286623470726,
+    "dE": 2.857528675005232,
+    "signed": -0.05256187014475516,
+    "struct": 0.4731719613807585,
+    "plateau": 0.35069111235718314,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0003330219998523322,
+   "maxStops": 0.009122341453197293,
+   "meanDE": 0.026085026012992358
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 5753
+   },
+   "sunset": {
+    "clipped_cells": 32282
+   },
+   "specular": {
+    "clipped_cells": 451
+   },
+   "graphics": {
+    "clipped_cells": 14086
+   }
+  },
+  "name": "separable + 16-bit at map 1/2"
+ },
+ {
+  "label": "sep f16 1/2",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 2
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.17402760480015325,
+    "dE": 17.781349110345765,
+    "signed": -0.14563974213329345,
+    "struct": 0.96334914755223,
+    "plateau": 0.07133022230622368,
+    "ring_lum": 0.019810886047024596,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17123408310788193,
+    "dE": 15.936948215629114,
+    "signed": -0.1712300704965475,
+    "struct": 0.19308414484355207,
+    "plateau": 0.5608080076352189,
+    "ring_lum": 0.2522892701209301,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.17382594596753106,
+    "dE": 9.777915570563518,
+    "signed": -0.1363352736583361,
+    "struct": 0.8426119047741283,
+    "plateau": 0.19056612571432455,
+    "ring_lum": 0.011637392162696599,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.33555902186592085,
+    "dE": 18.382089411485584,
+    "signed": -0.33555902186592085,
+    "struct": 0.05131910059112447,
+    "plateau": 0.9919599840427165,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.055431026477521295,
+    "dE": 3.006723184128441,
+    "signed": -0.055315841936540544,
+    "struct": 0.46761922984315635,
+    "plateau": 0.34957310900481,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0003535257588900414,
+   "maxStops": 0.009122341453197293,
+   "meanDE": 0.02674924001197287
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 5753
+   },
+   "sunset": {
+    "clipped_cells": 32282
+   },
+   "specular": {
+    "clipped_cells": 451
+   },
+   "graphics": {
+    "clipped_cells": 14086
+   }
+  },
+  "name": "separable + 16-bit at map 1/2"
+ },
+ {
+  "label": "draft-dist 1/1",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 1
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.11093547017897035,
+    "dE": 15.736870426356994,
+    "signed": -0.08414192384267656,
+    "struct": 0.9626249722587723,
+    "plateau": 0.21040013399796162,
+    "ring_lum": 0.017955976114803863,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08776257137636441,
+    "dE": 13.591434273730613,
+    "signed": -0.08775904252835073,
+    "struct": 0.2663398589430401,
+    "plateau": 0.6133321592109898,
+    "ring_lum": 0.12381525997627778,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.05605261994497788,
+    "dE": 3.5507190960465,
+    "signed": -0.0013242168786237523,
+    "struct": 0.9087031946413264,
+    "plateau": 0.22940779598977482,
+    "ring_lum": 0.011635966495749722,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2510132624778926,
+    "dE": 13.82274494564669,
+    "signed": -0.2510132624778926,
+    "struct": -0.09811738458730054,
+    "plateau": 0.4168533464264891,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0533696033452924,
+    "dE": 2.8936996768318437,
+    "signed": -0.048587513765670415,
+    "struct": 0.31333108698458384,
+    "plateau": 0.06653021124652642,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 22174
+   },
+   "sunset": {
+    "clipped_cells": 127848
+   },
+   "specular": {
+    "clipped_cells": 1467
+   },
+   "graphics": {
+    "clipped_cells": 54984
+   }
+  },
+  "name": "draft at map 1/1"
+ },
+ {
+  "label": "draft-dist 1/1",
+  "options": {
+   "dist": "jfa",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": false,
+   "region": null,
+   "map_scale": 1
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.1683219661148385,
+    "dE": 17.51529939550674,
+    "signed": -0.140062927569511,
+    "struct": 0.9707466429557036,
+    "plateau": 0.0834586813892667,
+    "ring_lum": 0.019392112397736572,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.17132084251365676,
+    "dE": 15.94494219621335,
+    "signed": -0.17131691502588337,
+    "struct": 0.19055305220635416,
+    "plateau": 0.5638447904916633,
+    "ring_lum": 0.25234376027300554,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11659564976379559,
+    "dE": 6.685149867882578,
+    "signed": -0.0432586608795052,
+    "struct": 0.9216556235146126,
+    "plateau": 0.11388308872710039,
+    "ring_lum": 0.011635966495749722,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.33244611434123433,
+    "dE": 18.1784935288529,
+    "signed": -0.33244611434123433,
+    "struct": -0.10764559656729723,
+    "plateau": 0.39294810814128334,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05644814262975256,
+    "dE": 3.0602653681443583,
+    "signed": -0.05088111356701893,
+    "struct": 0.30610270193135963,
+    "plateau": 0.04271529008386459,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0,
+   "maxStops": 0.0,
+   "meanDE": 0.0
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 22174
+   },
+   "sunset": {
+    "clipped_cells": 127848
+   },
+   "specular": {
+    "clipped_cells": 1467
+   },
+   "graphics": {
+    "clipped_cells": 54984
+   }
+  },
+  "name": "draft at map 1/1"
+ },
+ {
+  "label": "sep f16 1/1",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 1
+  },
+  "engine": "edr-4x",
+  "byClass": {
+   "light": {
+    "lum": 0.11083796653925228,
+    "dE": 15.731871553786457,
+    "signed": -0.08401350018129722,
+    "struct": 0.9627165182992098,
+    "plateau": 0.21082233404401982,
+    "ring_lum": 0.017952272512633063,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.08769709083155987,
+    "dE": 13.597054556436591,
+    "signed": -0.08769376453578483,
+    "struct": 0.26702699971130706,
+    "plateau": 0.6124515674533286,
+    "ring_lum": 0.1237773683826721,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.05608229773513381,
+    "dE": 3.5521065955444717,
+    "signed": -0.001353389298225792,
+    "struct": 0.9086882196434682,
+    "plateau": 0.22287130288786114,
+    "ring_lum": 0.01163603841079664,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.2510041910721687,
+    "dE": 13.821848438192914,
+    "signed": -0.2510041910721687,
+    "struct": -0.09772360987888946,
+    "plateau": 0.4051615674962408,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.05336184726180626,
+    "dE": 2.8933528184719357,
+    "signed": -0.04857983148444462,
+    "struct": 0.3140442696680255,
+    "plateau": 0.06572892919524437,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0005125727081497795,
+   "maxStops": 0.014566599277141252,
+   "meanDE": 0.03843378297155381
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 22174
+   },
+   "sunset": {
+    "clipped_cells": 127848
+   },
+   "specular": {
+    "clipped_cells": 1467
+   },
+   "graphics": {
+    "clipped_cells": 54984
+   }
+  },
+  "name": "separable + 16-bit at map 1/1"
+ },
+ {
+  "label": "sep f16 1/1",
+  "options": {
+   "dist": "sep",
+   "cap_frac": 0.13,
+   "levels": "all",
+   "colour_levels": "all",
+   "colour_level": 0,
+   "f16": true,
+   "region": null,
+   "map_scale": 1
+  },
+  "engine": "pq-1000",
+  "byClass": {
+   "light": {
+    "lum": 0.16820588832731923,
+    "dE": 17.508627848137348,
+    "signed": -0.139915352285423,
+    "struct": 0.9707996585435986,
+    "plateau": 0.08371410707669039,
+    "ring_lum": 0.019388897158793796,
+    "objects": 7
+   },
+   "sun": {
+    "lum": 0.1712220547118308,
+    "dE": 15.948250829245872,
+    "signed": -0.1712183528104683,
+    "struct": 0.19143313613089838,
+    "plateau": 0.5607429072840093,
+    "ring_lum": 0.25229970934679713,
+    "objects": 2
+   },
+   "specular": {
+    "lum": 0.11664841109274697,
+    "dE": 6.687827297346116,
+    "signed": -0.0433102808620514,
+    "struct": 0.9216371940883005,
+    "plateau": 0.11388308872710039,
+    "ring_lum": 0.01163603841079664,
+    "objects": 8
+   },
+   "broad": {
+    "lum": 0.3324367900931991,
+    "dE": 18.17767514037981,
+    "signed": -0.3324367900931991,
+    "struct": -0.10743463275729602,
+    "plateau": 0.37711357289716757,
+    "ring_lum": 0.0174823908558155,
+    "objects": 1
+   },
+   "graphic": {
+    "lum": 0.0564401281423578,
+    "dE": 3.0599040077090818,
+    "signed": -0.0508734085641939,
+    "struct": 0.30682219901497837,
+    "plateau": 0.04271529008386459,
+    "ring_lum": 0.01749035155495159,
+    "objects": 3
+   }
+  },
+  "vsDraft": {
+   "meanStops": 0.0005374411694837528,
+   "maxStops": 0.014566599277141252,
+   "meanDE": 0.039203679327952504
+  },
+  "info": {
+   "lamps": {
+    "clipped_cells": 22174
+   },
+   "sunset": {
+    "clipped_cells": 127848
+   },
+   "specular": {
+    "clipped_cells": 1467
+   },
+   "graphics": {
+    "clipped_cells": 54984
+   }
+  },
+  "name": "separable + 16-bit at map 1/1"
+ }
+]
