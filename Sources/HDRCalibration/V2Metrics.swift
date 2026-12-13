@@ -151,7 +151,10 @@ enum V2MetricsEvaluator {
             "penalty_invalid": weights.invalidPenalty * Double(invalidCount)
         ]
         contributions = contributions.mapValues(finite)
-        let objective = contributions.values.reduce(0, +)
+        // Summed in key order: Dictionary iteration order follows a per-run random
+        // hash seed, so summing `values` directly let the last bit of the objective
+        // change from run to run (and between parallel and serial scoring).
+        let objective = contributions.keys.sorted().reduce(0) { $0 + contributions[$1]! }
         let breakdown = V2MetricBreakdown(
             objective: objective,
             luminanceError: finite(luminanceError),
