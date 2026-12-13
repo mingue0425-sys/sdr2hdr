@@ -16,6 +16,10 @@ Nothing here is built by SwiftPM; the engine is unchanged.
 | `motion.py` | Round 4 (branch deblock-motion): round 3 plus motion candidates (global and 64-px tiles), a per-cell predictor, a correction from the rounded average, a held smooth value, scene-cut reset and an 8-frame fade-in. Python only. |
 | `motion_study.py` | Round 4: R2, R3 and R4 on 24-frame pans (1-16 px, intra and inter coded), a zoom and cuts, with and without grain, writes `motion_results.json`. |
 | `test_motion.py` | Round 4 unit tests. |
+| `flicker_mc.py` | Motion-compensated flicker (branch flicker-mc): the old clip measure (`scripts/deblock_clip_flicker.py`) next to the same measure after the source's motion is taken out, and a low-pass measure of what is left. Library and command line for an off \| on HDRSample clip; numpy and ffmpeg only. |
+| `flicker_mc_study.py` | Off against R2 V-64 and R4 on synthetic still, panning, zooming and cut scenes, both measures; writes `flicker_mc_results.json`. |
+| `test_flicker_mc.py` | Tests for `flicker_mc.py` (the last runs the command line on an ffmpeg-made ProRes clip). |
+| `FLICKER_MC.md` | What the measures mean, how to run it on the Mac's clips, and the synthetic table (in Korean). |
 | `test_deblock_reference.py` | Unit tests mirroring the plan's Swift tests (Tasks 2, 3, 5). |
 | `RESULTS.md` | The numbers and the pick. |
 | `draft/SDRDeblock.metal.draft` | Metal kernels and the `nv12LumaSignal` change. **Not compiled.** |
@@ -29,6 +33,8 @@ python3 -I tools/deblock-reference/grain_study.py                 # ~4 min (8 fr
 python3 -I tools/deblock-reference/temporal_study.py              # ~5 min (12 frames, 7 scenes); --quick: 8 frames
 python3 -I tools/deblock-reference/test_motion.py                 # ~1 min
 python3 -I tools/deblock-reference/motion_study.py                # ~6 min (24 frames, 19 scenes, 4 jobs); --quick: 3 scenes
+python3 -I tools/deblock-reference/test_flicker_mc.py             # ~15 s (one test needs ffmpeg)
+python3 -I tools/deblock-reference/flicker_mc_study.py            # ~3 min (24 frames, 11 scenes, 4 jobs); --quick: 3 scenes
 python3 -I tools/deblock-reference/draft/cpu-check/check_draft.py # needs clang++ or g++
 ```
 

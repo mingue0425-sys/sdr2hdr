@@ -322,3 +322,13 @@ Tests: `test_motion.py` (10: shift on a frame edge, global pan found and flat fr
 follows a zoom, inter pan and still grain inside +5% with banding below half/0.7x of off, cut found on the frame
 and none on a 16 px pan, fade-in after a cut, the 0.25 seam rule on a clean still sky, and R4 with every
 addition off equal to round 3); `test_deblock_reference.py` still 23 pass.
+
+## Flicker measure with motion compensation (branch flicker-mc)
+
+`flicker_mc.py` measures an off | on clip the old way (`scripts/deblock_clip_flicker.py`) and after the source's
+motion is taken out; `FLICKER_MC.md` has the method, the Mac commands and the synthetic table. In short: the old
+mean |dY| ratio is not inflated on still scenes (1.00), is inflated 1.2-1.9x on intra-coded pans (staircase fixed
+to the grid) and understated 0.3-0.8x on inter-coded pans and zooms (the off staircase moves too). The old
+changed share is inflated about 3x even on still scenes (a drifting ramp flips many pixels by one code, a
+staircase few pixels by four), which only the low-pass measure `mc_lf` removes. The Mac's sky crops are nearly
+still, so motion alone is unlikely to explain their 1.5-2x; their `mc_lf` should be measured.
