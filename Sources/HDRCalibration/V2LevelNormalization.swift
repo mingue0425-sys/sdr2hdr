@@ -87,7 +87,9 @@ public enum V2LevelNormalization: String, Codable, Sendable, CaseIterable {
         for key in ["penalty_clipping", "penalty_black_crush", "penalty_invalid"] {
             merged.weightedContributions[key] = absolute.weightedContributions[key] ?? 0
         }
-        merged.objective = merged.weightedContributions.values.reduce(0, +)
+        // Summed in key order, as in V2MetricsEvaluator.evaluateScene: Dictionary
+        // iteration order follows a per-run random hash seed.
+        merged.objective = merged.weightedContributions.keys.sorted().reduce(0) { $0 + merged.weightedContributions[$1]! }
         return merged
     }
 }
