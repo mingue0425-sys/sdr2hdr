@@ -665,6 +665,15 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
     /// means 16 / 0 and is omitted from the encoding.
     public var sceneStatisticsGridWidth: Int?
     public var sdrDequantizeStrength: Float?
+    /// `HDRConfiguration.sdrDeblockStrength`, `sdrDeblockMaxLevel`,
+    /// `sdrDeblockRangeCodes`, `sdrDeblockClampCodes`, `sdrDeblockGradientGate`
+    /// (spatial deblock quality checks). `nil` (every historical artifact) means
+    /// the configuration default (0, 128, 1, 1, true) and is omitted from the encoding.
+    public var sdrDeblockStrength: Float?
+    public var sdrDeblockMaxLevel: Int?
+    public var sdrDeblockRangeCodes: Float?
+    public var sdrDeblockClampCodes: Float?
+    public var sdrDeblockGradientGate: Bool?
 
     /// The peak the output can reach: `peakNits`, times the output level when
     /// the decode is a YouTube HLG-derived one (BT.709-tagged sources).
@@ -699,7 +708,12 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         youtubeChromaTrim: Float? = nil,
         youtubeTrimTable: String? = nil,
         sceneStatisticsGridWidth: Int? = nil,
-        sdrDequantizeStrength: Float? = nil
+        sdrDequantizeStrength: Float? = nil,
+        sdrDeblockStrength: Float? = nil,
+        sdrDeblockMaxLevel: Int? = nil,
+        sdrDeblockRangeCodes: Float? = nil,
+        sdrDeblockClampCodes: Float? = nil,
+        sdrDeblockGradientGate: Bool? = nil
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -723,6 +737,11 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         self.youtubeTrimTable = youtubeTrimTable
         self.sceneStatisticsGridWidth = sceneStatisticsGridWidth
         self.sdrDequantizeStrength = sdrDequantizeStrength
+        self.sdrDeblockStrength = sdrDeblockStrength
+        self.sdrDeblockMaxLevel = sdrDeblockMaxLevel
+        self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
+        self.sdrDeblockClampCodes = sdrDeblockClampCodes
+        self.sdrDeblockGradientGate = sdrDeblockGradientGate
     }
 
     public init(configuration: HDRConfiguration) {
@@ -786,6 +805,11 @@ public struct CalibrationParameters: Codable, Equatable, Sendable {
         }
         if let sceneStatisticsGridWidth { value.sceneStatisticsGridWidth = sceneStatisticsGridWidth }
         if let sdrDequantizeStrength { value.sdrDequantizeStrength = sdrDequantizeStrength }
+        if let sdrDeblockStrength { value.sdrDeblockStrength = sdrDeblockStrength }
+        if let sdrDeblockMaxLevel { value.sdrDeblockMaxLevel = sdrDeblockMaxLevel }
+        if let sdrDeblockRangeCodes { value.sdrDeblockRangeCodes = sdrDeblockRangeCodes }
+        if let sdrDeblockClampCodes { value.sdrDeblockClampCodes = sdrDeblockClampCodes }
+        if let sdrDeblockGradientGate { value.sdrDeblockGradientGate = sdrDeblockGradientGate }
         return try value.validated()
     }
 

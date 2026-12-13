@@ -109,6 +109,15 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
     /// nil = 16 / 0 (every shape before the 2026-12 quality checks).
     public var sceneStatisticsGridWidth: Int?
     public var sdrDequantizeStrength: Float?
+    /// The spatial deblock (`HDRConfiguration.sdrDeblockStrength`, `…MaxLevel`,
+    /// `…RangeCodes`, `…ClampCodes`, `…GradientGate`); nil = the configuration
+    /// default (0, 128, 1, 1, true; every shape before the 2026-12 deblock check).
+    /// The temporal deblock is not carried: scoring samples frames independently.
+    public var sdrDeblockStrength: Float?
+    public var sdrDeblockMaxLevel: Int?
+    public var sdrDeblockRangeCodes: Float?
+    public var sdrDeblockClampCodes: Float?
+    public var sdrDeblockGradientGate: Bool?
 
     /// The tone curve's largest value: luminance 1 (V4: shoulder 1, low-mid
     /// transition 1, no shadow weight) at the temporal factor's upper bound
@@ -150,6 +159,13 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
         trimTable = configuration.youtubeTrimTable == .grid ? nil : configuration.youtubeTrimTable.studyName
         sceneStatisticsGridWidth = configuration.sceneStatisticsGridWidth == 16 ? nil : configuration.sceneStatisticsGridWidth
         sdrDequantizeStrength = configuration.sdrDequantizeStrength > 0 ? configuration.sdrDequantizeStrength : nil
+        if configuration.sdrDeblockStrength > 0 {
+            sdrDeblockStrength = configuration.sdrDeblockStrength
+            sdrDeblockMaxLevel = configuration.sdrDeblockMaxLevel == 128 ? nil : configuration.sdrDeblockMaxLevel
+            sdrDeblockRangeCodes = configuration.sdrDeblockRangeCodes == 1 ? nil : configuration.sdrDeblockRangeCodes
+            sdrDeblockClampCodes = configuration.sdrDeblockClampCodes == 1 ? nil : configuration.sdrDeblockClampCodes
+            sdrDeblockGradientGate = configuration.sdrDeblockGradientGate ? nil : false
+        }
     }
 
     /// Whether either trim is above 0.
@@ -180,7 +196,12 @@ public struct PresetStudyShape: Codable, Equatable, Sendable {
             youtubeChromaTrim: chromaTrim.flatMap { $0 > 0 ? $0 : nil },
             youtubeTrimTable: trimTable,
             sceneStatisticsGridWidth: sceneStatisticsGridWidth,
-            sdrDequantizeStrength: sdrDequantizeStrength
+            sdrDequantizeStrength: sdrDequantizeStrength,
+            sdrDeblockStrength: sdrDeblockStrength,
+            sdrDeblockMaxLevel: sdrDeblockMaxLevel,
+            sdrDeblockRangeCodes: sdrDeblockRangeCodes,
+            sdrDeblockClampCodes: sdrDeblockClampCodes,
+            sdrDeblockGradientGate: sdrDeblockGradientGate
         )
     }
 }
