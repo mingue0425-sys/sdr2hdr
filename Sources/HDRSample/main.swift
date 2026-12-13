@@ -250,6 +250,146 @@ private func run(arguments: [String]) async throws {
         try writeAnchoredHoldTable(to: tablePath, low: low, high: high)
         return
     }
+    // The temporal deblock alone on a directory of raw 8-bit frames in-NNN.u8 with ref.json (width, height,
+    // frames) from scripts/deblock_temporal_parity.py. Writes out-NNN.f32, avg-NNN.f32 and metal.json to --out.
+    if let sequenceDirectory = argumentValue("--temporal-probe", in: arguments) {
+        let input = URL(fileURLWithPath: sequenceDirectory)
+        let out = URL(fileURLWithPath: argumentValue("--out", in: arguments) ?? sequenceDirectory)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let meta = try JSONSerialization.jsonObject(with: Data(contentsOf: input.appendingPathComponent("ref.json"))) as? [String: Any] ?? [:]
+        guard let width = meta["width"] as? Int, let height = meta["height"] as? Int, let frames = meta["frames"] as? Int,
+              let device = MTLCreateSystemDefaultDevice() else {
+            throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--temporal-probe needs ref.json and a Metal device"])
+        }
+        if arguments.contains("--whole-frame") {
+            // The whole processed frame (temporal deblock + main kernel) in PlayerOptions' base configuration: NV12
+            // with neutral chroma, one command buffer per frame, GPU time per panel (off, 64t); first 5 frames skipped.
+            var options = PlayerOptions()
+            if let preset = argumentValue("--preset", in: arguments) { options.preset = preset }
+            let off = try options.baseConfiguration().validated()
+            var on = off
+            on.sdrDeblockStrength = 1
+            on.sdrDeblockMaxLevel = 64
+            on.sdrDeblockRangeCodes = 1
+            on.sdrDeblockClampCodes = 1
+            on.sdrDeblockTemporal = true
+            on = try on.validated()
+            var panels = [("off", try HDRProcessor(device: device, configuration: off)),
+                          ("64t", try HDRProcessor(device: device, configuration: on))]
+            // --passes: two more panels whose passes are timed one by one (one encoder per pass).
+            var timers: [String: GPUPassTimer] = [:]
+            if arguments.contains("--passes") {
+                for (name, configuration) in [("off timed", off), ("64t timed", on)] {
+                    let processor = try HDRProcessor(device: device, configuration: configuration)
+                    guard let timer = GPUPassTimer(device: device) else {
+                        throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "no timestamp counters at encoder boundaries"])
+                    }
+                    processor.passTimer = timer
+                    timers[name] = timer
+                    panels.append((name, processor))
+                }
+            }
+            var passTimes: [String: [String: [Double]]] = [:]
+            guard let queue = device.makeCommandQueue() else {
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "no command queue"])
+            }
+            var created: CVPixelBuffer?
+            let attributes = [kCVPixelBufferMetalCompatibilityKey as String: true,
+                              kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary
+            guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                      attributes, &created) == kCVReturnSuccess, let pixelBuffer = created else {
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "CVPixelBufferCreate failed"])
+            }
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+            var times: [String: [Double]] = [:]
+            for i in 0..<frames {
+                let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent(String(format: "in-%03d.u8", i))))
+                CVPixelBufferLockBaseAddress(pixelBuffer, [])
+                let yBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)!.assumingMemoryBound(to: UInt8.self)
+                let yRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+                codes.withUnsafeBufferPointer { src in
+                    for row in 0..<height { (yBase + row * yRow).update(from: src.baseAddress! + row * width, count: width) }
+                }
+                let uvBase = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1)!
+                memset(uvBase, 128, CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1) * CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
+                CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+                for (name, processor) in panels {
+                    guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+                    _ = try processor.process(pixelBuffer: pixelBuffer, timestamp: CMTime(value: CMTimeValue(i), timescale: 60),
+                                              commandBuffer: command)
+                    command.commit()
+                    await command.completed()
+                    let passes = timers[name]?.takeResults() ?? []
+                    guard i >= 5 else { continue }
+                    let gpu = (command.gpuEndTime - command.gpuStartTime) * 1000
+                    times[name, default: []].append(gpu)
+                    let path = processor.lastTemporalDeblock?.frame.path
+                    if let path { times[name + " " + path, default: []].append(gpu) }
+                    if !passes.isEmpty {
+                        let key = name + (path.map { " " + $0 } ?? "")
+                        var sums: [String: Double] = [:]
+                        for p in passes { sums[p.name, default: 0] += p.milliseconds }
+                        sums["(sum of passes)"] = passes.map(\.milliseconds).reduce(0, +)
+                        sums["(first start to last end)"] = (passes.last.map { $0.start + $0.milliseconds } ?? 0)
+                        for (pass, ms) in sums { passTimes[key, default: [:]][pass, default: []].append(ms) }
+                    }
+                }
+            }
+            for (name, values) in times.sorted(by: { $0.key < $1.key }) {
+                let v = values.sorted()
+                print(String(format: "whole frame %@: n %d GPU p50 %.2f p95 %.2f max %.2f ms", name, v.count, v[v.count / 2],
+                             v[min(v.count - 1, v.count * 95 / 100)], v.last!))
+            }
+            for (key, passes) in passTimes.sorted(by: { $0.key < $1.key }) {
+                for (pass, values) in passes.sorted(by: { $0.key < $1.key }) {
+                    let v = values.sorted()
+                    print(String(format: "pass %@ | %@: n %d p50 %.3f p95 %.3f ms", key, pass, v.count, v[v.count / 2],
+                                 v[min(v.count - 1, v.count * 95 / 100)]))
+                }
+            }
+            if !timers.isEmpty { for line in panels[1].1.temporalDeblockThreadgroups { print("threadgroup", line) } }
+            print("whole frame: \(frames) frames \(width)x\(height), temporal state \(panels[1].1.temporalDeblockAllocatedBytes / 1_000_000) MB")
+            return
+        }
+        var configuration = HDRConfiguration()
+        configuration.sdrDeblockStrength = 1
+        // The cap: --level, else ref.json's "level" (scripts/deblock_temporal_parity.py), else 64.
+        configuration.sdrDeblockMaxLevel = argumentValue("--level", in: arguments).flatMap { Int($0) } ?? meta["level"] as? Int ?? 64
+        configuration.sdrDeblockRangeCodes = 1
+        configuration.sdrDeblockClampCodes = 1
+        let probe = try HDRTemporalDeblockProbe(device: device)
+        if arguments.contains("--passes") { probe.passTimer = GPUPassTimer(device: device) }
+        var decisions: [[String: Any]] = []
+        for i in 0..<frames {
+            let name = String(format: "%03d", i)
+            let codes = [UInt8](try Data(contentsOf: input.appendingPathComponent("in-\(name).u8")))
+            let result = try probe.frame(codes: codes, width: width, height: height, configuration: configuration)
+            _ = probe.passTimer?.takeResults()
+            if !arguments.contains("--timing") {
+                try result.luma.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("out-\(name).f32"))
+                try result.average.withUnsafeBytes { Data($0) }.write(to: out.appendingPathComponent("avg-\(name).f32"))
+            }
+            decisions.append(result.decisions)
+        }
+        // --timing: GPU time per frame by path (the first 5 frames are warm-up), no output files.
+        if arguments.contains("--timing") {
+            for path in ["clean", "grain"] {
+                let rows = decisions.dropFirst(5).filter { ($0["path"] as? String) == path }
+                for key in ["gpuMilliseconds", "cpuMilliseconds", "wallMilliseconds", "encodeMilliseconds"] {
+                    let values = rows.compactMap { $0[key] as? Double }.sorted()
+                    guard !values.isEmpty else { continue }
+                    print(String(format: "%@ %@: n %d p50 %.2f p95 %.2f max %.2f", path, key, values.count,
+                                 values[values.count / 2], values[min(values.count - 1, values.count * 95 / 100)], values.last!))
+                }
+            }
+        }
+        let json = try JSONSerialization.data(withJSONObject: ["decisions": decisions, "allocatedBytes": probe.allocatedBytes, "level": configuration.sdrDeblockMaxLevel], options: [.prettyPrinted, .sortedKeys])
+        try json.write(to: out.appendingPathComponent("metal.json"))
+        print("temporal probe: \(frames) frames \(width)x\(height), state \(probe.allocatedBytes / 1_000_000) MB")
+        return
+    }
     // The SDR luma deblock alone on a raw 8-bit plane (for the check against tools/deblock-reference).
     if let probeInput = argumentValue("--deblock-probe", in: arguments) {
         let size = argumentValue("--size", in: arguments)?.split(separator: "x").compactMap { Int($0) } ?? []
@@ -290,7 +430,7 @@ private func run(arguments: [String]) async throws {
         let deblockSpecs = argumentValue("--on-deblock", in: arguments)?.split(separator: ",").map(String.init) ?? []
         let deblock = try deblockSpecs.map { spec -> SourceStudy.DeblockVariant in
             guard let variant = SourceStudy.DeblockVariant(spec, gradientGate: gradientGate) else {
-                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64 or 0, comma-separated"])
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64, 0, 64t or 128t (temporal), comma-separated"])
             }
             return variant
         }
@@ -312,6 +452,18 @@ private func run(arguments: [String]) async throws {
                   "grid32 on \(f(s.grid["32"]?.onShare)) off \(f(s.grid["32"]?.offShare)) ratio \(f(s.grid["32"]?.ratio)) " +
                   "grid16 ratio \(f(s.grid["16"]?.ratio)) temporal \(f(s.temporal)) texture \(f(s.textureResidual)) " +
                   "texGrain \(f(s.textureGrain)) laplacian \(f(s.textureLaplacian)) maxAdded \(f(s.maxAddedStep))")
+        }
+        func percentile(_ values: [Double], _ p: Double) -> String {
+            let sorted = values.sorted()
+            return sorted.isEmpty ? "-" : String(format: "%.2f", sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))])
+        }
+        for (name, frames) in (report.temporal ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let grain = frames.filter { $0.path == "grain" }.count
+            print("\(name) temporal: frames \(frames.count) grain \(grain) clean \(frames.count - grain) cuts \(frames.filter(\.cut).count) " +
+                  "restarts \(frames.filter(\.restart).count) encode p50 \(percentile(frames.map(\.encodeMilliseconds), 0.5)) ms (CPU, no GPU wait)")
+        }
+        for (name, times) in (report.commandGPUMilliseconds ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("\(name) command buffer GPU: p50 \(percentile(times, 0.5)) ms p95 \(percentile(times, 0.95)) ms (\(times.count) frames)")
         }
         return
     }

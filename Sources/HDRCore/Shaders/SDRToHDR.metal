@@ -96,8 +96,10 @@ struct SDRToHDRParameters {
     float sdrDeblockRangeCodes;
     float sdrDeblockClampCodes;
     // 0 = union gate (design), 1 = gradient gate (each group flat, neighbouring means within the range).
-    // Must stay last, matching HDRShaderParameters.
     int sdrDeblockGate;
+    // 1: the temporal deblock ran; deblockAtlas (texture 5) then holds its deblocked luma in codes (-1 where it did
+    // not act) instead of the atlas. Must stay last, matching HDRShaderParameters.
+    int sdrDeblockTemporal;
 };
 
 struct HDRDebugStats {
@@ -1817,6 +1819,29 @@ inline float2 deblockLevelSample(texture2d<float, access::read> atlas, texture2d
     return float2(value, weight);
 }
 
+// deblockLevelSample from a tile's 4x4 windows (sdrTemporalSmoothHold): window index 0 is the lowest i0 of the tile
+// at this level, atlas entries clamped as in deblockLevelSample, corner entries at q = i0 + 1.
+inline float2 deblockLevelSampleTile(threadgroup const float* atlasWindow, threadgroup const float* cornerWindow,
+                                     uint2 gid, uint2 origin, uint level) {
+    float2 t = (float2(gid) + 0.5f) / float(level) - 0.5f;
+    float2 base = floor(t);
+    float2 f = t - base;
+    int2 i0 = int2(base);
+    int2 i0min = int2(floor((float2(origin) + 0.5f) / float(level) - 0.5f));
+    uint2 d = uint2(i0 - i0min);
+    float m00 = atlasWindow[d.y * 4u + d.x];
+    float m10 = atlasWindow[d.y * 4u + d.x + 1u];
+    float m01 = atlasWindow[(d.y + 1u) * 4u + d.x];
+    float m11 = atlasWindow[(d.y + 1u) * 4u + d.x + 1u];
+    float value = mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);
+    float c00 = cornerWindow[d.y * 4u + d.x];
+    float c10 = cornerWindow[d.y * 4u + d.x + 1u];
+    float c01 = cornerWindow[(d.y + 1u) * 4u + d.x];
+    float c11 = cornerWindow[(d.y + 1u) * 4u + d.x + 1u];
+    float weight = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+    return float2(value, weight);
+}
+
 // Deblocked stored value (0...1 like centre) or a negative number when no level acts here (the caller then runs
 // dequantize as today). Top-down with early exit: result = w_top v_top + (1 - w_top) (w_next v_next + ...) + rest
 // x centre, which equals the reference's bottom-up mix. A flat sky interior stops at the first level.
@@ -1861,6 +1886,1115 @@ inline float deblockLumaStored(YTexture yTexture, texture2d<float, access::read>
                          uint2(yTexture.get_width(), yTexture.get_height()), maxLevel, knobs);
 }
 
+// ---- Temporal deblock (tools/deblock-reference/motion.py, round 4; Swift: SDRTemporalDeblock.swift) ----
+// All values in 8-bit code units. The running average A is r32Float. Cell = aligned 8x8, tile = aligned 64x64.
+
+// Per 64-row band b, the column sums over the band's rows: (sum of y codes, sum of (A - y)). The deviation keeps the
+// float sum small, so the profile means stay exact to about 1e-6 code.
+// Temporal state in 16 bits (docs/PERF_BUDGET.md 4.1 item 2 on perf-budget). The running average A is r16Unorm of
+// codes / 255 (1/257 code steps). This frame's S and W and the last frame's held S~ and W are each one r32Uint
+// (S x 257 in the low half, W x 65535 in the high half; a W above 0 stays above 0), so the smooth pass can update
+// both in place.
+inline uint temporalPack(float s, float w) {
+    uint hs = uint(rint(clamp(s, 0.0f, 255.0f) * 257.0f));
+    uint hw = w > 0.0f ? max(uint(rint(clamp(w, 0.0f, 1.0f) * 65535.0f)), 1u) : 0u;
+    return hs | (hw << 16);
+}
+inline float2 temporalUnpack(uint v) {
+    return float2(float(v & 0xffffu) / 257.0f, float(v >> 16) / 65535.0f);
+}
+
+// Column and row sums of the frame and the running average over 64x64 tiles, one threadgroup of 64 per tile,
+// each texel read once. Thread t walks column t of the tile down in strips of 8 rows, adding to its column sums top
+// to bottom as it reads, and puts the strip's codes and A in threadgroup memory; then threads 0-7 sum the strip's
+// rows left to right (strips of 4, 8, 16, 32 rows: 1.13, 1.15, 1.18, 1.66 ms at 4K). Order and expressions are those of the former per-column and per-row kernels (bit-identical).
+// Column sums are laid out columnSums[band * width + x] per 64-row band, row sums rowSums[b * height + y] per 64-column
+// band b.
+constant uint kSumsStrip = 8u;
+constant uint kSumsStride = 65u;
+
+kernel void sdrTemporalSums(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> average [[texture(1)]],
+    device float2* columnSums [[buffer(0)]],
+    device float2* rowSums [[buffer(1)]],
+    uint2 tile [[threadgroup_position_in_grid]],
+    uint lane [[thread_index_in_threadgroup]]
+) {
+    threadgroup uchar codes[kSumsStrip * kSumsStride];
+    threadgroup float averages[kSumsStrip * kSumsStride];
+    uint width = yTexture.get_width();
+    uint height = yTexture.get_height();
+    uint2 origin = tile * 64u;
+    uint w = min(64u, width - origin.x);
+    uint h = min(64u, height - origin.y);
+    float cy = 0.0f;
+    float cd = 0.0f;
+    for (uint y0 = 0u; y0 < h; y0 += kSumsStrip) {
+        uint rows = min(kSumsStrip, h - y0);
+        if (lane < w) {
+            for (uint j = 0u; j < rows; ++j) {
+                uint2 p = uint2(origin.x + lane, origin.y + y0 + j);
+                float code = rint(yTexture.read(p).r * 255.0f);
+                float a = average.read(p).r;
+                cy += code;
+                cd += a * 255.0f - code;
+                codes[j * kSumsStride + lane] = uchar(code);
+                averages[j * kSumsStride + lane] = a;
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (lane < rows) {
+            float sy = 0.0f;
+            float sd = 0.0f;
+            for (uint x = 0u; x < w; ++x) {
+                float code = float(codes[lane * kSumsStride + x]);
+                sy += code;
+                sd += averages[lane * kSumsStride + x] * 255.0f - code;
+            }
+            rowSums[tile.x * height + origin.y + y0 + lane] = float2(sy, sd);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (lane < w) {
+        columnSums[tile.y * width + origin.x + lane] = float2(cy, cd);
+    }
+}
+
+
+// Frame-wide decisions of the temporal deblock (MotionDeblock's per-frame logic), one record per frame in flight,
+// written and read on the GPU only; the CPU reads it after the frame's command buffer completes (studies).
+struct TemporalFrame {
+    int globalDy;
+    int globalDx;
+    atomic_uint hasTile;
+    atomic_uint moved;
+    atomic_uint resetCells;
+    atomic_uint changed;
+    atomic_uint levelCells;
+    atomic_uint resetPixels;
+    atomic_uint countMaxBits;   // max noise count after the update (float bits, never negative)
+    uint restart;               // forced by the caller (first frame, seek, size change)
+    uint cut;
+    uint restartAll;
+    uint grain;
+    uint holdActive;
+    float fill;                 // median of the cell noise before the update
+    float noiseMedian;          // after the update
+    float countMax;
+    uint cells;
+    float holdMean;             // mean of (last S~ - S) where both W > 0 (sdrTemporalHoldFinal; 0 without a hold)
+    float holdCount;
+};
+
+// dims = (width, height, cellsX, cellsY) and tiles = (tilesX, tilesY) everywhere below.
+struct TemporalDims {
+    uint width;
+    uint height;
+    uint cellsX;
+    uint cellsY;
+    uint tilesX;
+    uint tilesY;
+    uint restart;
+    uint pad;
+};
+
+kernel void sdrTemporalBegin(
+    device TemporalFrame& f [[buffer(0)]],
+    constant TemporalDims& d [[buffer(1)]],
+    uint tid [[thread_position_in_grid]]
+) {
+    if (tid != 0u) {
+        return;
+    }
+    f.globalDy = 0;
+    f.globalDx = 0;
+    atomic_store_explicit(&f.hasTile, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.moved, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.resetCells, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.changed, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.levelCells, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.resetPixels, 0u, memory_order_relaxed);
+    atomic_store_explicit(&f.countMaxBits, 0u, memory_order_relaxed);
+    f.restart = d.restart;
+    f.cut = 0u;
+    f.restartAll = d.restart;
+    f.grain = 0u;
+    f.holdActive = 0u;
+    f.fill = 0.0f;
+    f.noiseMedian = 0.0f;
+    f.countMax = 0.0f;
+    f.cells = d.cellsX * d.cellsY;
+    f.holdMean = 0.0f;
+    f.holdCount = 0.0f;
+}
+
+// Full-frame profiles (motion.global_motion_px): per row the sums over all columns of y and of A - y, then per
+// column. profiles[0 ..< height] = rows, profiles[height ..< height + width] = columns; (sum y, sum (A - y)).
+// Kept as sums: y sums are exact integers, so neighbour differences lose nothing to cancellation.
+kernel void sdrTemporalProfiles(
+    device const float2* columnSums [[buffer(0)]],
+    device const float2* rowSums [[buffer(1)]],
+    device float2* profiles [[buffer(2)]],
+    constant TemporalDims& d [[buffer(3)]],
+    device const TemporalFrame& f [[buffer(4)]],
+    uint i [[thread_position_in_grid]]
+) {
+    if (i >= d.height + d.width || f.restart != 0u) {
+        return;
+    }
+    float2 sum = float2(0.0f);
+    if (i < d.height) {
+        for (uint b = 0u; b < d.tilesX; ++b) {
+            sum += rowSums[b * d.height + i];
+        }
+    } else {
+        uint x = i - d.height;
+        for (uint b = 0u; b < d.tilesY; ++b) {
+            sum += columnSums[b * d.width + x];
+        }
+    }
+    profiles[i] = sum;
+}
+
+// motion._profile_shift on both axes: threadgroup 0 the rows (dy), 1 the columns (dx); thread t tries shift t - 64.
+// The smallest cost wins, ties to the smaller shift; the shift is kept only below (1 - min_gain) of the cost at 0.
+kernel void sdrTemporalGlobalShift(
+    device const float2* profiles [[buffer(0)]],
+    device TemporalFrame& f [[buffer(1)]],
+    constant TemporalDims& d [[buffer(2)]],
+    uint t [[thread_index_in_threadgroup]],
+    uint axis [[threadgroup_position_in_grid]]
+) {
+    threadgroup float costs[129];
+    threadgroup int counts[129];
+    if (f.restart != 0u) {
+        return;
+    }
+    int length = int(axis == 0u ? d.height : d.width);
+    uint base = axis == 0u ? 0u : d.height;
+    int n = length - 1;
+    // Totals in profile sums (the 1 / length scale cancels), compared as total / count by cross-multiplying.
+    if (t < 129u) {
+        int s = int(t) - 64;
+        float total = -1.0f;
+        int count = 0;
+        if (!(n - abs(s) < n / 2)) {
+            int aStart = max(s, 0);
+            int aEnd = n + min(s, 0);
+            int bStart = max(-s, 0);
+            total = 0.0f;
+            for (int i = 0; i < aEnd - aStart; ++i) {
+                float2 p1 = profiles[base + uint(aStart + i + 1)];
+                float2 p0 = profiles[base + uint(aStart + i)];
+                float2 q1 = profiles[base + uint(bStart + i + 1)];
+                float2 q0 = profiles[base + uint(bStart + i)];
+                total += abs((p1.x - p0.x) - ((q1.x - q0.x) + (q1.y - q0.y)));
+            }
+            count = aEnd - aStart;
+        }
+        costs[t] = total;
+        counts[t] = count;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (t != 0u) {
+        return;
+    }
+    int best = 0;
+    float bestTotal = 0.0f;
+    int bestCount = 0;
+    for (int k = 0; k < 129; ++k) {
+        if (counts[k] > 0 && (bestCount == 0 || costs[k] * float(bestCount) < bestTotal * float(counts[k]))) {
+            best = k - 64;
+            bestTotal = costs[k];
+            bestCount = counts[k];
+        }
+    }
+    int result = (counts[64] > 0 && bestTotal * float(counts[64]) * 5.0f < costs[64] * float(bestCount) * 4.0f) ? best : 0;
+    if (axis == 0u) {
+        f.globalDy = result;
+    } else {
+        f.globalDx = result;
+    }
+}
+
+// motion.tile_motion: one thread per tile and axis (0: dx from the tile's column profile, 1: dy from its row profile),
+// motion._match within +-8 against A's profile; positions outside the frame are skipped. tileShifts[tile] = (dy, dx).
+kernel void sdrTemporalTileMatch(
+    device const float2* columnSums [[buffer(0)]],
+    device const float2* rowSums [[buffer(1)]],
+    device int* tileShifts [[buffer(2)]],
+    device TemporalFrame& f [[buffer(3)]],
+    constant TemporalDims& d [[buffer(4)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint tile = gid.x;
+    if (tile >= d.tilesX * d.tilesY || gid.y > 1u || f.restart != 0u) {
+        return;
+    }
+    const int reach = 8;
+    uint tx = tile % d.tilesX;
+    uint ty = tile / d.tilesX;
+    bool columns = gid.y == 0u;
+    int start = int((columns ? tx : ty) * 64u);
+    int limit = int(columns ? d.width : d.height);
+    int end = min(start + 64, limit);
+    float across = columns ? float(min(ty * 64u + 64u, d.height) - ty * 64u) : float(min(tx * 64u + 64u, d.width) - tx * 64u);
+    device const float2* sums = columns ? columnSums + ty * d.width : rowSums + tx * d.height;
+    int n = end - start - 1;
+    // Costs compared as total / valid by cross-multiplying, in profile sums (the 1 / across scale cancels): y sums are
+    // integers, so equal costs compare equal and a tie with 0.8 x the cost at 0 stays "no motion", as in the reference.
+    int best = 0;
+    float bestTotal = 0.0f;
+    int bestValid = 0;
+    float zeroTotal = 0.0f;
+    int zeroValid = 0;
+    for (int s = -reach; s <= reach; ++s) {
+        float total = 0.0f;
+        int valid = 0;
+        for (int i = 0; i < n; ++i) {
+            int q0 = start - s + i;
+            if (q0 < 0 || q0 + 1 >= limit) {
+                continue;
+            }
+            float dp = sums[start + i + 1].x - sums[start + i].x;
+            float2 a1 = sums[q0 + 1];
+            float2 a0 = sums[q0];
+            float dq = (a1.x - a0.x) + (a1.y - a0.y);
+            total += abs(dp - dq);
+            valid += 1;
+        }
+        if (valid < n * 3 / 4 || valid == 0) {
+            continue;
+        }
+        if (s == 0) {
+            zeroTotal = total;
+            zeroValid = valid;
+        }
+        if (bestValid == 0 || total * float(bestValid) < bestTotal * float(valid)) {
+            best = s;
+            bestTotal = total;
+            bestValid = valid;
+        }
+    }
+    (void)across;
+    int result = (zeroValid > 0 && bestTotal * float(zeroValid) * 5.0f < zeroTotal * float(bestValid) * 4.0f) ? best : 0;
+    tileShifts[tile * 2u + (columns ? 1u : 0u)] = result;
+    if (result != 0) {
+        atomic_store_explicit(&f.hasTile, 1u, memory_order_relaxed);
+    }
+}
+
+// The cut test inputs (MotionDeblock._update): per cell reset (change > reset_detail) and level change (|mean d| >
+// cut_level), counted frame-wide, with the moved cells and the reset pixels.
+kernel void sdrTemporalCutTest(
+    device const float4* stats [[buffer(0)]],
+    device const int4* choice [[buffer(1)]],
+    device TemporalFrame& f [[buffer(2)]],
+    constant TemporalDims& d [[buffer(3)]],
+    uint2 cell [[thread_position_in_grid]]
+) {
+    if (cell.x >= d.cellsX || cell.y >= d.cellsY || f.restart != 0u) {
+        return;
+    }
+    uint index = cell.y * d.cellsX + cell.x;
+    float4 s = stats[index];
+    bool reset = s.y > 0.75f;
+    bool level = abs(s.x) > 2.0f;
+    if (reset || level) {
+        atomic_fetch_add_explicit(&f.changed, 1u, memory_order_relaxed);
+    }
+    if (reset) {
+        atomic_fetch_add_explicit(&f.resetCells, 1u, memory_order_relaxed);
+        uint pixels = min(8u, d.width - cell.x * 8u) * min(8u, d.height - cell.y * 8u);
+        atomic_fetch_add_explicit(&f.resetPixels, pixels, memory_order_relaxed);
+    }
+    if (level) {
+        atomic_fetch_add_explicit(&f.levelCells, 1u, memory_order_relaxed);
+    }
+    if (choice[index].x > 0) {
+        atomic_fetch_add_explicit(&f.moved, 1u, memory_order_relaxed);
+    }
+}
+
+// Exact median of the cell noise (np.median: the mean of the two middle values for an even count) by a two-step
+// radix select on the float bits (the noise is never negative). hist = 3 x 65536 counters: high 16 bits, then the
+// low 16 bits within the bins of the lower and the upper middle value. select = (count, binLo, rankLo, binHi, rankHi).
+kernel void sdrTemporalMedianClear(
+    device uint* hist [[buffer(0)]],
+    device uint* select [[buffer(1)]],
+    uint i [[thread_position_in_grid]]
+) {
+    if (i < 3u * 65536u) {
+        hist[i] = 0u;
+    }
+    if (i < 8u) {
+        select[i] = 0u;
+    }
+}
+
+inline uint temporalNoiseBits(float v) {
+    return v == 0.0f ? 0u : as_type<uint>(v);
+}
+
+kernel void sdrTemporalMedianHistHigh(
+    device const float4* state [[buffer(0)]],
+    device atomic_uint* hist [[buffer(1)]],
+    device atomic_uint* select [[buffer(2)]],
+    constant uint& cells [[buffer(3)]],
+    uint i [[thread_position_in_grid]]
+) {
+    if (i >= cells) {
+        return;
+    }
+    float v = state[i].y;
+    if (isnan(v)) {
+        return;
+    }
+    atomic_fetch_add_explicit(&hist[temporalNoiseBits(v) >> 16], 1u, memory_order_relaxed);
+    atomic_fetch_add_explicit(&select[0], 1u, memory_order_relaxed);
+}
+
+// One threadgroup of 1024: the bin holding rank r of a 65536-bin histogram and the rank inside it.
+inline uint2 temporalFindRank(device const uint* hist, threadgroup uint* partial, uint t, uint rank) {
+    uint before = 0u;
+    uint chunk = 0u;
+    for (; chunk < 1024u; ++chunk) {
+        if (before + partial[chunk] > rank) {
+            break;
+        }
+        before += partial[chunk];
+    }
+    chunk = min(chunk, 1023u);
+    for (uint b = chunk * 64u; b < chunk * 64u + 64u; ++b) {
+        if (before + hist[b] > rank) {
+            return uint2(b, rank - before);
+        }
+        before += hist[b];
+    }
+    return uint2(chunk * 64u + 63u, 0u);
+}
+
+kernel void sdrTemporalMedianFindHigh(
+    device const uint* hist [[buffer(0)]],
+    device uint* select [[buffer(1)]],
+    uint t [[thread_index_in_threadgroup]]
+) {
+    threadgroup uint partial[1024];
+    uint sum = 0u;
+    for (uint b = t * 64u; b < t * 64u + 64u; ++b) {
+        sum += hist[b];
+    }
+    partial[t] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (t != 0u) {
+        return;
+    }
+    uint count = select[0];
+    if (count == 0u) {
+        return;
+    }
+    uint2 lo = temporalFindRank(hist, partial, t, (count - 1u) / 2u);
+    uint2 hi = temporalFindRank(hist, partial, t, count / 2u);
+    select[1] = lo.x;
+    select[2] = lo.y;
+    select[3] = hi.x;
+    select[4] = hi.y;
+}
+
+kernel void sdrTemporalMedianHistLow(
+    device const float4* state [[buffer(0)]],
+    device atomic_uint* hist [[buffer(1)]],
+    device const uint* select [[buffer(2)]],
+    constant uint& cells [[buffer(3)]],
+    uint i [[thread_position_in_grid]]
+) {
+    if (i >= cells) {
+        return;
+    }
+    float v = state[i].y;
+    if (isnan(v)) {
+        return;
+    }
+    uint bits = temporalNoiseBits(v);
+    if ((bits >> 16) == select[1]) {
+        atomic_fetch_add_explicit(&hist[65536u + (bits & 0xffffu)], 1u, memory_order_relaxed);
+    }
+    if ((bits >> 16) == select[3]) {
+        atomic_fetch_add_explicit(&hist[2u * 65536u + (bits & 0xffffu)], 1u, memory_order_relaxed);
+    }
+}
+
+// slot 0: f.fill (before the update), 1: f.noiseMedian (after).
+kernel void sdrTemporalMedianFindLow(
+    device const uint* hist [[buffer(0)]],
+    device const uint* select [[buffer(1)]],
+    device TemporalFrame& f [[buffer(2)]],
+    constant uint& slot [[buffer(3)]],
+    uint t [[thread_index_in_threadgroup]]
+) {
+    threadgroup uint partialLo[1024];
+    threadgroup uint partialHi[1024];
+    uint sumLo = 0u;
+    uint sumHi = 0u;
+    for (uint b = t * 64u; b < t * 64u + 64u; ++b) {
+        sumLo += hist[65536u + b];
+        sumHi += hist[2u * 65536u + b];
+    }
+    partialLo[t] = sumLo;
+    partialHi[t] = sumHi;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (t != 0u) {
+        return;
+    }
+    float median = 0.0f;
+    if (select[0] > 0u) {
+        uint2 lo = temporalFindRank(hist + 65536u, partialLo, t, select[2]);
+        uint2 hi = temporalFindRank(hist + 2u * 65536u, partialHi, t, select[4]);
+        float a = as_type<float>((select[1] << 16) | lo.x);
+        float b = as_type<float>((select[3] << 16) | hi.x);
+        median = (a + b) * 0.5f;
+    }
+    if (slot == 0u) {
+        f.fill = median;
+    } else {
+        f.noiseMedian = median;
+    }
+}
+
+// Per cell (MotionDeblock._update and _restart): the cut decision from the counts, then the state taken from the
+// chosen predictor's cell (rint(shift / 8)) and the round 3 update, or the restart. state = (variance, noise, count,
+// noise count). Also the per-cell (alpha, dead band, reset) for the average update and the cells gate (allowance,
+// slack) and warm-up fade of the grain path.
+kernel void sdrTemporalCellState(
+    device const float4* stats [[buffer(0)]],
+    device const int4* choice [[buffer(1)]],
+    device const float4* stateIn [[buffer(2)]],
+    device float4* stateOut [[buffer(3)]],
+    device float4* cellUpdate [[buffer(4)]],
+    device float2* gate [[buffer(5)]],
+    device float* confidence [[buffer(6)]],
+    device TemporalFrame& f [[buffer(7)]],
+    constant TemporalDims& d [[buffer(8)]],
+    uint2 cell [[thread_position_in_grid]]
+) {
+    if (cell.x >= d.cellsX || cell.y >= d.cellsY) {
+        return;
+    }
+    uint cells = d.cellsX * d.cellsY;
+    uint index = cell.y * d.cellsX + cell.x;
+    bool restart = f.restart != 0u;
+    bool cut = !restart && atomic_load_explicit(&f.changed, memory_order_relaxed) * 2u > cells;
+    float4 next;
+    if (restart) {
+        next = float4(1.0f, 0.0f, 1.0f, 0.0f);
+        cellUpdate[index] = float4(0.0f, 0.0f, 1.0f, 0.0f);
+    } else if (cut) {
+        next = float4(1.0f, f.fill, 1.0f, 1.0f);
+        cellUpdate[index] = float4(0.0f, 0.0f, 1.0f, 0.0f);
+    } else {
+        float4 s = stats[index];
+        bool reset = s.y > 0.75f;
+        int4 c = choice[index];
+        int sx = int(cell.x);
+        int sy = int(cell.y);
+        if (c.x > 0) {
+            sy -= int(rint(float(c.y) / 8.0f));
+            sx -= int(rint(float(c.z) / 8.0f));
+        }
+        bool outside = sy < 0 || sy >= int(d.cellsY) || sx < 0 || sx >= int(d.cellsX);
+        float4 prior = outside ? float4(1.0f, f.fill, 0.0f, 0.0f) : stateIn[uint(sy) * d.cellsX + uint(sx)];
+        float v = prior.x;
+        float n = prior.y;
+        float k = prior.z;
+        float nk = prior.w;
+        float a = max(0.125f, 1.0f / (k + 1.0f));
+        float band = 0.05f + 3.0f * n / 8.0f;
+        cellUpdate[index] = float4(a, band, reset ? 1.0f : 0.0f, 0.0f);
+        float sd = sqrt(max(s.z - s.x * s.x, 0.0f));
+        float frameNoise = sd / sqrt(1.0f + v);
+        float wn = max(0.125f, 1.0f / (floor(nk) + 1.0f));
+        next = float4(reset ? 1.0f : (1.0f - a) * (1.0f - a) * v + a * a,
+                      sqrt(reset ? n * n : (1.0f - wn) * n * n + wn * frameNoise * frameNoise),
+                      reset ? 1.0f : k + 1.0f,
+                      reset ? nk : floor(nk) + 1.0f);
+    }
+    stateOut[index] = next;
+    float sdev = sqrt(next.x);
+    gate[index] = float2(8.0f * next.y * sdev, 6.0f * (next.y / 8.0f * sdev) + 0.05f + 3.0f * next.y / 8.0f);
+    confidence[index] = clamp((next.z - 1.0f) / 8.0f, 0.0f, 1.0f);
+    atomic_fetch_max_explicit(&f.countMaxBits, as_type<uint>(max(next.w, 0.0f)), memory_order_relaxed);
+    if (index == 0u) {
+        f.cut = cut ? 1u : 0u;
+        f.restartAll = (restart || cut) ? 1u : 0u;
+        f.holdActive = (restart || cut) ? 0u : 1u;
+    }
+}
+
+// The path (TemporalDeblock: median cell noise below grain_on or no frame-to-frame sample yet: clean) and the
+// indirect dispatch arguments of the branch passes. templates[i] = (threadgroups x, y, z, branch: 0 clean, 1 grain,
+// 2 hold); args[i] = the threadgroups, or 0 when the branch is off.
+kernel void sdrTemporalFlags(
+    device TemporalFrame& f [[buffer(0)]],
+    device const uint4* templates [[buffer(1)]],
+    device uint* args [[buffer(2)]],
+    constant uint& count [[buffer(3)]],
+    uint tid [[thread_position_in_grid]]
+) {
+    if (tid != 0u) {
+        return;
+    }
+    float countMax = as_type<float>(atomic_load_explicit(&f.countMaxBits, memory_order_relaxed));
+    f.countMax = countMax;
+    bool grain = !(f.noiseMedian < 0.05f || countMax == 0.0f);
+    f.grain = grain ? 1u : 0u;
+    for (uint i = 0u; i < count; ++i) {
+        uint4 t = templates[i];
+        bool on = t.w == 0u ? !grain : (t.w == 1u ? grain : f.holdActive != 0u);
+        args[i * 3u] = on ? t.x : 0u;
+        args[i * 3u + 1u] = on ? t.y : 0u;
+        args[i * 3u + 2u] = on ? t.z : 0u;
+    }
+}
+
+// Each candidate predictor (A in place, A moved by the global shift, A moved by the cell's tile shift) against the
+// frame, and the choice (MotionDeblock._update), per 8x8 cell. stats = (mean d, mean |d - mean d|, mean d^2,
+// mean |d|) of the chosen one; change and score are INFINITY where a pixel of the moved A is outside the frame.
+// choice = (candidate index, dy, dx, 0).
+// One threadgroup of 128 threads per strip of 16 cells in a cell row. Each thread reads one pixel column of the
+// strip (coalesced) and keeps the code and, per candidate, the moved A in threadgroup memory; then one thread per
+// (cell, candidate) sums its cell in the row-major order of the reference loop with the reference's expressions
+// (code - av, code - av - meanD), so the sums are bit-identical to a serial pass. (A stored d = code - av gave
+// different bits for partial edge cells, where meanD is inexact: the 0.75 reset threshold can be hit exactly.)
+constant uint kCandidateStrip = 16u;   // cells per threadgroup
+constant uint kCandidateStride = 65u;  // floats per cell (and candidate) in threadgroup memory (64 + 1 against bank conflicts)
+
+inline int2 temporalCandidateShift(int k, int2 global, bool hasGlobal, bool hasTile, int2 tile) {
+    if (k == 0) {
+        return int2(0);
+    }
+    return (k == 1 && hasGlobal) ? global : tile;
+}
+
+kernel void sdrTemporalCandidates(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> average [[texture(1)]],
+    device const TemporalFrame& f [[buffer(0)]],
+    device const int2* tileShifts [[buffer(1)]],
+    device float4* stats [[buffer(2)]],
+    device int4* choice [[buffer(3)]],
+    uint2 group [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]]
+) {
+    threadgroup uchar codes[kCandidateStrip * kCandidateStride];  // codes are whole numbers 0-255: exact as uchar
+    threadgroup float moved[3u * kCandidateStrip * kCandidateStride];
+    threadgroup float4 candidateStats[3u * kCandidateStrip];
+    if (f.restart != 0u) {
+        return;  // the same for the whole grid
+    }
+    int width = int(yTexture.get_width());
+    int height = int(yTexture.get_height());
+    uint cellsX = deblockGroups(uint(width), 8u);
+    uint tilesX = deblockGroups(uint(width), 64u);
+    int2 global = int2(f.globalDy, f.globalDx);
+    bool hasGlobal = global.x != 0 || global.y != 0;
+    bool hasTile = atomic_load_explicit(&f.hasTile, memory_order_relaxed) != 0u;
+    int count = 1 + int(hasGlobal) + int(hasTile);
+    int originY = int(group.y) * 8;
+    int endY = min(originY + 8, height);
+    // Phase 1: thread tid reads column x of the strip.
+    {
+        uint cellInStrip = tid / 8u;
+        int x = int(group.x * kCandidateStrip * 8u + tid);
+        if (x < width) {
+            int2 tile = tileShifts[uint(originY / 64) * tilesX + uint(x / 64)];
+            for (int y = originY; y < endY; ++y) {
+                float code = rint(yTexture.read(uint2(uint(x), uint(y))).r * 255.0f);
+                uint at = uint(y - originY) * 8u + (tid & 7u);
+                codes[cellInStrip * kCandidateStride + at] = uchar(code);
+                for (int k = 0; k < count; ++k) {
+                    int2 v = temporalCandidateShift(k, global, hasGlobal, hasTile, tile);
+                    int2 src = int2(x - v.y, y - v.x);
+                    bool outside = src.x < 0 || src.y < 0 || src.x >= width || src.y >= height;
+                    float av = outside ? code : average.read(uint2(src)).r * 255.0f;
+                    moved[(uint(k) * kCandidateStrip + cellInStrip) * kCandidateStride + at] = av;
+                }
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // Phase 2: thread (k, cell) sums its cell in the reference order.
+    uint cellInStrip = tid % kCandidateStrip;
+    int k = int(tid / kCandidateStrip);
+    uint cellX = group.x * kCandidateStrip + cellInStrip;
+    if (k < count && cellX < cellsX) {
+        int2 origin = int2(int(cellX) * 8, originY);
+        int2 end = min(origin + 8, int2(width, height));
+        int rows = end.y - origin.y;
+        int cols = end.x - origin.x;
+        float n = float(rows * cols);
+        int2 tile = tileShifts[uint(origin.y / 64) * tilesX + uint(origin.x / 64)];
+        int2 v = temporalCandidateShift(k, global, hasGlobal, hasTile, tile);
+        // some pixel's source (x - dx, y - dy) is outside the frame
+        bool outside = origin.x - v.y < 0 || origin.y - v.x < 0 || end.x - 1 - v.y >= width || end.y - 1 - v.x >= height;
+        threadgroup const uchar* cellCodes = codes + cellInStrip * kCandidateStride;
+        threadgroup const float* cellMoved = moved + (uint(k) * kCandidateStrip + cellInStrip) * kCandidateStride;
+        float sum = 0.0f;
+        float sumAbs = 0.0f;
+        float sumSq = 0.0f;
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < cols; ++x) {
+                float code = float(cellCodes[y * 8 + x]);
+                float av = cellMoved[y * 8 + x];
+                float d = code - av;
+                sum += d;
+                sumAbs += abs(d);
+                sumSq += d * d;
+            }
+        }
+        float meanD = sum / n;
+        float sumDev = 0.0f;
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < cols; ++x) {
+                float code = float(cellCodes[y * 8 + x]);
+                float av = cellMoved[y * 8 + x];
+                sumDev += abs(code - av - meanD);
+            }
+        }
+        float change = outside ? INFINITY : sumDev / n;
+        float score = outside ? INFINITY : sumAbs / n;
+        candidateStats[uint(k) * kCandidateStrip + cellInStrip] = float4(meanD, change, sumSq / n, score);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // Phase 3: one thread per cell chooses.
+    if (tid >= kCandidateStrip || cellX >= cellsX) {
+        return;
+    }
+    int2 tile = tileShifts[uint(originY / 64) * tilesX + (cellX * 8u) / 64u];
+    float4 best = float4(0.0f);
+    float bestScore = INFINITY;
+    int4 bestChoice = int4(0);
+    for (int c = 0; c < count; ++c) {
+        float4 s = candidateStats[uint(c) * kCandidateStrip + cellInStrip];
+        if (c == 0 || s.w < 0.9f * bestScore - 0.02f) {
+            int2 v = temporalCandidateShift(c, global, hasGlobal, hasTile, tile);
+            best = s;
+            bestScore = s.w;
+            bestChoice = int4(c, v.x, v.y, 0);
+        }
+    }
+    uint index = group.y * cellsX + cellX;
+    stats[index] = best;
+    choice[index] = bestChoice;
+}
+
+
+// The running average (MotionDeblock._update): per cell (alpha, dead band, reset) from the CPU; A moved by the
+// cell's chosen shift; the cell's mean change followed beyond the band, the rest averaged with alpha.
+kernel void sdrTemporalUpdateAverage(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> averageIn [[texture(1)]],
+    texture2d<float, access::write> averageOut [[texture(2)]],
+    device const TemporalFrame& f [[buffer(0)]],
+    device const float4* stats [[buffer(1)]],
+    device const int4* choice [[buffer(2)]],
+    device const float4* cellUpdate [[buffer(3)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    int width = int(yTexture.get_width());
+    int height = int(yTexture.get_height());
+    if (int(gid.x) >= width || int(gid.y) >= height) {
+        return;
+    }
+    float code = rint(yTexture.read(gid).r * 255.0f);
+    uint index = (gid.y / 8u) * deblockGroups(uint(width), 8u) + gid.x / 8u;
+    float4 update = cellUpdate[index];
+    if (f.restartAll != 0u || update.z > 0.5f) {
+        averageOut.write(float4(code / 255.0f), gid);
+        return;
+    }
+    int4 c = choice[index];
+    int2 src = int2(gid) - int2(c.z, c.y);
+    float av = (src.x < 0 || src.y < 0 || src.x >= width || src.y >= height) ? code : averageIn.read(uint2(src)).r * 255.0f;
+    float meanD = stats[index].x;
+    float d = code - av;
+    float inside = clamp(meanD, -update.y, update.y);
+    averageOut.write(float4((av + (meanD - inside) + update.x * (inside + (d - meanD))) / 255.0f), gid);
+}
+
+// Level-8 statistics of A for the 'cells' gate, and the least-squares plane of each cell (deblock_reference.cell_plane).
+// atlas = (mean, min, max, count), atlas2 = (cell mean min, cell mean max, range - allowance, slack),
+// plane = (c0, bx, by, 0) with plane(u, v) = c0 + bx u + by v, u and v the pixel's offsets in the cell.
+kernel void sdrTemporalCellStats(
+    texture2d<float, access::read> average [[texture(0)]],
+    texture2d<float, access::write> atlas [[texture(1)]],
+    texture2d<float, access::write> atlas2 [[texture(2)]],
+    texture2d<float, access::write> plane [[texture(3)]],
+    device const float2* gate [[buffer(0)]],
+    uint2 cell [[thread_position_in_grid]],
+    uint2 block [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]]
+) {
+    // The threadgroup's 64x64 block of A, read once: cell c of the block (row-major, c = tid) at blockA[c * 65 + v * 8 + u].
+    threadgroup float blockA[64 * 65];
+    uint width = average.get_width();
+    uint height = average.get_height();
+    uint2 blockOrigin = block * 64u;
+    // Thread t reads column t of the block, 16 rows at a time with every read issued before the stores (reads past the
+    // frame edge are clamped and not stored): one read at a time left the pass waiting on memory.
+    uint2 last = uint2(width - 1u, height - 1u);
+    uint px = blockOrigin.x + tid;
+    threadgroup float* columnA = blockA + (tid >> 3u) * 65u + (tid & 7u);
+    for (uint k0 = 0u; k0 < 64u; k0 += 16u) {
+        float v[16];
+        #pragma unroll
+        for (uint k = 0u; k < 16u; ++k) {
+            v[k] = average.read(min(uint2(px, blockOrigin.y + k0 + k), last)).r;
+        }
+        #pragma unroll
+        for (uint k = 0u; k < 16u; ++k) {
+            uint row = k0 + k;
+            if (px < width && blockOrigin.y + row < height) {
+                columnA[(row >> 3u) * 8u * 65u + (row & 7u) * 8u] = v[k];
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint cellsX = deblockGroups(width, 8u);
+    if (cell.x >= cellsX || cell.y >= deblockGroups(height, 8u)) {
+        return;
+    }
+    threadgroup const float* cellA = blockA + tid * 65u;
+    uint2 origin = cell * 8u;
+    uint2 end = min(origin + 8u, uint2(width, height));
+    float sum = 0.0f;
+    float lo = 1.0e9f;
+    float hi = -1.0e9f;
+    float su = 0.0f;
+    float sv = 0.0f;
+    for (uint y = origin.y; y < end.y; ++y) {
+        for (uint x = origin.x; x < end.x; ++x) {
+            float a = cellA[(y - origin.y) * 8u + (x - origin.x)] * 255.0f;
+            sum += a;
+            lo = min(lo, a);
+            hi = max(hi, a);
+            su += float(x - origin.x);
+            sv += float(y - origin.y);
+        }
+    }
+    float n = float((end.x - origin.x) * (end.y - origin.y));
+    float mean = sum / n;
+    float mu = su / n;
+    float mv = sv / n;
+    float suu = 0.0f, svv = 0.0f, suv = 0.0f, suy = 0.0f, svy = 0.0f;
+    for (uint y = origin.y; y < end.y; ++y) {
+        for (uint x = origin.x; x < end.x; ++x) {
+            float uc = float(x - origin.x) - mu;
+            float vc = float(y - origin.y) - mv;
+            float a = cellA[(y - origin.y) * 8u + (x - origin.x)] * 255.0f - mean;
+            suu += uc * uc;
+            svv += vc * vc;
+            suv += uc * vc;
+            suy += uc * a;
+            svy += vc * a;
+        }
+    }
+    float det = suu * svv - suv * suv;
+    float bx = det > 1.0e-9f ? (svv * suy - suv * svy) / det : 0.0f;
+    float by = det > 1.0e-9f ? (suu * svy - suv * suy) / det : 0.0f;
+    float2 g = gate[cell.y * cellsX + cell.x];
+    atlas.write(float4(mean, lo, hi, n), cell);
+    atlas2.write(float4(mean, mean, (hi - lo) - g.x, g.y), cell);
+    plane.write(float4(mean - bx * mu - by * mv, bx, by, 0.0f), cell);
+}
+
+// sdrDeblockReduce for both atlases: atlas2 takes the min of the cell-mean minima, the max of the maxima, of the
+// excess and of the slack.
+kernel void sdrTemporalReduce(
+    texture2d<float, access::read_write> atlas [[texture(0)]],
+    texture2d<float, access::read_write> atlas2 [[texture(1)]],
+    constant uint2& levels [[buffer(0)]],
+    constant uint2& frameSize [[buffer(1)]],
+    uint2 group [[thread_position_in_grid]]
+) {
+    uint from = levels.x;
+    uint to = from * 2u;
+    uint2 fromGroups = uint2(deblockGroups(frameSize.x, from), deblockGroups(frameSize.y, from));
+    uint2 toGroups = uint2(deblockGroups(frameSize.x, to), deblockGroups(frameSize.y, to));
+    if (group.x >= toGroups.x || group.y >= toGroups.y) {
+        return;
+    }
+    uint fromRow = deblockLevelRow(from, levels.y);
+    uint toRow = deblockLevelRow(to, levels.y);
+    float weighted = 0.0f;
+    float count = 0.0f;
+    float lo = 1.0e9f;
+    float hi = -1.0e9f;
+    float4 t = float4(1.0e9f, -1.0e9f, -1.0e9f, 0.0f);
+    for (uint dy = 0u; dy < 2u; ++dy) {
+        for (uint dx = 0u; dx < 2u; ++dx) {
+            uint2 child = group * 2u + uint2(dx, dy);
+            if (child.x >= fromGroups.x || child.y >= fromGroups.y) {
+                continue;
+            }
+            float4 s = atlas.read(uint2(child.x, fromRow + child.y));
+            float4 c = atlas2.read(uint2(child.x, fromRow + child.y));
+            weighted += s.x * s.w;
+            count += s.w;
+            lo = min(lo, s.y);
+            hi = max(hi, s.z);
+            t = float4(min(t.x, c.x), max(t.y, c.y), max(t.z, c.z), max(t.w, c.w));
+        }
+    }
+    atlas.write(float4(weighted / count, lo, hi, count), uint2(group.x, toRow + group.y));
+    atlas2.write(t, uint2(group.x, toRow + group.y));
+}
+
+// Corner weights with the 'cells' gate (deblock_reference.level_value_and_weight, gate 'cells'): every cell in the
+// quad's groups spans at most rangeCodes beyond its allowance, and the cell means and neighbouring group means span
+// at most rangeCodes + the quad's largest slack. params as sdrDeblockCorners; gate.x = rangeCodes.
+kernel void sdrTemporalCorners(
+    texture2d<float, access::read> atlas [[texture(0)]],
+    texture2d<float, access::write> corners [[texture(1)]],
+    texture2d<float, access::read> atlas2 [[texture(2)]],
+    constant uint4& params [[buffer(0)]],
+    constant float2& gate [[buffer(1)]],
+    uint2 corner [[thread_position_in_grid]]
+) {
+    uint level = params.x;
+    int2 groups = int2(int(deblockGroups(params.z, level)), int(deblockGroups(params.w, level)));
+    if (int(corner.x) > groups.x + 1 || int(corner.y) > groups.y + 1) {
+        return;
+    }
+    uint levelRow = deblockLevelRow(level, params.y);
+    float range = gate.x;
+    int2 k = int2(corner);
+    float weight = 1.0f;
+    for (int i = 0; i < 4 && weight > 0.0f; ++i) {
+        int2 quad = clamp(k - 1 + int2(i & 1, (i >> 1) & 1), int2(0), groups);
+        if (level > 8u && (quad.x <= 0 || quad.y <= 0 || quad.x >= groups.x || quad.y >= groups.y)) {
+            weight = 0.0f;
+            break;
+        }
+        int2 g0 = clamp(quad - 1, int2(0), groups - 1);
+        int2 g1 = clamp(quad, int2(0), groups - 1);
+        float4 s[4];
+        float4 c[4];
+        for (int j = 0; j < 4; ++j) {
+            int2 g = int2((j & 1) ? g1.x : g0.x, (j & 2) ? g1.y : g0.y);
+            s[j] = atlas.read(uint2(uint(g.x), levelRow + uint(g.y)));
+            c[j] = atlas2.read(uint2(uint(g.x), levelRow + uint(g.y)));
+        }
+        float excess = max(max(c[0].z, c[1].z), max(c[2].z, c[3].z));
+        float crange = max(max(c[0].y - c[0].x, c[1].y - c[1].x), max(c[2].y - c[2].x, c[3].y - c[3].x));
+        float slack = max(max(c[0].w, c[1].w), max(c[2].w, c[3].w));
+        float step = max(max(abs(s[0].x - s[1].x), abs(s[2].x - s[3].x)),
+                         max(abs(s[0].x - s[2].x), abs(s[1].x - s[3].x)));
+        if (!(excess <= range && crange <= range + slack && step <= range + slack)) {
+            weight = 0.0f;
+        }
+    }
+    corners.write(float4(weight), uint2(corner.x, deblockCornerRow(level, params.y) + corner.y));
+}
+
+constant float temporalHoldK = 0.875f;     // MotionDeblock hold k, band, soft
+constant float temporalHoldBand = 0.6f;
+constant float temporalHoldSoft = 0.75f;
+
+// MotionDeblock._hold for one pixel: S~ from the frame's S and W, the previous frame's held (S~, W) and the frame's
+// hold mean. S itself when the frame has no hold (first frame, restart, cut).
+inline float temporalHeldValue(float s, float w, float2 last, device const TemporalFrame& f) {
+    if (f.holdActive == 0u) {
+        return s;
+    }
+    bool ok = w > 0.0f && last.y > 0.0f;
+    float diff = (ok ? last.x - s : 0.0f) - f.holdMean;
+    float lo = (1.0f - temporalHoldSoft) * temporalHoldBand;
+    float weight = clamp((temporalHoldBand - abs(diff)) / (temporalHoldBand - lo), 0.0f, 1.0f) * temporalHoldK * (ok ? last.y : 0.0f);
+    return s + weight * diff;
+}
+
+// The deblocked luma in codes, -1 where W = 0 (then nv12LumaSignal runs dequantize). Clean path:
+// clip(y + W (S~ - y), +-clamp). Grain path: y + clip(W (S~ - base(A)) fade, +-clamp), base = plane + q (rint(A) - plane).
+// held holds the last frame's (S~, W) once this frame's smooth pass ran. Used by the main kernel (nv12LumaSignal)
+// and by sdrTemporalOutput (probe and study only).
+inline float temporalDeblockedCode(float code, uint2 gid, texture2d<uint, access::read> smooth,
+                                   texture2d<uint, access::read> held, texture2d<float, access::read> average,
+                                   texture2d<float, access::read> plane, device const float* confidence,
+                                   device const TemporalFrame& f, float clampCodes) {
+    float2 sw = temporalUnpack(smooth.read(gid).r);
+    float w = sw.y;
+    if (!(w > 0.0f)) {
+        return -1.0f;
+    }
+    float sHeld = temporalHeldValue(sw.x, w, f.holdActive != 0u ? temporalUnpack(held.read(gid).r) : float2(0.0f), f);
+    if (f.grain == 0u) {
+        return clamp(code + w * (sHeld - code), code - clampCodes, code + clampCodes);
+    }
+    uint2 cells = uint2(deblockGroups(average.get_width(), 8u), deblockGroups(average.get_height(), 8u));
+    float a = average.read(gid).r * 255.0f;
+    uint2 cell = gid / 8u;
+    float4 pl = plane.read(cell);
+    float planeValue = pl.x + pl.y * float(gid.x - cell.x * 8u) + pl.z * float(gid.y - cell.y * 8u);
+    float r = rint(a);
+    float q = clamp((0.35f - abs(a - r)) / (0.35f - 0.2f), 0.0f, 1.0f);
+    float base = planeValue + q * (r - planeValue);
+    float2 t = clamp((float2(gid) + 0.5f) / 8.0f - 0.5f, float2(0.0f), float2(cells) - 1.0f);
+    uint2 c0 = uint2(floor(t));
+    uint2 c1 = min(c0 + 1u, cells - 1u);
+    float2 ft = t - float2(c0);
+    float k00 = confidence[c0.y * cells.x + c0.x];
+    float k10 = confidence[c0.y * cells.x + c1.x];
+    float k01 = confidence[c1.y * cells.x + c0.x];
+    float k11 = confidence[c1.y * cells.x + c1.x];
+    float fade = (k00 * (1.0f - ft.x) + k10 * ft.x) * (1.0f - ft.y) + (k01 * (1.0f - ft.x) + k11 * ft.x) * ft.y;
+    return code + clamp(w * (sHeld - base) * fade, -clampCodes, clampCodes);
+}
+
+// The filter's smooth value S and weight W = 1 - prod(1 - w_L) (motion.smooth_parts) from atlas and corners, and,
+// when this frame holds, the hold mean's first stage, in one pass of 16x16 threadgroups. S is the centre where W = 0:
+// the 8-bit y on the clean path, A on the grain path. modes.x = maxLevel (64 or 128).
+// First, when this frame holds, the last frame's held S~ (its S and W still in smooth) goes into held: the hold of
+// frame n - 1 is finished here, one frame late, so the main kernel only reads. Then per threadgroup the sum and
+// count of (held S~ - S) where both W > 0, from the packed values (sdrTemporalHoldFinal adds them up).
+kernel void sdrTemporalSmoothHold(
+    texture2d<float, access::read> centreTexture [[texture(0)]],
+    texture2d<uint, access::read_write> smooth [[texture(1)]],
+    texture2d<float, access::read> averageTexture [[texture(2)]],
+    texture2d<uint, access::read_write> held [[texture(3)]],
+    device const TemporalFrame& f [[buffer(1)]],
+    device const TemporalFrame& last [[buffer(2)]],
+    device float2* partials [[buffer(3)]],
+    texture2d<float, access::read> atlas [[texture(5)]],
+    texture2d<float, access::read> corners [[texture(6)]],
+    constant int2& modes [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]],
+    uint2 tg [[threadgroup_position_in_grid]],
+    uint2 tgCount [[threadgroups_per_grid]]
+) {
+    threadgroup float2 shared[256];
+    // Per level, the 4x4 atlas values and 4x4 corner values this 16x16 tile can read, loaded once by the first
+    // 32 threads per level (slot s = level maxLevel >> s), so each pixel reads threadgroup memory instead of 8
+    // texture reads per level. Same values and the same arithmetic as deblockLevelSample: bit-identical.
+    threadgroup float levelAtlas[5 * 16];
+    threadgroup float levelCorners[5 * 16];
+    uint2 frameSize = uint2(centreTexture.get_width(), centreTexture.get_height());
+    bool holds = f.holdActive != 0u;
+    uint cellRows = deblockGroups(frameSize.y, 8u);
+    uint2 origin = tg * 16u;
+    {
+        uint slot = tid >> 5;
+        uint level = uint(modes.x) >> slot;
+        if (slot < 5u && level >= 8u) {
+            uint a = tid & 3u;
+            uint b = (tid >> 2) & 3u;
+            int2 groups = int2(int(deblockGroups(frameSize.x, level)), int(deblockGroups(frameSize.y, level)));
+            int2 i0min = int2(floor((float2(origin) + 0.5f) / float(level) - 0.5f));
+            if (((tid >> 4) & 1u) == 0u) {
+                int2 g = clamp(i0min + int2(int(a), int(b)), int2(0), groups - 1);
+                levelAtlas[slot * 16u + b * 4u + a] = atlas.read(uint2(uint(g.x), deblockLevelRow(level, cellRows) + uint(g.y))).x;
+            } else {
+                int2 q = i0min + 1 + int2(int(a), int(b));  // corners exist for q in [0, groups + 1]
+                bool inside = q.x >= 0 && q.y >= 0 && q.x <= groups.x + 1 && q.y <= groups.y + 1;
+                levelCorners[slot * 16u + b * 4u + a] =
+                    inside ? corners.read(uint2(uint(q.x), deblockCornerRow(level, cellRows) + uint(q.y))).x : 0.0f;
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float2 value = float2(0.0f);
+    if (gid.x < frameSize.x && gid.y < frameSize.y) {
+        uint heldBits = 0u;
+        if (holds) {
+            float2 lastSW = temporalUnpack(smooth.read(gid).r);
+            float sHeld = temporalHeldValue(lastSW.x, lastSW.y, temporalUnpack(held.read(gid).r), last);
+            heldBits = temporalPack(lastSW.y > 0.0f ? sHeld : 0.0f, lastSW.y);
+            held.write(uint4(heldBits), gid);
+        }
+        float centre = f.grain == 0u ? rint(centreTexture.read(gid).r * 255.0f) : averageTexture.read(gid).r * 255.0f;
+        float sum = 0.0f;
+        float remaining = 1.0f;
+        uint slot = 0u;
+        for (uint level = uint(modes.x); level >= 8u && remaining > 0.0f; level /= 2u, ++slot) {
+            float2 vw = deblockLevelSampleTile(levelAtlas + slot * 16u, levelCorners + slot * 16u, gid, origin, level);
+            sum += remaining * vw.y * vw.x;
+            remaining *= 1.0f - vw.y;
+        }
+        float w = 1.0f - remaining;
+        uint smoothBits = temporalPack(w > 0.0f ? sum / w : centre, w);
+        smooth.write(uint4(smoothBits), gid);
+        if (holds) {
+            float2 sw = temporalUnpack(smoothBits);
+            float2 h = temporalUnpack(heldBits);
+            if (sw.y > 0.0f && h.y > 0.0f) {
+                value = float2(h.x - sw.x, 1.0f);
+            }
+        }
+    }
+    if (!holds) {
+        return;  // the same for the whole grid
+    }
+    shared[tid] = value;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint s = 128u; s > 0u; s >>= 1u) {
+        if (tid < s) {
+            shared[tid] += shared[tid + s];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 0u) {
+        partials[tg.y * tgCount.x + tg.x] = shared[0];
+    }
+}
+
+// Hold mean, stage 2: one threadgroup of 256 sums the partials; result = (mean, count).
+kernel void sdrTemporalHoldFinal(
+    device const float2* partials [[buffer(0)]],
+    constant uint& count [[buffer(1)]],
+    device TemporalFrame& f [[buffer(2)]],
+    uint tid [[thread_index_in_threadgroup]]
+) {
+    threadgroup float2 shared[256];
+    float2 value = float2(0.0f);
+    for (uint i = tid; i < count; i += 256u) {
+        value += partials[i];
+    }
+    shared[tid] = value;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint s = 128u; s > 0u; s >>= 1u) {
+        if (tid < s) {
+            shared[tid] += shared[tid + s];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 0u) {
+        f.holdMean = shared[0].y > 0.0f ? shared[0].x / shared[0].y : 0.0f;
+        f.holdCount = shared[0].y;
+    }
+}
+
+// The deblocked luma alone (temporalDeblockedCode) for the probe and the source study; playback reads it in the main
+// kernel instead. Reads only.
+kernel void sdrTemporalOutput(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> average [[texture(1)]],
+    texture2d<uint, access::read> smooth [[texture(2)]],
+    texture2d<uint, access::read> held [[texture(3)]],
+    texture2d<float, access::read> plane [[texture(5)]],
+    texture2d<float, access::write> output [[texture(6)]],
+    constant float& clampCodes [[buffer(0)]],
+    device const float* confidence [[buffer(2)]],
+    device const TemporalFrame& f [[buffer(3)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    if (gid.x >= yTexture.get_width() || gid.y >= yTexture.get_height()) {
+        return;
+    }
+    float code = rint(yTexture.read(gid).r * 255.0f);
+    output.write(float4(temporalDeblockedCode(code, gid, smooth, held, average, plane, confidence, f, clampCodes)), gid);
+}
+
 // Realtime kernels: no gain-guidance code at all, so the unguided path keeps
 // its pre-guidance register footprint and speed. Guided variants follow.
 // 8-bit dequantisation before expansion (HDRConfiguration.sdrDequantizeStrength).
@@ -1869,13 +3003,29 @@ inline float deblockLumaStored(YTexture yTexture, texture2d<float, access::read>
 // recovers sub-code precision in areas that differ only by quantisation:
 // neighbours more than about 1.5 codes away (edges, texture) get no weight,
 // and the result never leaves the centre code's quantisation interval.
+// The temporal deblock's state the main kernel reads (textures 8 and 9, buffers 4 and 5; placeholders otherwise).
+struct TemporalDeblockInputs {
+    texture2d<uint, access::read> smooth;
+    texture2d<uint, access::read> held;
+    device const TemporalFrame* frame;
+    device const float* confidence;
+};
+
 template <typename YTexture>
 inline float nv12LumaSignal(YTexture yTexture, texture2d<float, access::read> deblockAtlas,
-                            texture2d<float, access::read> deblockCorners, uint2 gid,
+                            texture2d<float, access::read> deblockCorners, TemporalDeblockInputs temporal, uint2 gid,
                             constant SDRToHDRParameters& p) {
     float centre = yTexture.read(gid).r;
     // The deblock runs first; with strength 0 this is the previous code exactly (the textures are not read).
-    if (p.sdrDeblockStrength > 0.0f) {
+    // Temporal: deblockAtlas is the running average A, deblockCorners the cell planes.
+    if (p.sdrDeblockStrength > 0.0f && p.sdrDeblockTemporal != 0) {
+        float codes = temporalDeblockedCode(rint(centre * 255.0f), gid, temporal.smooth, temporal.held, deblockAtlas,
+                                            deblockCorners, temporal.confidence, *temporal.frame, p.sdrDeblockClampCodes);
+        if (codes >= 0.0f) {
+            float deblocked = mix(rint(centre * 255.0f), codes, min(p.sdrDeblockStrength, 1.0f)) / 255.0f;
+            return (deblocked - p.yOffset) * p.yScale;
+        }
+    } else if (p.sdrDeblockStrength > 0.0f) {
         float deblocked = deblockLumaStored(yTexture, deblockAtlas, deblockCorners, gid, centre,
                                             p.sdrDeblockMaxLevel, float2(p.sdrDeblockStrength, p.sdrDeblockClampCodes));
         if (deblocked >= 0.0f) {
@@ -1932,13 +3082,17 @@ kernel void sdrNV12ToHDR(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
@@ -1986,13 +3140,17 @@ kernel void sdrNV12ToHDRGuided(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);
@@ -2042,6 +3200,10 @@ kernel void sdrNV12ToHDRDebug(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -2051,7 +3213,7 @@ kernel void sdrNV12ToHDRDebug(
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float3 signalRGB = ycbcrToRGB(y, reconstructedChroma(uvTexture, gid, p), p);
     float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 0u, p), skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
@@ -2128,6 +3290,10 @@ kernel void sdrNV12ToHDRSampled(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -2137,7 +3303,7 @@ kernel void sdrNV12ToHDRSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, size, p), broadSurfaceAt(broadMask, gid, size, p)), 1.0f)), cell);
@@ -2190,6 +3356,10 @@ kernel void sdrNV12ToHDRGuidedSampled(
     texture2d<float, access::sample> broadMask [[texture(4)]],
     texture2d<float, access::read> deblockAtlas [[texture(5)]],
     texture2d<float, access::read> deblockCorners [[texture(6)]],
+    texture2d<uint, access::read> temporalSmooth [[texture(8)]],
+    texture2d<uint, access::read> temporalHeld [[texture(9)]],
+    device const TemporalFrame* temporalFrame [[buffer(4)]],
+    device const float* temporalConfidence [[buffer(5)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -2199,7 +3369,7 @@ kernel void sdrNV12ToHDRGuidedSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, TemporalDeblockInputs{temporalSmooth, temporalHeld, temporalFrame, temporalConfidence}, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);

@@ -863,6 +863,10 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// flat and neighbouring means within `sdrDeblockRangeCodes`, so a steady
     /// slope of several codes still counts.
     public var sdrDeblockGradientGate: Bool
+    /// The temporal deblock (tools/deblock-reference/motion.py, round 4):
+    /// statistics carried across frames with motion, cut resets and a held
+    /// smooth value. Needs `sdrDeblockMaxLevel` 64 or 128; the gate is its own.
+    public var sdrDeblockTemporal: Bool
     /// Columns of the runtime scene-statistics grid (rows are 9/16 of it).
     /// 16 (every preset) keeps the production 16x9 estimator bit-identical.
     /// 32, 64, 128 or 256 use a denser point grid of the same layout, read in
@@ -1075,7 +1079,8 @@ public struct HDRConfiguration: Sendable, Equatable {
         sdrDeblockMaxLevel: Int = 128,
         sdrDeblockRangeCodes: Float = 1,
         sdrDeblockClampCodes: Float = 1,
-        sdrDeblockGradientGate: Bool = true
+        sdrDeblockGradientGate: Bool = true,
+        sdrDeblockTemporal: Bool = false
     ) {
         self.paperWhiteNits = paperWhiteNits
         self.peakNits = peakNits
@@ -1121,6 +1126,7 @@ public struct HDRConfiguration: Sendable, Equatable {
         self.sdrDeblockRangeCodes = sdrDeblockRangeCodes
         self.sdrDeblockClampCodes = sdrDeblockClampCodes
         self.sdrDeblockGradientGate = sdrDeblockGradientGate
+        self.sdrDeblockTemporal = sdrDeblockTemporal
     }
 
     public static let natural = HDRConfiguration(
@@ -1440,6 +1446,7 @@ public struct HDRConfiguration: Sendable, Equatable {
             ("sdrDeblockRangeCodes", sdrDeblockRangeCodes),
             ("sdrDeblockClampCodes", sdrDeblockClampCodes),
             ("sdrDeblockGradientGate", sdrDeblockGradientGate ? 1 : 0),
+            ("sdrDeblockTemporal", sdrDeblockTemporal ? 1 : 0),
             ("chromaExpansion", chromaExpansion),
             ("youtubeOutputLevel", youtubeOutputLevel),
             ("youtubeToneTrim", youtubeToneTrim),
@@ -1507,6 +1514,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard [0, 64, 128].contains(sdrDeblockMaxLevel) else {
             throw HDRConfigurationError.valueOutOfRange("sdrDeblockMaxLevel (0, 64 or 128)")
+        }
+        guard !sdrDeblockTemporal || sdrDeblockMaxLevel != 0 else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockMaxLevel (64 or 128 with sdrDeblockTemporal)")
         }
         guard (0.5...2).contains(sdrDeblockRangeCodes) else {
             throw HDRConfigurationError.valueOutOfRange("sdrDeblockRangeCodes (0.5...2)")
