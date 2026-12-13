@@ -322,3 +322,135 @@ Tests: `test_motion.py` (10: shift on a frame edge, global pan found and flat fr
 follows a zoom, inter pan and still grain inside +5% with banding below half/0.7x of off, cut found on the frame
 and none on a 16 px pan, fade-in after a cut, the 0.25 seam rule on a clean still sky, and R4 with every
 addition off equal to round 3); `test_deblock_reference.py` still 23 pass.
+
+## Round 5 (branch deblock-p010): 10-bit luma (P010)
+
+The engine's dequantize and the deblock draft are 8-bit NV12 only. `p010.py` runs the round 2 single-frame filter
+and round 4's `MotionDeblock` on 10-bit stored luma (codes 0...1023, limited range 64...940), with every threshold
+restated in 10-bit codes. What the kernels need to change is in `P010_KERNEL_CHANGES.md`.
+
+### Where 10-bit staircases come from and how tall they are
+
+`p010_encoder_study.py` renders round 4's sunset sky (1280x720, 24 frames, 1 px/frame pan, two sky levels) as a
+10-bit master and encodes it with libvpx-vp9 (profile 2), SVT-AV1 and x265 Main10 at a streaming and a high
+quality, from three kinds of source: an 8-bit master written into 10 bits (`m8`, codes x4), a native 10-bit master
+(`m10`), and an 8-bit VP9/AV1 stream decoded and re-encoded to HEVC Main10 (`re`, the common "10-bit file of 8-bit
+content"). An 8-bit HEVC encode (`c8`) is the 8-bit control. Jumps are measured between the means of neighbouring
+8x8 cells, which sees through the in-loop filters that spread a jump into 1-code sub-steps. Numbers in
+`p010_encoder_results.json`; sky75 shown, sky220 the same picture.
+
+| Source | Cell jump p99 (codes) | Jumps > 2 codes | Grid enrichment at 64 | Banding vs truth |
+| --- | --- | --- | --- | --- |
+| 8-bit master x4 | 3.0 | 4.4% | 1.0 | 0.87 |
+| 10-bit master | 0.5 | 0 | - | 0.12 |
+| m8 -> VP9 / AV1 / HEVC 10, stream | 1.5 / 3.2 / 2.6 | 0.1% / 3.6% / 2.8% | 1.1 / 7.1 / 2.7 | 0.73 / 0.85 / 0.97 |
+| m10 -> VP9 / AV1 / HEVC 10, stream | 1.0 / 2.2 / 2.0 | 0.0% / 1.4% / 0.9% | 4.8 / 7.7 / 3.6 | 0.50 / 0.87 / 1.22 |
+| m10 -> VP9 / AV1 / HEVC 10, high | 0.9 / 1.3 / 0.8 | 0 / 0.1% / 0 | 5.5 / 4.5 / 1.9 | 0.42 / 0.34 / 0.21 |
+| re VP9 8 / AV1 8 -> HEVC 10 | 3.0 / 3.7 | 5.0% / 6.9% | 1.6 / 4.3 | 0.88 / 0.98 |
+| c8 HEVC 8-bit (x4), control | 3.6 | 6.3% | 1.9 | 1.20 |
+
+- **8-bit-origin content keeps its 8-bit staircase.** Encoding an 8-bit master or re-encoding an 8-bit stream in
+  10 bits spreads each 4-code step into 1-code sub-steps but leaves banding where it was (0.73-0.98 against 0.87
+  for the master). The step the filter has to remove is one 8-bit code, 4 10-bit codes.
+- **Native 10-bit content** gets codec jumps of up to about 2 codes (p99 1.0-2.2 at streaming quality, under 1.3
+  at high quality), on the block grid: none for VP9 at 8-bit origin, strong for AV1 (enrichment 4-8 at 64), weak
+  to moderate for HEVC. Banding is 0.2-0.9 against the master's 0.12.
+- HEVC Main10 at streaming quality on the 10-bit master reads 1.22 mostly because of a level bias (the decode sits
+  about 1 code below the master over the sky), not a staircase; no deblock moves it (-1% below).
+- Re-encodes are not exact multiples of 4 (0.90-0.96 of pixels on one residue mod 4), so a "this is 8-bit x4"
+  test does not find them; the threshold choice can't rely on detecting 8-bit origin.
+
+**Choice: STEP = 4 10-bit codes** for every staircase threshold (range, clamp, dead band, grain switch, resets,
+hold band, tie offset, cut level: the 8-bit value x 4). Lattice thresholds (where round 4 rounds to whole codes)
+are in 10-bit codes (lattice 1), or 4 for an exact 8-bit picture (`p010.lattice_of`). Noise-derived and unitless
+settings are unchanged. STEP 1 with lattice 1 is the 8-bit filter exactly (`test_p010.py`).
+
+### One change to round 4: the blended plane
+
+With STEP 4 and round 4's base (running average rounded to whole codes where settled, each cell's own plane
+elsewhere), grainy 10-bit decodes got steps of up to 4-5 codes between neighbours with equal codes on 0.4-1.1% of
+sky pairs. Two causes: the noise left in the average at grain std 0.8 (about 0.2 code) is as large as the rounding
+window (0.2-0.35 code), so the choice between the rounded value and the plane flips from pixel to pixel; and 95% of
+the remaining seams sat on cell boundaries, where neighbouring cells' planes disagree (a cell straddling one of the
+codec's ramps). `p010.blended_plane` mixes the four surrounding cells' planes bilinearly, each evaluated at the
+pixel, with no rounding (`MotionDeblockP010` default: plane 'blend', base 'plane'). It is continuous by
+construction. The 8-bit default is unchanged (round 4's base); whether the blended plane helps 8-bit was not
+measured.
+
+### Results
+
+`p010_study.py` on the decodes above, frames 8-23. Banding: mean |box9(out) - truth| over the sky in codes,
+change against off. MC flicker: mean frame-to-frame change after moving the previous frame by the 1 px pan,
+relative to the source, limit +5%. Seam max: largest step between neighbours with equal source codes, in codes
+(limit 1, a quarter of an 8-bit code); on grain scenes measured on the decode without grain plus the correction.
+Each cell: banding change / MC flicker / seam max. Numbers in `p010_results.json`.
+
+| Scene (sky75 unless named) | Off banding | R2 STEP 4 | R4 STEP 2 | **R4 STEP 4** | R4 STEP 6 | R4 STEP 4, round-4 base |
+| --- | --- | --- | --- | --- | --- | --- |
+| m8 -> VP9 10, stream | 0.730 | -45% / -4.1% / 0.42 | -8% / +6.4% / 0.56 | **-56% / -32.5% / 0.70** | -64% / -35.5% / 1.00 | -56% / -32.5% / 0.70 |
+| m8 -> AV1 10, stream | 0.851 | -22% / -1.5% / 0.50 | -9% / +21.5% / 0.41 | **-31% / -11.1% / 0.85** | -48% / -30.2% / 1.33 | same |
+| m8 -> HEVC 10, stream | 0.973 | -15% / -5.6% / 0.50 | -6% / +5.4% / 0.40 | **-22% / -9.2% / 0.82** | -27% / -12.4% / 1.00 | same |
+| m10 -> VP9 10, stream | 0.501 | -26% / -11.3% / 0.42 | -33% / -19.8% / 0.44 | **-48% / -50.3% / 0.72** | -54% / -56.6% / 1.18 | -49% / -52.5% / 2.99 |
+| m10 -> AV1 10, stream | 0.870 | -18% / -5.9% / 0.50 | -8% / +11.6% / 0.51 | **-26% / -12.8% / 0.86** | -33% / -20.9% / 0.58 | same |
+| m10 -> HEVC 10, stream | 1.219 | -1% / -4.9% / 0.50 | -1% / -3.8% / 0.37 | **-1% / -16.1% / 0.49** | 0% / -18.0% / 0.55 | same |
+| m10 -> VP9 10, high | 0.416 | -20% / -11.4% / 0.42 | -39% / -28.2% / 0.41 | **-51% / -41.7% / 0.42** | -59% / -65.1% / 0.38 | -53% / -48.4% / 2.00 |
+| m10 -> AV1 10, high | 0.342 | -34% / -11.8% / 0.43 | -36% / +8.2% / 0.44 | **-54% / -20.0% / 0.51** | -59% / -31.5% / 0.41 | -54% / -24.1% / 2.03 |
+| m10 -> HEVC 10, high | 0.215 | -41% / -5.3% / 0.24 | -39% / +36.5% / 0.35 | **-51% / +5.6% / 0.34** | -54% / -7.3% / 0.30 | -51% / +2.3% / 1.71 |
+| re VP9 8 -> HEVC 10 | 0.875 | -18% / +3.0% / 0.50 | -1% / +5.9% / 0.49 | **-25% / -9.3% / 1.15** | -61% / -40.3% / 0.98 | same |
+| re AV1 8 -> HEVC 10 | 0.978 | -25% / +0.2% / 0.50 | -1% / +10.9% / 0.33 | **-27% / +6.4% / 0.87** | -49% / -5.5% / 0.78 | same |
+| sky220 re AV1 8 -> HEVC 10 | 1.020 | -25% / +9.9% / 0.50 | -2% / +59.8% / 0.29 | **-30% / +55.5% / 0.96** | -37% / +44.1% / 0.77 | same |
+| c8 HEVC 8-bit x4, control | 1.197 | -14% / +0.3% / 0.53 | 0% / +5.7% / 0.01 | **-16% / -2.9% / 1.02** | -16% / -7.8% / 0.99 | same |
+| m8 -> HEVC 10 + grain 0.8 | 0.976 | 0% / -12.5% / 4.99 | -11% / +0.9% / 0.63 | **-25% / +0.5% / 0.91** | -27% / +0.5% / 0.94 | -24% / -1.1% / 4.06 |
+| m10 -> AV1 10 + grain 0.8 | 0.873 | 0% / -12.5% / 5.01 | -14% / +1.2% / 0.45 | **-30% / +0.7% / 0.51** | -34% / +0.7% / 0.59 | -30% / -1.7% / 2.35 |
+| re VP9 8 -> HEVC 10 + grain 0.8 | 0.878 | 0% / -13.7% / 4.99 | -8% / +1.2% / 0.62 | **-55% / -4.5% / 0.93** | -56% / -4.5% / 1.04 | -56% / -6.2% / 5.05 |
+
+"same" means identical to R4 STEP 4 (on these clean scenes the filter stays on its single-frame path, so the base
+never applies). The other 17 clean scenes (sky220, and the high-quality m8 encodes) look the same: R4 STEP 4
+banding -18% to -69%, seam max 0.25-1.05, MC flicker inside +5% except sky220 m10 -> AV1 10 stream (+2.6%, fine)
+and the two noted below.
+
+Grain kept (share of the added grain still in the output, grain scenes): R4 STEP 4 0.999 on all three, round-4
+base 0.965-0.972, R2 STEP 4 0.79-0.83 (R2 smooths grain it should not, which is also why its seam figure there is
+5 codes: the correction contains the grain it removed).
+
+Faint static texture on the 10-bit master (no codec; uniform noise of amplitude A codes, share kept):
+
+| A (codes) | 1 | 2 | 3 | 4 | 6 |
+| --- | --- | --- | --- | --- | --- |
+| R2 STEP 4 | 0.76 | 0.75 | 1.00 | 1.00 | 1.00 |
+| **R4 STEP 4 (blended plane)** | **1.00** | **0.995** | 1.00 | 1.00 | 1.00 |
+| R4 STEP 4, round-4 base | 0.78 | 0.41 | 1.00 | 1.00 | 1.00 |
+| R4 STEP 6 | 0.15 | 0.04 | 0.54 | 1.00 | 1.00 |
+| R4 STEP 2 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+
+**What it gives**
+
+- **Banding down 22-56% on 8-bit-origin content in 10 bits** (m8 encodes and re-encodes) and 26-54% on native
+  10-bit decodes, with MC flicker at or below the source on most scenes, and no seam over 1 code with grain.
+- **Grain kept** (0.999) and **faint texture kept** (A >= 1 code: 99.5-100%). The blended plane is what keeps
+  both: round 4's rounded base removes 22-59% of 1-2 code texture on a 10-bit master and leaves 2-5 code seams.
+- STEP 2 does almost nothing on 8-bit-origin content (-1% to -10%), because the staircase it has to take out is 4
+  codes tall; STEP 6 takes a little more banding out but erases texture up to 3 codes. STEP 4 is the choice.
+
+**Where it falls short**
+
+- **MC flicker over +5% on two re-encodes from AV1 8-bit** (sky75 +6.4%, sky220 +55.5%) and on m10 -> HEVC high
+  (+5.6%), c8 sky220 (+8.5%). On sky220 re AV1 the source barely changes between frames (0.02 code per pixel per
+  frame after the pan; the truth changes 0.12): the codec froze the sky between refreshes. R4's output changes
+  0.126, about as much as the truth, so the ratio is large against a frozen source rather than the output being
+  unstable. R4 STEP 2 on the same scene reads +59.8%. Real clips will tell whether this is visible.
+- **HEVC's level bias** (m10 -> HEVC stream) is not banding and stays (-1%).
+- **Raw (unmoved) flicker reads high on clean pans** and is not the measure to use: the codecs keep the staircase
+  still in skipped blocks while the picture pans, so a smooth gradient that follows the pan reads as +70...+90%
+  even where the truth itself reads +180...+230%. The 8-bit control shows the same, so a 1.5-2x clip flicker ratio
+  on 8-bit pans may be this too. `p010_results.json` keeps both.
+- **Synthetic only**: x265 stands in for VideoToolbox HEVC, SVT-AV1 for libaom/hardware AV1, one sky scene with a
+  1 px pan. Seam max on clean re-encodes reaches 1.05-1.15 codes on two scenes (a handful of pixels).
+
+**GPU cost**: the read and threshold changes cost nothing. The blended plane replaces round 4's per-pixel rounding
+with a per-cell plane fit (three more sums in the existing cell pass, a 0.5 MB texture at 4K) and 12 reads plus a
+bilinear mix in the main kernel. The lattice histogram is not needed with the blended plane.
+
+Tests: `test_p010.py` (7: STEP 1 equals round 4 exactly; 8-bit x 4 at STEP 4 equals 8-bit at STEP 1, single
+frame and temporal, with and without grain; lattice detection; threshold values; 4-px codec ramps flattened at
+STEP 4 and kept at STEP 1; blended plane continuous across a cell edge; clamp within STEP on off-lattice input).

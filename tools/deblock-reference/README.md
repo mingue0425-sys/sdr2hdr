@@ -16,6 +16,11 @@ Nothing here is built by SwiftPM; the engine is unchanged.
 | `motion.py` | Round 4 (branch deblock-motion): round 3 plus motion candidates (global and 64-px tiles), a per-cell predictor, a correction from the rounded average, a held smooth value, scene-cut reset and an 8-frame fade-in. Python only. |
 | `motion_study.py` | Round 4: R2, R3 and R4 on 24-frame pans (1-16 px, intra and inter coded), a zoom and cuts, with and without grain, writes `motion_results.json`. |
 | `test_motion.py` | Round 4 unit tests. |
+| `p010_encoder_study.py` | Round 5 (branch deblock-p010): renders round 4's sky as 8-bit and 10-bit masters, encodes them with libvpx-vp9 profile 2, SVT-AV1 and x265 Main10 (and 8-bit re-encodes), measures step heights, block-grid alignment and banding in 10-bit codes, writes `p010_encoder_results.json`. Needs ffmpeg with those encoders. |
+| `p010.py` | Round 5: the round 2 and round 4 filters on 10-bit luma, thresholds in 10-bit codes (STEP 4), lattice detection, and the blended cell plane used as round 4's correction base on P010. Python only. |
+| `p010_study.py` | Round 5: off, R2 and R4 at STEP 2/4/6 on the decodes from `p010_encoder_study.py` (with and without grain) and a faint-texture test, writes `p010_results.json`. |
+| `test_p010.py` | Round 5 unit tests. |
+| `P010_KERNEL_CHANGES.md` | Round 5: what the Metal/Swift port needs to change for P010. |
 | `test_deblock_reference.py` | Unit tests mirroring the plan's Swift tests (Tasks 2, 3, 5). |
 | `RESULTS.md` | The numbers and the pick. |
 | `draft/SDRDeblock.metal.draft` | Metal kernels and the `nv12LumaSignal` change. **Not compiled.** |
@@ -29,6 +34,9 @@ python3 -I tools/deblock-reference/grain_study.py                 # ~4 min (8 fr
 python3 -I tools/deblock-reference/temporal_study.py              # ~5 min (12 frames, 7 scenes); --quick: 8 frames
 python3 -I tools/deblock-reference/test_motion.py                 # ~1 min
 python3 -I tools/deblock-reference/motion_study.py                # ~6 min (24 frames, 19 scenes, 4 jobs); --quick: 3 scenes
+python3 -I tools/deblock-reference/test_p010.py                   # ~5 s
+python3 -I tools/deblock-reference/p010_encoder_study.py --work /tmp/p010   # ~10 min, needs ffmpeg; --quick
+python3 -I tools/deblock-reference/p010_study.py --work /tmp/p010           # ~15 min (34 cases, 4 jobs); --quick
 python3 -I tools/deblock-reference/draft/cpu-check/check_draft.py # needs clang++ or g++
 ```
 
