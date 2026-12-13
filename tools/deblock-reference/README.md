@@ -19,6 +19,8 @@ Nothing here is built by SwiftPM; the engine is unchanged.
 | `test_deblock_reference.py` | Unit tests mirroring the plan's Swift tests (Tasks 2, 3, 5). |
 | `RESULTS.md` | The numbers and the pick. |
 | `chroma/` | Round 5 (branch deblock-chroma): HDR-path model (`hdr_model.py`), chroma staircase study, `ChromaDeblock` prototype (joint Cb/Cr weight, luma guard, on round 4), its study and tests. See `chroma/RESULTS.md`. Python only. |
+| `p010.py`, `test_p010.py` | Round 5 (from branch deblock-p010 1af6bd1, unchanged): the luma deblock on 10-bit P010 luma, thresholds x 4, blended plane. Its study and RESULTS section stay on that branch. |
+| `chroma/chroma_p010.py` | Branch deblock-chroma-p010: the chroma deblock on 10-bit chroma (STEP 4, guard 6 codes, blended plane); `joint_study.py` measures luma and chroma deblock together on 8- and 10-bit encodes, `perf_joint.py` estimates the 4K GPU cost of both. See `chroma/RESULTS_P010.md`. Python only. |
 | `draft/SDRDeblock.metal.draft` | Metal kernels and the `nv12LumaSignal` change. **Not compiled.** |
 | `draft/DeblockGlue.swift.draft` | Configuration, parameters, pipelines, atlas pool and encoder passes. **Not compiled.** |
 | `draft/cpu-check/` | Runs the Metal draft on the CPU through a C++ stand-in for the Metal types and compares it with the reference. |
@@ -33,6 +35,10 @@ python3 -I tools/deblock-reference/motion_study.py                # ~6 min (24 f
 python3 -I tools/deblock-reference/draft/cpu-check/check_draft.py # needs clang++ or g++
 python3 -I tools/deblock-reference/chroma/test_chroma.py           # ~1 s
 python3 -I tools/deblock-reference/chroma/chroma_study.py          # ~4 min (4 jobs)
+python3 -I tools/deblock-reference/test_p010.py                   # ~5 s
+python3 -I tools/deblock-reference/chroma/test_chroma_p010.py     # ~3 s
+python3 -I tools/deblock-reference/chroma/joint_study.py          # ~13 min (4 jobs, ffmpeg with libx265 + libsvtav1)
+python3 -I tools/deblock-reference/chroma/perf_joint.py           # instant, paper estimate
 ```
 
 Seams. The design leaves the level-switch seam to the builder. The reference blends instead of choosing one level

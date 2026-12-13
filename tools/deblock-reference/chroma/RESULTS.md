@@ -125,3 +125,5 @@ first 8 frames is at most +0.013 above off (glow, grain, still). Sunset: no chan
 
 Run: `python3 -I tools/deblock-reference/chroma/test_chroma.py` (11 tests, ~1 s),
 `staircase_study.py` (~2 min; `--quick`), `amplification.py` (~10 s), `chroma_study.py` (~4 min, 4 jobs).
+
+10-bit input, luma and chroma together, and the 4K cost of both: `RESULTS_P010.md` (branch deblock-chroma-p010).
