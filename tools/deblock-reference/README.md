@@ -18,6 +18,7 @@ Nothing here is built by SwiftPM; the engine is unchanged.
 | `test_motion.py` | Round 4 unit tests. |
 | `test_deblock_reference.py` | Unit tests mirroring the plan's Swift tests (Tasks 2, 3, 5). |
 | `RESULTS.md` | The numbers and the pick. |
+| `chroma/` | Round 5 (branch deblock-chroma): HDR-path model (`hdr_model.py`), chroma staircase study, `ChromaDeblock` prototype (joint Cb/Cr weight, luma guard, on round 4), its study and tests. See `chroma/RESULTS.md`. Python only. |
 | `draft/SDRDeblock.metal.draft` | Metal kernels and the `nv12LumaSignal` change. **Not compiled.** |
 | `draft/DeblockGlue.swift.draft` | Configuration, parameters, pipelines, atlas pool and encoder passes. **Not compiled.** |
 | `draft/cpu-check/` | Runs the Metal draft on the CPU through a C++ stand-in for the Metal types and compares it with the reference. |
@@ -30,6 +31,8 @@ python3 -I tools/deblock-reference/temporal_study.py              # ~5 min (12 f
 python3 -I tools/deblock-reference/test_motion.py                 # ~1 min
 python3 -I tools/deblock-reference/motion_study.py                # ~6 min (24 frames, 19 scenes, 4 jobs); --quick: 3 scenes
 python3 -I tools/deblock-reference/draft/cpu-check/check_draft.py # needs clang++ or g++
+python3 -I tools/deblock-reference/chroma/test_chroma.py           # ~1 s
+python3 -I tools/deblock-reference/chroma/chroma_study.py          # ~4 min (4 jobs)
 ```
 
 Seams. The design leaves the level-switch seam to the builder. The reference blends instead of choosing one level
