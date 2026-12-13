@@ -1,0 +1,86 @@
+{
+ "movingLamps": {
+  "draft": {
+   "meanAbsStep": 0.0006506127517581745,
+   "peakStep": 3.48679361288351e-05,
+   "meanAbsError": 0.051294445833742534
+  },
+  "sep + f16": {
+   "meanAbsStep": 0.0006686628993035411,
+   "peakStep": 4.036587208018764e-05,
+   "meanAbsError": 0.05128545782886548
+  },
+  "sep + f16 + region": {
+   "meanAbsStep": 0.0006686628993035411,
+   "peakStep": 4.036587208018764e-05,
+   "meanAbsError": 0.05128545782886548
+  }
+ },
+ "fastLamp": {
+  "draft": {
+   "meanAbsStep": 0.0009445632692360703,
+   "peakStep": 7.184152185562878e-05,
+   "meanAbsError": 0.05661143578369062
+  },
+  "sep + f16": {
+   "meanAbsStep": 0.0009251114987405991,
+   "peakStep": 0.00010798446968863156,
+   "meanAbsError": 0.05661477267417595
+  },
+  "sep + f16 + region": {
+   "meanAbsStep": 0.0009251114987405991,
+   "peakStep": 0.00010798446968863156,
+   "meanAbsError": 0.05661477267417595
+  }
+ },
+ "lampAppears": [
+  {
+   "frame": 0,
+   "clippedCells": 0,
+   "skipped": true,
+   "maxStopsVsDraft": 0.0
+  },
+  {
+   "frame": 1,
+   "clippedCells": 0,
+   "skipped": true,
+   "maxStopsVsDraft": 0.0
+  },
+  {
+   "frame": 2,
+   "clippedCells": 0,
+   "skipped": true,
+   "maxStopsVsDraft": 0.0
+  },
+  {
+   "frame": 3,
+   "clippedCells": 0,
+   "skipped": true,
+   "maxStopsVsDraft": 0.0
+  },
+  {
+   "frame": 4,
+   "clippedCells": 1548,
+   "skipped": false,
+   "maxStopsVsDraft": 0.005465802621613307
+  },
+  {
+   "frame": 5,
+   "clippedCells": 1549,
+   "skipped": false,
+   "maxStopsVsDraft": 0.004823698062314748
+  },
+  {
+   "frame": 6,
+   "clippedCells": 1546,
+   "skipped": false,
+   "maxStopsVsDraft": 0.005641427833350741
+  },
+  {
+   "frame": 7,
+   "clippedCells": 1550,
+   "skipped": false,
+   "maxStopsVsDraft": 0.0065507048184632434
+  }
+ ]
+}
