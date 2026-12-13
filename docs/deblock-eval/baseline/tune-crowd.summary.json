@@ -1,0 +1,79 @@
+{
+ "crop": [
+  288,
+  1568,
+  1024,
+  576
+ ],
+ "decode": "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
+ "frameSize": [
+  3840,
+  2160
+ ],
+ "framesPerSecond": 60.0099850224663,
+ "fromSeconds": 0.5,
+ "input": "/Volumes/game/sdr2hdr/data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_sdr_w40_10s.mp4",
+ "leadInSeconds": 0.5,
+ "preset": "calibrated-v10-youtube",
+ "seconds": 9,
+ "summary": {
+  "off": {
+   "flatGrain": 0.6344075549519985,
+   "flatResidual": 2.909680598328294,
+   "flatShare": 0.17648533950617282,
+   "frames": 540,
+   "grid": {
+    "16": {
+     "offShare": 0.00554260445889654,
+     "onPairs": 6095968,
+     "onShare": 0.15285365671210874,
+     "onSteps": 931791,
+     "ratio": 27.577947848463264
+    },
+    "32": {
+     "offShare": 0.007218429844850545,
+     "onPairs": 2582752,
+     "onShare": 0.2825687483738276,
+     "onSteps": 729805,
+     "ratio": 39.14545883900297
+    }
+   },
+   "maxAddedStep": 12.662379264831543,
+   "temporal": 13.118411282773852,
+   "textureGrain": 4.877186859449105,
+   "textureLaplacian": 7.842604309065074,
+   "textureResidual": 34.37712785852912
+  },
+  "source": {
+   "flatGrain": 0.08973926488027396,
+   "flatResidual": 0.44983758983845323,
+   "flatShare": 0.17648533950617282,
+   "frames": 540,
+   "grid": {
+    "16": {
+     "offShare": 0.004630742886289941,
+     "onPairs": 6095968,
+     "onShare": 0.14821107984818818,
+     "onSteps": 903490,
+     "ratio": 32.00589699915988
+    },
+    "32": {
+     "offShare": 0.006286850713457138,
+     "onPairs": 2582752,
+     "onShare": 0.27368287779856526,
+     "onSteps": 706855,
+     "ratio": 43.532587343412054
+    }
+   },
+   "temporal": 1.5840055955385406,
+   "textureGrain": 1.7289289275264395,
+   "textureLaplacian": 2.2624739391878665,
+   "textureResidual": 12.326789425594143
+  }
+ },
+ "units": {
+  "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
+  "on": "as off",
+  "source": "8-bit stored luma codes"
+ }
+}

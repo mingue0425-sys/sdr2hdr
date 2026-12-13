@@ -89,6 +89,11 @@ enum AreaSheet {
         if let converter = PlayableInputConverter(cacheDirectory: PlayableInputConverter.defaultCacheDirectory()),
            let converted = try await converter.prepare(input).url {
             input = converted
+            // A re-encoded copy has the re-encoder's block grid: no deblock there, as in the player.
+            if PlayableInputConverter.isReencodedCopy(converted) {
+                offConfiguration.sdrDeblockStrength = 0
+                onConfiguration.sdrDeblockStrength = 0
+            }
         }
         let asset = AVURLAsset(url: input)
         guard let track = try await UndecodableVideoAdvice.videoTrack(of: asset, url: input) else {

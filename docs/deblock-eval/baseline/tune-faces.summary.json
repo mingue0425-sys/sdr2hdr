@@ -1,0 +1,79 @@
+{
+ "crop": [
+  1056,
+  352,
+  1024,
+  576
+ ],
+ "decode": "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
+ "frameSize": [
+  3840,
+  2026
+ ],
+ "framesPerSecond": 59.943977591036415,
+ "fromSeconds": 0.5,
+ "input": "/Volumes/game/sdr2hdr/data_video/kchoreo-4k/OeDWcncRfwc/OeDWcncRfwc_sdr_w40_10s.mp4",
+ "leadInSeconds": 0.5,
+ "preset": "calibrated-v10-youtube",
+ "seconds": 9,
+ "summary": {
+  "off": {
+   "flatGrain": 0.7327110421075848,
+   "flatResidual": 6.250869308842912,
+   "flatShare": 0.12786458333333398,
+   "frames": 540,
+   "grid": {
+    "16": {
+     "offShare": 0.1054729995893155,
+     "onPairs": 4390656,
+     "onShare": 0.21058015020990029,
+     "onSteps": 924585,
+     "ratio": 1.9965313495382209
+    },
+    "32": {
+     "offShare": 0.10810211292309764,
+     "onPairs": 1845312,
+     "onShare": 0.24313937155342835,
+     "onSteps": 448668,
+     "ratio": 2.2491639152917795
+    }
+   },
+   "maxAddedStep": 34.130645751953125,
+   "temporal": 2.9720595608164406,
+   "textureGrain": 3.9286176740847987,
+   "textureLaplacian": 8.053003049112117,
+   "textureResidual": 53.35955234467492
+  },
+  "source": {
+   "flatGrain": 0.12495543346596837,
+   "flatResidual": 1.1643868938222437,
+   "flatShare": 0.12786458333333398,
+   "frames": 540,
+   "grid": {
+    "16": {
+     "offShare": 0.10157264925029125,
+     "onPairs": 4390656,
+     "onShare": 0.140630238397178,
+     "onSteps": 617459,
+     "ratio": 1.3845286052413837
+    },
+    "32": {
+     "offShare": 0.10287603688374006,
+     "onPairs": 1845312,
+     "onShare": 0.13877165487462284,
+     "onSteps": 256077,
+     "ratio": 1.3489210809262446
+    }
+   },
+   "temporal": 0.2889959094939357,
+   "textureGrain": 1.0532457843624006,
+   "textureLaplacian": 1.8393747711236235,
+   "textureResidual": 13.966577733965108
+  }
+ },
+ "units": {
+  "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
+  "on": "as off",
+  "source": "8-bit stored luma codes"
+ }
+}

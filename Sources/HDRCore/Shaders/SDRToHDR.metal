@@ -87,8 +87,17 @@ struct SDRToHDRParameters {
     // HDRConfiguration.perceptualImpact; 0 leaves every value bit-identical.
     float perceptualImpact;
     // HDRConfiguration.sdrDequantizeStrength (NV12 only); 0 leaves every
-    // value bit-identical. Must stay last, matching HDRShaderParameters.
+    // value bit-identical.
     float sdrDequantizeStrength;
+    // HDRConfiguration.sdrDeblockStrength (NV12 only); 0 leaves every value bit-identical.
+    float sdrDeblockStrength;
+    // 0 = block estimate, else 64 or 128.
+    int sdrDeblockMaxLevel;
+    float sdrDeblockRangeCodes;
+    float sdrDeblockClampCodes;
+    // 0 = union gate (design), 1 = gradient gate (each group flat, neighbouring means within the range).
+    // Must stay last, matching HDRShaderParameters.
+    int sdrDeblockGate;
 };
 
 struct HDRDebugStats {
@@ -1630,6 +1639,228 @@ inline float2 reconstructedChroma(
     return mix(lowerRow, upperRow, fraction.y);
 }
 
+// SDR luma deblock (HDRConfiguration.sdrDeblockStrength), from tools/deblock-reference (deblock_reference.py and
+// draft/SDRDeblock.metal.draft). Textures, all in 8-bit code units (stored Y x 255):
+//   atlas   rgba32Float, width ceil(W/8). Levels 8, 16, 32, 64, 128 stacked vertically; level L has ceil(H/L) rows
+//           and ceil(W/L) used columns. Texel = (mean, min, max, pixelCount).
+//   corners r32Float, width ceil(W/8) + 2. Level L has ceil(H/L) + 2 rows and ceil(W/L) + 2 used columns: the
+//           weight (0 or 1) of each group corner, 1 when every quad touching it is usable.
+inline uint deblockGroups(uint pixels, uint level) {
+    return (pixels + level - 1u) / level;
+}
+
+// Atlas row origin of a level. cellRows = ceil(H/8).
+inline uint deblockLevelRow(uint level, uint cellRows) {
+    uint row = 0u;
+    uint rows = cellRows;
+    for (uint l = 8u; l < level; l *= 2u) {
+        row += rows;
+        rows = (rows + 1u) / 2u;
+    }
+    return row;
+}
+
+// Corner-texture row origin of a level: each level has ceil(H/L) + 2 corner rows.
+inline uint deblockCornerRow(uint level, uint cellRows) {
+    uint row = 0u;
+    uint rows = cellRows;
+    for (uint l = 8u; l < level; l *= 2u) {
+        row += rows + 2u;
+        rows = (rows + 1u) / 2u;
+    }
+    return row;
+}
+
+// One thread per 8x8 cell. Only pixels inside the frame count (right and bottom cells may be partial).
+kernel void sdrDeblockCellStats(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::write> atlas [[texture(1)]],
+    uint2 cell [[thread_position_in_grid]]
+) {
+    uint width = yTexture.get_width();
+    uint height = yTexture.get_height();
+    if (cell.x >= deblockGroups(width, 8u) || cell.y >= deblockGroups(height, 8u)) {
+        return;
+    }
+    uint2 origin = cell * 8u;
+    uint2 end = min(origin + 8u, uint2(width, height));
+    float sum = 0.0f;
+    float lo = 1.0e9f;
+    float hi = -1.0e9f;
+    for (uint y = origin.y; y < end.y; ++y) {
+        for (uint x = origin.x; x < end.x; ++x) {
+            // rint: the stored 8-bit code exactly, so min/max compare as integers (range 0 is "constant").
+            float code = rint(yTexture.read(uint2(x, y)).r * 255.0f);
+            sum += code;
+            lo = min(lo, code);
+            hi = max(hi, code);
+        }
+    }
+    float count = float((end.x - origin.x) * (end.y - origin.y));
+    atlas.write(float4(sum / count, lo, hi, count), cell);
+}
+
+// One thread per group of level 2*fromLevel. levels = (fromLevel, cellRows). Run for 8, 16, 32, 64 in order.
+kernel void sdrDeblockReduce(
+    texture2d<float, access::read_write> atlas [[texture(0)]],
+    constant uint2& levels [[buffer(0)]],
+    constant uint2& frameSize [[buffer(1)]],
+    uint2 group [[thread_position_in_grid]]
+) {
+    uint from = levels.x;
+    uint to = from * 2u;
+    uint2 fromGroups = uint2(deblockGroups(frameSize.x, from), deblockGroups(frameSize.y, from));
+    uint2 toGroups = uint2(deblockGroups(frameSize.x, to), deblockGroups(frameSize.y, to));
+    if (group.x >= toGroups.x || group.y >= toGroups.y) {
+        return;
+    }
+    uint fromRow = deblockLevelRow(from, levels.y);
+    uint toRow = deblockLevelRow(to, levels.y);
+    float weighted = 0.0f;
+    float count = 0.0f;
+    float lo = 1.0e9f;
+    float hi = -1.0e9f;
+    for (uint dy = 0u; dy < 2u; ++dy) {
+        for (uint dx = 0u; dx < 2u; ++dx) {
+            uint2 child = group * 2u + uint2(dx, dy);
+            if (child.x >= fromGroups.x || child.y >= fromGroups.y) {
+                continue;
+            }
+            float4 s = atlas.read(uint2(child.x, fromRow + child.y));
+            weighted += s.x * s.w;
+            count += s.w;
+            lo = min(lo, s.y);
+            hi = max(hi, s.z);
+        }
+    }
+    atlas.write(float4(weighted / count, lo, hi, count), uint2(group.x, toRow + group.y));
+}
+
+// Quad usability: the quad between group centres q-1 and q (per axis), groups clamped to the grid. Above level 8 the
+// border quads (index 0 and n) are never usable: the group mean held flat to the frame edge can sit half a code off.
+// Union gate (design): the four groups' union range <= rangeCodes. Gradient gate: each group's own range and the
+// difference between neighbouring group means <= rangeCodes, so a steady slope across the quad still counts.
+inline bool deblockQuadUsable(texture2d<float, access::read> atlas, int2 quad, int2 groups, uint level,
+                              uint levelRow, float rangeCodes, bool gradientGate) {
+    if (level > 8u && (quad.x <= 0 || quad.y <= 0 || quad.x >= groups.x || quad.y >= groups.y)) {
+        return false;
+    }
+    int2 g0 = clamp(quad - 1, int2(0), groups - 1);
+    int2 g1 = clamp(quad, int2(0), groups - 1);
+    float4 s[4];
+    for (int i = 0; i < 4; ++i) {
+        int2 g = int2((i & 1) ? g1.x : g0.x, (i & 2) ? g1.y : g0.y);
+        s[i] = atlas.read(uint2(uint(g.x), levelRow + uint(g.y)));
+    }
+    if (gradientGate) {
+        float span = max(max(s[0].z - s[0].y, s[1].z - s[1].y), max(s[2].z - s[2].y, s[3].z - s[3].y));
+        float step = max(max(abs(s[0].x - s[1].x), abs(s[2].x - s[3].x)),
+                         max(abs(s[0].x - s[2].x), abs(s[1].x - s[3].x)));
+        return span <= rangeCodes && step <= rangeCodes;
+    }
+    float lo = min(min(s[0].y, s[1].y), min(s[2].y, s[3].y));
+    float hi = max(max(s[0].z, s[1].z), max(s[2].z, s[3].z));
+    return hi - lo <= rangeCodes;
+}
+
+// One thread per corner of one level. params = (level, cellRows, frame width, frame height);
+// gate = (rangeCodes, 1 for the gradient gate else 0) in buffer 1.
+// Corner k touches quads k-1 and k per axis (clamped to 0...n). 16 atlas reads per corner, on a grid 1/64 of the
+// frame or smaller, so the main kernel needs only four corner reads per level.
+kernel void sdrDeblockCorners(
+    texture2d<float, access::read> atlas [[texture(0)]],
+    texture2d<float, access::write> corners [[texture(1)]],
+    constant uint4& params [[buffer(0)]],
+    constant float2& gate [[buffer(1)]],
+    uint2 corner [[thread_position_in_grid]]
+) {
+    uint level = params.x;
+    int2 groups = int2(int(deblockGroups(params.z, level)), int(deblockGroups(params.w, level)));
+    if (int(corner.x) > groups.x + 1 || int(corner.y) > groups.y + 1) {
+        return;
+    }
+    uint levelRow = deblockLevelRow(level, params.y);
+    int2 k = int2(corner);
+    float weight = 1.0f;
+    for (int i = 0; i < 4 && weight > 0.0f; ++i) {
+        int2 quad = clamp(k - 1 + int2(i & 1, (i >> 1) & 1), int2(0), groups);
+        if (!deblockQuadUsable(atlas, quad, groups, level, levelRow, gate.x, gate.y > 0.5f)) {
+            weight = 0.0f;
+        }
+    }
+    corners.write(float4(weight), uint2(corner.x, deblockCornerRow(level, params.y) + corner.y));
+}
+
+// value_L and w_L at one level for one pixel (reference: level_value_and_weight).
+inline float2 deblockLevelSample(texture2d<float, access::read> atlas, texture2d<float, access::read> corners,
+                                 uint2 gid, uint level, uint cellRows, uint2 frameSize) {
+    int2 groups = int2(int(deblockGroups(frameSize.x, level)), int(deblockGroups(frameSize.y, level)));
+    float2 t = (float2(gid) + 0.5f) / float(level) - 0.5f;
+    float2 base = floor(t);
+    float2 f = t - base;
+    int2 i0 = int2(base);
+    int2 g0 = clamp(i0, int2(0), groups - 1);
+    int2 g1 = clamp(i0 + 1, int2(0), groups - 1);
+    uint row = deblockLevelRow(level, cellRows);
+    float m00 = atlas.read(uint2(uint(g0.x), row + uint(g0.y))).x;
+    float m10 = atlas.read(uint2(uint(g1.x), row + uint(g0.y))).x;
+    float m01 = atlas.read(uint2(uint(g0.x), row + uint(g1.y))).x;
+    float m11 = atlas.read(uint2(uint(g1.x), row + uint(g1.y))).x;
+    float value = mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);
+    uint2 q = uint2(i0 + 1);  // quad index; its corners are q and q+1
+    uint cornerRow = deblockCornerRow(level, cellRows);
+    float c00 = corners.read(uint2(q.x, cornerRow + q.y)).x;
+    float c10 = corners.read(uint2(q.x + 1u, cornerRow + q.y)).x;
+    float c01 = corners.read(uint2(q.x, cornerRow + q.y + 1u)).x;
+    float c11 = corners.read(uint2(q.x + 1u, cornerRow + q.y + 1u)).x;
+    float weight = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+    return float2(value, weight);
+}
+
+// Deblocked stored value (0...1 like centre) or a negative number when no level acts here (the caller then runs
+// dequantize as today). Top-down with early exit: result = w_top v_top + (1 - w_top) (w_next v_next + ...) + rest
+// x centre, which equals the reference's bottom-up mix. A flat sky interior stops at the first level.
+// knobs = (strength, clamp codes); maxLevel 0 = block estimate (8/16/32), else 64 or 128.
+inline float deblockStored(texture2d<float, access::read> atlas, texture2d<float, access::read> corners,
+                           uint2 gid, float centre, uint2 frameSize,
+                           int maxLevel, float2 knobs) {
+    uint cellRows = deblockGroups(frameSize.y, 8u);
+    uint top = uint(maxLevel);
+    if (top == 0u) {
+        // Block estimate: the largest of 8/16/32 whose aligned group is constant.
+        top = 8u;
+        for (uint level = 16u; level <= 32u; level *= 2u) {
+            float4 s = atlas.read(uint2(gid.x / level, deblockLevelRow(level, cellRows) + gid.y / level));
+            if (s.z - s.y == 0.0f) {
+                top = level;
+            }
+        }
+    }
+    float centreCodes = rint(centre * 255.0f);
+    float sum = 0.0f;
+    float remaining = 1.0f;
+    for (uint level = top; level >= 8u && remaining > 0.0f; level /= 2u) {
+        float2 vw = deblockLevelSample(atlas, corners, gid, level, cellRows, frameSize);
+        sum += remaining * vw.y * vw.x;
+        remaining *= 1.0f - vw.y;
+    }
+    if (remaining >= 1.0f) {
+        return -1.0f;
+    }
+    float value = sum + remaining * centreCodes;
+    value = clamp(value, centreCodes - knobs.y, centreCodes + knobs.y);
+    return mix(centreCodes, value, min(knobs.x, 1.0f)) / 255.0f;
+}
+
+// The deblocked stored value at gid, or a negative number where it does not act.
+template <typename YTexture>
+inline float deblockLumaStored(YTexture yTexture, texture2d<float, access::read> atlas,
+                               texture2d<float, access::read> corners, uint2 gid, float centre,
+                               int maxLevel, float2 knobs) {
+    return deblockStored(atlas, corners, gid, centre,
+                         uint2(yTexture.get_width(), yTexture.get_height()), maxLevel, knobs);
+}
+
 // Realtime kernels: no gain-guidance code at all, so the unguided path keeps
 // its pre-guidance register footprint and speed. Guided variants follow.
 // 8-bit dequantisation before expansion (HDRConfiguration.sdrDequantizeStrength).
@@ -1639,8 +1870,18 @@ inline float2 reconstructedChroma(
 // neighbours more than about 1.5 codes away (edges, texture) get no weight,
 // and the result never leaves the centre code's quantisation interval.
 template <typename YTexture>
-inline float nv12LumaSignal(YTexture yTexture, uint2 gid, constant SDRToHDRParameters& p) {
+inline float nv12LumaSignal(YTexture yTexture, texture2d<float, access::read> deblockAtlas,
+                            texture2d<float, access::read> deblockCorners, uint2 gid,
+                            constant SDRToHDRParameters& p) {
     float centre = yTexture.read(gid).r;
+    // The deblock runs first; with strength 0 this is the previous code exactly (the textures are not read).
+    if (p.sdrDeblockStrength > 0.0f) {
+        float deblocked = deblockLumaStored(yTexture, deblockAtlas, deblockCorners, gid, centre,
+                                            p.sdrDeblockMaxLevel, float2(p.sdrDeblockStrength, p.sdrDeblockClampCodes));
+        if (deblocked >= 0.0f) {
+            return (deblocked - p.yOffset) * p.yScale;  // dequantize is skipped where the deblock acted
+        }
+    }
     if (p.sdrDequantizeStrength <= 0.0f) {
         return (centre - p.yOffset) * p.yScale;
     }
@@ -1662,19 +1903,42 @@ inline float nv12LumaSignal(YTexture yTexture, uint2 gid, constant SDRToHDRParam
     return (stored - p.yOffset) * p.yScale;
 }
 
+// Probe for tests and the reference check: the stored luma the deblock feeds to the curve, x 255 (the centre code
+// where it does not act). params = (strength, clamp codes, range codes, unused); modes = (maxLevel, gate).
+kernel void sdrDeblockLumaProbe(
+    texture2d<float, access::read> yTexture [[texture(0)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
+    constant float4& params [[buffer(0)]],
+    constant int2& modes [[buffer(1)]],
+    device float* outCodes [[buffer(2)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint width = yTexture.get_width();
+    if (gid.x >= width || gid.y >= yTexture.get_height()) {
+        return;
+    }
+    float centre = yTexture.read(gid).r;
+    float deblocked = deblockLumaStored(yTexture, deblockAtlas, deblockCorners, gid, centre, modes.x,
+                                        params.xy);
+    outCodes[gid.y * width + gid.x] = (deblocked >= 0.0f ? deblocked : centre) * 255.0f;
+}
+
 kernel void sdrNV12ToHDR(
     texture2d<float, access::read> yTexture [[texture(0)]],
     texture2d<float, access::read> uvTexture [[texture(1)]],
     texture2d<half, access::write> outputTexture [[texture(2)]],
     texture2d<float, access::sample> areaMask [[texture(3)]],
     texture2d<float, access::sample> broadMask [[texture(4)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p)), 1.0f)), gid);
@@ -1720,13 +1984,15 @@ kernel void sdrNV12ToHDRGuided(
     texture2d<half, access::write> outputTexture [[texture(2)]],
     texture2d<float, access::sample> areaMask [[texture(3)]],
     texture2d<float, access::sample> broadMask [[texture(4)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);
@@ -1774,6 +2040,8 @@ kernel void sdrNV12ToHDRDebug(
     texture2d<half, access::write> outputTexture [[texture(2)]],
     texture2d<float, access::sample> areaMask [[texture(3)]],
     texture2d<float, access::sample> broadMask [[texture(4)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     device HDRDebugStats* stats [[buffer(1)]],
     device atomic_uint* histograms [[buffer(2)]],
@@ -1783,7 +2051,7 @@ kernel void sdrNV12ToHDRDebug(
     if (gid.x >= outputTexture.get_width() || gid.y >= outputTexture.get_height()) {
         return;
     }
-    float y = nv12LumaSignal(yTexture, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
     float3 signalRGB = ycbcrToRGB(y, reconstructedChroma(uvTexture, gid, p), p);
     float3 output = transformSignalRGB(signalRGB, p, gainGuidanceRatio(yTexture, gid, 0u, p), skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p), broadSurfaceAt(broadMask, gid, uint2(outputTexture.get_width(), outputTexture.get_height()), p));
     outputTexture.write(half4(float4(output, 1.0f)), gid);
@@ -1858,6 +2126,8 @@ kernel void sdrNV12ToHDRSampled(
     texture2d<half, access::write> outputTexture [[texture(2)]],
     texture2d<float, access::sample> areaMask [[texture(3)]],
     texture2d<float, access::sample> broadMask [[texture(4)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -1867,7 +2137,7 @@ kernel void sdrNV12ToHDRSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     outputTexture.write(half4(float4(transformSignalRGB(signalRGB, p, 1.0f, skinRegion(yTexture, uvTexture, gid, 0u, signalRGB, p), highlightAreaAt(areaMask, gid, size, p), broadSurfaceAt(broadMask, gid, size, p)), 1.0f)), cell);
@@ -1918,6 +2188,8 @@ kernel void sdrNV12ToHDRGuidedSampled(
     texture2d<half, access::write> outputTexture [[texture(2)]],
     texture2d<float, access::sample> areaMask [[texture(3)]],
     texture2d<float, access::sample> broadMask [[texture(4)]],
+    texture2d<float, access::read> deblockAtlas [[texture(5)]],
+    texture2d<float, access::read> deblockCorners [[texture(6)]],
     constant SDRToHDRParameters& p [[buffer(0)]],
     uint2 cell [[thread_position_in_grid]]
 ) {
@@ -1927,7 +2199,7 @@ kernel void sdrNV12ToHDRGuidedSampled(
     }
     uint2 size = uint2(yTexture.get_width(), yTexture.get_height());
     uint2 gid = sampledSourcePosition(cell, grid, size);
-    float y = nv12LumaSignal(yTexture, gid, p);
+    float y = nv12LumaSignal(yTexture, deblockAtlas, deblockCorners, gid, p);
     float2 uv = reconstructedChroma(uvTexture, gid, p);
     float3 signalRGB = ycbcrToRGB(y, uv, p);
     float guidance = gainGuidanceRatio(yTexture, gid, 0u, p);

@@ -1,0 +1,323 @@
+{
+ "crop": [
+  1408,
+  288,
+  1024,
+  576
+ ],
+ "deblock": [
+  {
+   "gradientGate": true,
+   "grainGuard": false,
+   "maxLevel": 128,
+   "name": "deblock-128"
+  },
+  {
+   "gradientGate": true,
+   "grainGuard": true,
+   "maxLevel": 128,
+   "name": "deblock-128g"
+  },
+  {
+   "gradientGate": true,
+   "grainGuard": false,
+   "maxLevel": 64,
+   "name": "deblock-64"
+  },
+  {
+   "gradientGate": true,
+   "grainGuard": true,
+   "maxLevel": 64,
+   "name": "deblock-64g"
+  }
+ ],
+ "decode": "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
+ "frameSize": [
+  3840,
+  2160
+ ],
+ "framesPerSecond": 60,
+ "fromSeconds": 1,
+ "input": "/Volumes/game/sdr2hdr/data_video/sky-check/BN5dc3FbY3U/sdr_t600.mkv",
+ "leadInSeconds": 0.5,
+ "preset": "calibrated-v10-youtube",
+ "seconds": 20,
+ "summary": {
+  "deblock-128": {
+   "flatGrain": 0.1353073196325137,
+   "flatResidual": 1.7826016455824565,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.35773607733921436,
+     "onPairs": 47732576,
+     "onShare": 0.415017848607207,
+     "onSteps": 19809871,
+     "ratio": 1.1601229926096512
+    },
+    "32": {
+     "offShare": 0.3594425247920685,
+     "onPairs": 22267616,
+     "onShare": 0.42002893349696707,
+     "onSteps": 9353043,
+     "ratio": 1.1685565967464389
+    }
+   },
+   "maxAddedStep": 3.515869140625,
+   "temporal": 0.02440437165763486,
+   "textureGrain": 2.0208487282857575,
+   "textureLaplacian": 2.000628111420705,
+   "textureResidual": 18.118108723776885
+  },
+  "deblock-128.stored": {
+   "flatGrain": 0.028461071491439397,
+   "flatResidual": 0.8064531117195789,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.0013901062479579783,
+     "onPairs": 47732576,
+     "onShare": 0.0005928655516098691,
+     "onSteps": 28299,
+     "ratio": 0.4264893798447203
+    },
+    "32": {
+     "offShare": 0.0013692895345528307,
+     "onPairs": 22267616,
+     "onShare": 0.0004191288371417937,
+     "onSteps": 9333,
+     "ratio": 0.30609219348095634
+    }
+   },
+   "maxAddedStep": 0.16400146484375,
+   "temporal": 0.010104202360714428,
+   "textureGrain": 0.8506060838720962,
+   "textureLaplacian": 0.663682812781153,
+   "textureResidual": 7.780353601997164
+  },
+  "deblock-128g": {
+   "flatGrain": 0.2590533042507121,
+   "flatResidual": 1.7987080771269992,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.36456079648269624,
+     "onPairs": 47732576,
+     "onShare": 0.4200744372145346,
+     "onSteps": 20051235,
+     "ratio": 1.1522753989662005
+    },
+    "32": {
+     "offShare": 0.3662604145638404,
+     "onPairs": 22267616,
+     "onShare": 0.4233056201436202,
+     "onSteps": 9426007,
+     "ratio": 1.155750398654771
+    }
+   },
+   "maxAddedStep": 4.29071044921875,
+   "temporal": 0.024732501801391235,
+   "textureGrain": 2.026427949910927,
+   "textureLaplacian": 2.0462586706524646,
+   "textureResidual": 18.118458205044394
+  },
+  "deblock-128g.stored": {
+   "flatGrain": 0.07945442228965462,
+   "flatResidual": 0.8106891627486276,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.008393171113037941,
+     "onPairs": 47732576,
+     "onShare": 0.006159483200739051,
+     "onSteps": 294008,
+     "ratio": 0.7338684172863957
+    },
+    "32": {
+     "offShare": 0.008379942604496786,
+     "onPairs": 22267616,
+     "onShare": 0.00407403289153181,
+     "onSteps": 90719,
+     "ratio": 0.4861647726973251
+    }
+   },
+   "maxAddedStep": 1.0587158203125,
+   "temporal": 0.010221177478927135,
+   "textureGrain": 0.8520500816416936,
+   "textureLaplacian": 0.6818226869448538,
+   "textureResidual": 7.780448987385538
+  },
+  "deblock-64": {
+   "flatGrain": 0.1353073196325137,
+   "flatResidual": 1.7826016455824565,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.35773607733921436,
+     "onPairs": 47732576,
+     "onShare": 0.415017848607207,
+     "onSteps": 19809871,
+     "ratio": 1.1601229926096512
+    },
+    "32": {
+     "offShare": 0.3594425247920685,
+     "onPairs": 22267616,
+     "onShare": 0.42002893349696707,
+     "onSteps": 9353043,
+     "ratio": 1.1685565967464389
+    }
+   },
+   "maxAddedStep": 3.515869140625,
+   "temporal": 0.02440437165763486,
+   "textureGrain": 2.0208487282857575,
+   "textureLaplacian": 2.000628111420705,
+   "textureResidual": 18.118108723776885
+  },
+  "deblock-64.stored": {
+   "flatGrain": 0.028461071491439397,
+   "flatResidual": 0.8064531117195789,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.0013901062479579783,
+     "onPairs": 47732576,
+     "onShare": 0.0005928655516098691,
+     "onSteps": 28299,
+     "ratio": 0.4264893798447203
+    },
+    "32": {
+     "offShare": 0.0013692895345528307,
+     "onPairs": 22267616,
+     "onShare": 0.0004191288371417937,
+     "onSteps": 9333,
+     "ratio": 0.30609219348095634
+    }
+   },
+   "maxAddedStep": 0.16400146484375,
+   "temporal": 0.010104202360714428,
+   "textureGrain": 0.8506060838720962,
+   "textureLaplacian": 0.663682812781153,
+   "textureResidual": 7.780353601997164
+  },
+  "deblock-64g": {
+   "flatGrain": 0.2590533042507121,
+   "flatResidual": 1.7987080771269992,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.36456079648269624,
+     "onPairs": 47732576,
+     "onShare": 0.4200744372145346,
+     "onSteps": 20051235,
+     "ratio": 1.1522753989662005
+    },
+    "32": {
+     "offShare": 0.3662604145638404,
+     "onPairs": 22267616,
+     "onShare": 0.4233056201436202,
+     "onSteps": 9426007,
+     "ratio": 1.155750398654771
+    }
+   },
+   "maxAddedStep": 4.29071044921875,
+   "temporal": 0.024732501801391235,
+   "textureGrain": 2.026427949910927,
+   "textureLaplacian": 2.0462586706524646,
+   "textureResidual": 18.118458205044394
+  },
+  "deblock-64g.stored": {
+   "flatGrain": 0.07945442228965462,
+   "flatResidual": 0.8106891627486276,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.008393171113037941,
+     "onPairs": 47732576,
+     "onShare": 0.006159483200739051,
+     "onSteps": 294008,
+     "ratio": 0.7338684172863957
+    },
+    "32": {
+     "offShare": 0.008379942604496786,
+     "onPairs": 22267616,
+     "onShare": 0.00407403289153181,
+     "onSteps": 90719,
+     "ratio": 0.4861647726973251
+    }
+   },
+   "maxAddedStep": 1.0587158203125,
+   "temporal": 0.010221177478927135,
+   "textureGrain": 0.8520500816416936,
+   "textureLaplacian": 0.6818226869448538,
+   "textureResidual": 7.780448987385538
+  },
+  "off": {
+   "flatGrain": 0.4377301273582872,
+   "flatResidual": 2.1062328638803454,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.07622760321110525,
+     "onPairs": 47732576,
+     "onShare": 0.2113891779065098,
+     "onSteps": 10090150,
+     "ratio": 2.7731316347581747
+    },
+    "32": {
+     "offShare": 0.08061165921404764,
+     "onPairs": 22267616,
+     "onShare": 0.21053816448065207,
+     "onSteps": 4688183,
+     "ratio": 2.6117582311711436
+    }
+   },
+   "maxAddedStep": 3.60662841796875,
+   "temporal": 0.023082183186295673,
+   "textureGrain": 2.038642025126134,
+   "textureLaplacian": 2.228496520329514,
+   "textureResidual": 18.12486606043175
+  },
+  "source": {
+   "flatGrain": 0.15746798315372135,
+   "flatResidual": 0.9348559250206191,
+   "flatShare": 0.5756510416666673,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.03307127781338226,
+     "onPairs": 47732576,
+     "onShare": 0.0529519714167532,
+     "onSteps": 2527534,
+     "ratio": 1.6011468234023374
+    },
+    "32": {
+     "offShare": 0.03335217769702925,
+     "onPairs": 22267616,
+     "onShare": 0.06572903897749988,
+     "onSteps": 1463629,
+     "ratio": 1.9707570394527643
+    }
+   },
+   "temporal": 0.00931200431830369,
+   "textureGrain": 0.8566057445982348,
+   "textureLaplacian": 0.7616198297278373,
+   "textureResidual": 7.783066045650356
+  }
+ },
+ "units": {
+  "deblock-*": "as off",
+  "deblock-*.stored": "deblocked stored luma in 8-bit codes (dequantize off), thresholds as source",
+  "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
+  "on": "as off",
+  "source": "8-bit stored luma codes"
+ }
+}

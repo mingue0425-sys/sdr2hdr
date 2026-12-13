@@ -103,6 +103,8 @@ private final class OutputTexturePool: @unchecked Sendable {
         var areaMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
         /// Ping-pong pair for the broad-surface mask (HDRWindow).
         var broadMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
+        /// SDR luma deblock atlas and corners, sized to the input Y plane.
+        var deblockTextures: DeblockTextures? = nil
     }
 
     private let device: MTLDevice
@@ -180,6 +182,24 @@ private final class OutputTexturePool: @unchecked Sendable {
     /// rules as `areaMaskTextures`.
     func broadMaskTextures(for leaseID: Int, width: Int, height: Int) throws -> (a: MTLTexture, b: MTLTexture) {
         try maskTextures(for: leaseID, width: width, height: height, slot: \.broadMaskTextures)
+    }
+
+    /// The lease's deblock textures for an input of this size. A new input
+    /// size (1440p -> 2160p) makes new ones, so a stale atlas is never read.
+    func deblockTextures(for leaseID: Int, width: Int, height: Int) throws -> DeblockTextures {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let textures = entries[index].deblockTextures, textures.width == width, textures.height == height {
+                return textures
+            }
+            guard let textures = DeblockLayout.makeTextures(device: device, width: width, height: height) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            entries[index].deblockTextures = textures
+            return textures
+        }
     }
 
     private func maskTextures(
@@ -732,6 +752,7 @@ public final class HDRProcessor {
     /// gather path. Both must produce bit-identical output.
     internal var gainGuidanceReferencePathEnabled = false
     private var debugPresetLabel = "configuration"
+    private var deblockAllowedStorage = true
     private var configurationGenerationStorage: UInt64 = 0
     private var automaticTemporalEnabled = true
     private var temporalSubmissionSequenceStorage: UInt64 = 0
@@ -776,6 +797,14 @@ public final class HDRProcessor {
     public var diagnosticPresetLabel: String {
         get { stateLock.withLock { debugPresetLabel } }
         set { stateLock.withLock { debugPresetLabel = newValue } }
+    }
+
+    /// False turns the SDR luma deblock off whatever the configuration says.
+    /// For inputs that were re-encoded before playback (AV1, or VP9 without
+    /// a decoder): their block grid is the re-encoder's, not the source's.
+    public var sdrDeblockAllowed: Bool {
+        get { stateLock.withLock { deblockAllowedStorage } }
+        set { stateLock.withLock { deblockAllowedStorage = newValue } }
     }
 
     /// Enables the 16x9 asynchronous source-luminance estimator. It adds 144
@@ -1077,6 +1106,7 @@ public final class HDRProcessor {
             configuration: HDRConfiguration,
             debugEnabled: Bool,
             diagnosticPresetLabel: String,
+            deblockAllowed: Bool,
             configurationGeneration: UInt64,
             temporalSubmission: (
                 sequence: UInt64,
@@ -1112,6 +1142,7 @@ public final class HDRProcessor {
                 currentConfiguration,
                 self.debugEnabled,
                 self.debugPresetLabel,
+                self.deblockAllowedStorage,
                 self.configurationGenerationStorage,
                 submission,
                 adaptiveSnapshot.temporal,
@@ -1125,7 +1156,10 @@ public final class HDRProcessor {
                 "lastGPUCompletedSequence=\(self.adaptiveState.lastGPUCompletedSequence) " +
                 "lastAdaptiveCommittedSequence=\(self.adaptiveState.lastAdaptiveCommittedSequence)"
         )
-        let configuration = processState.configuration
+        var configuration = processState.configuration
+        if !processState.deblockAllowed {
+            configuration.sdrDeblockStrength = 0
+        }
         let debugEnabled = processState.debugEnabled
         let diagnosticPresetLabel = processState.diagnosticPresetLabel
         let configurationGeneration = processState.configurationGeneration
@@ -1389,6 +1423,18 @@ public final class HDRProcessor {
         let broadMask = configuration.broadSurfaceSDR > 0
             ? try outputPool.broadMaskTextures(for: lease.id, width: width, height: height)
             : nil
+        // SDR luma deblock: 8-bit NV12 only, on the decoded frame's own grid.
+        let deblock: (y: MTLTexture, textures: DeblockTextures)?
+        switch inputTextures.pixelFormat {
+        case .nv12VideoRange, .nv12FullRange:
+            if configuration.sdrDeblockStrength > 0, let y = inputTextures.y {
+                deblock = (y, try outputPool.deblockTextures(for: lease.id, width: y.width, height: y.height))
+            } else {
+                deblock = nil
+            }
+        default:
+            deblock = nil
+        }
 
         writeHDRMultiFlightDeepProgress("compute-encoder-start frame=\(progressFrame)")
         guard let encoder = metalCommandBuffer.makeComputeCommandEncoder() else {
@@ -1438,6 +1484,10 @@ public final class HDRProcessor {
                 encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: filter))
             }
         }
+        if let deblock {
+            try DeblockLayout.encode(encoder, context: context, kernels: kernels, y: deblock.y,
+                                     textures: deblock.textures, configuration: configuration)
+        }
         let mainPipeline = sampledTarget?.pipeline ?? pipeline
         let mainOutputTexture = sampledTarget?.texture ?? lease.texture
         encoder.setComputePipelineState(mainPipeline)
@@ -1447,6 +1497,9 @@ public final class HDRProcessor {
             encoder.setTexture(mainOutputTexture, index: 2)
             encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 3)
             encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 4)
+            // Not read at strength 0 (nv12LumaSignal returns before touching them).
+            encoder.setTexture(deblock?.textures.atlas ?? context.areaPlaceholderTexture, index: 5)
+            encoder.setTexture(deblock?.textures.corners ?? context.areaPlaceholderTexture, index: 6)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
             encoder.setTexture(mainOutputTexture, index: 1)
@@ -1757,7 +1810,12 @@ public final class HDRProcessor {
                 for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).chroma,
             broadSurfaceSDR: configuration.broadSurfaceSDR,
             perceptualImpact: configuration.perceptualImpact,
-            sdrDequantizeStrength: configuration.sdrDequantizeStrength
+            sdrDequantizeStrength: configuration.sdrDequantizeStrength,
+            sdrDeblockStrength: configuration.sdrDeblockStrength,
+            sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),
+            sdrDeblockRangeCodes: configuration.sdrDeblockRangeCodes,
+            sdrDeblockClampCodes: configuration.sdrDeblockClampCodes,
+            sdrDeblockGate: configuration.sdrDeblockGradientGate ? 1 : 0
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }

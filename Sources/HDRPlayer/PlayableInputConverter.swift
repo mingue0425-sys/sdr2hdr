@@ -64,6 +64,10 @@ public struct PlayableInputConverter: Sendable {
             case .reused(let url), .converted(let url): return url
             }
         }
+
+        /// True when the file to play is a re-encoded copy, whose block grid
+        /// is the re-encoder's (see `isReencodedCopy`).
+        public var isReencoded: Bool { url.map(PlayableInputConverter.isReencodedCopy) ?? false }
     }
 
     /// Returns `.decodable` for inputs AVFoundation can decode, otherwise the
@@ -160,9 +164,21 @@ public struct PlayableInputConverter: Sendable {
         }
     }
 
+    /// Suffix of the HEVC conversions (`convertedURL`).
+    public static let reencodedSuffix = "-hevc.mov"
+
+    /// True for an HEVC conversion made here (AV1, or VP9 without a decoder;
+    /// an older copy is also reused after VP9 became decodable). Its blocks
+    /// are the re-encoder's and an 8-bit source stays 8-bit, so the SDR luma
+    /// deblock, which follows the decoded frame's grid, is turned off for it
+    /// (`HDRProcessor.sdrDeblockAllowed`). A repackaged VP9 keeps its packets.
+    public static func isReencodedCopy(_ url: URL) -> Bool {
+        url.lastPathComponent.hasSuffix(reencodedSuffix)
+    }
+
     /// Where the HEVC conversion of `url` goes.
     func convertedURL(for url: URL) throws -> URL {
-        try cacheURL(for: url, suffix: "-hevc.mov")
+        try cacheURL(for: url, suffix: Self.reencodedSuffix)
     }
 
     /// Where the repackaged VP9 of `url` goes.
