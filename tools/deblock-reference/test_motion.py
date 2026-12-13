@@ -98,5 +98,46 @@ class MotionDeblockTests(unittest.TestCase):
                 np.testing.assert_allclose(r4(s), r3(s), atol=1e-9)
 
 
+
+class SceneCutOptionTests(unittest.TestCase):
+    """The scene-cut study's options (scene_cut_study.py); all off by default."""
+
+    def run_event(self, name, frames=16, size=(360, 640), **kw):
+        import scene_events
+        sources, truths, skies, cuts, _ = scene_events.make_event(name, frames=frames, at=6, height=size[0],
+                                                                  width=size[1])
+        t = motion.MotionDeblock(variant='128', **kw)
+        return sources, truths, skies, [t(s) for s in sources], t
+
+    def test_affine_test_finds_the_cut_but_not_an_exposure_ramp(self):
+        # At 640x360 the two skies differ too little after the gain fit (17% of cells) and the cut is missed, which
+        # costs nothing there (scene-cut-study RESULTS); at 1280x720 it is found (60%).
+        self.assertEqual(self.run_event('cut', frames=8, size=(720, 1280), cut_test='affine')[4].cuts, [6])
+        self.assertEqual(self.run_event('exposure ramp 3 codes/frame', frames=10)[4].cuts, [6, 7, 8, 9])
+        self.assertEqual(self.run_event('exposure ramp 3 codes/frame', frames=10, cut_test='affine')[4].cuts, [])
+
+    def test_confirmation_undoes_a_flash(self):
+        t = self.run_event('lightning (3 frames)', frames=12, cut_confirm=3)[4]
+        self.assertEqual(t.cuts, [])
+        self.assertEqual(t.cancelled, [6, 7, 8])
+        t = self.run_event('cut', frames=11, cut_confirm=3)[4]
+        self.assertEqual((t.cuts, t.cancelled), ([6], []))
+
+    def test_spatial_seed_corrects_the_cut_frame(self):
+        sources, truths, skies, out, _ = self.run_event('cut', frames=8, warm_correction='spatial')
+        _, _, _, plain, _ = self.run_event('cut', frames=8)
+
+        def band(y, t=6):
+            return np.abs(metrics.box_mean(y, 9) - metrics.box_mean(truths[t], 9))[skies[t]].mean()
+        self.assertLess(band(out[6]), 0.7 * band(plain[6]))
+
+    def test_options_off_are_round4(self):
+        sources = synthetic.make_sequence(frames=6, grain_std=0.2, cut_at=3)[0]
+        a = motion.MotionDeblock(variant='128')
+        b = motion.MotionDeblock(variant='128', cut_test='cells', cut_confirm=0, warm_correction=None)
+        for s in sources:
+            np.testing.assert_array_equal(a(s), b(s))
+
+
 if __name__ == '__main__':
     unittest.main()

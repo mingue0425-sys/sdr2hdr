@@ -13,9 +13,11 @@ Nothing here is built by SwiftPM; the engine is unchanged.
 | `grain_study.py` | Round 2: union/gradient/robust gate x V-64/V-128 x guard on/off on clean and grainy frames, prints the table, writes `grain_results.json`. |
 | `temporal.py` | Round 3 (branch deblock-temporal): the temporal deblock, a running average with per-cell resets, the `cells` gate with a noise allowance, and a correction against each cell's plane. Python only. |
 | `temporal_study.py` | Round 3: R2 settings against the temporal deblock on clean, grainy (std 0.2/0.35/0.5) and panning frames, writes `temporal_results.json`. |
-| `motion.py` | Round 4 (branch deblock-motion): round 3 plus motion candidates (global and 64-px tiles), a per-cell predictor, a correction from the rounded average, a held smooth value, scene-cut reset and an 8-frame fade-in. Python only. |
+| `motion.py` | Round 4 (branch deblock-motion): round 3 plus motion candidates (global and 64-px tiles), a per-cell predictor, a correction from the rounded average, a held smooth value, scene-cut reset and an 8-frame fade-in. Python only. Scene-cut study options (off by default): `cut_test`, `cut_confirm`, `warm_correction`. |
 | `motion_study.py` | Round 4: R2, R3 and R4 on 24-frame pans (1-16 px, intra and inter coded), a zoom and cuts, with and without grain, writes `motion_results.json`. |
-| `test_motion.py` | Round 4 unit tests. |
+| `scene_events.py` | Scene-cut study: synthetic events on the round 4 sky (cuts, cross-fades, fades through black, a flash, lightning, a subtitle, brightness changes), still or panning. |
+| `scene_cut_study.py` | Scene-cut study (branch scene-cut-study): round 4's cut test against an oracle, an affine-compensated test, a histogram distance and a confirmation; then ways to calm the 8 frames after a cut. Writes `scene_cut_results.json`. |
+| `test_motion.py` | Round 4 unit tests, and the scene-cut study's options. |
 | `test_deblock_reference.py` | Unit tests mirroring the plan's Swift tests (Tasks 2, 3, 5). |
 | `RESULTS.md` | The numbers and the pick. |
 | `draft/SDRDeblock.metal.draft` | Metal kernels and the `nv12LumaSignal` change. **Not compiled.** |
@@ -29,6 +31,7 @@ python3 -I tools/deblock-reference/grain_study.py                 # ~4 min (8 fr
 python3 -I tools/deblock-reference/temporal_study.py              # ~5 min (12 frames, 7 scenes); --quick: 8 frames
 python3 -I tools/deblock-reference/test_motion.py                 # ~1 min
 python3 -I tools/deblock-reference/motion_study.py                # ~6 min (24 frames, 19 scenes, 4 jobs); --quick: 3 scenes
+python3 -I tools/deblock-reference/scene_cut_study.py             # ~24 min (32 frames, 30 scene runs, 4 jobs); --part detect|warmup
 python3 -I tools/deblock-reference/draft/cpu-check/check_draft.py # needs clang++ or g++
 ```
 

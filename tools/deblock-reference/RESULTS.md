@@ -322,3 +322,126 @@ Tests: `test_motion.py` (10: shift on a frame edge, global pan found and flat fr
 follows a zoom, inter pan and still grain inside +5% with banding below half/0.7x of off, cut found on the frame
 and none on a 16 px pan, fade-in after a cut, the 0.25 seam rule on a clean still sky, and R4 with every
 addition off equal to round 3); `test_deblock_reference.py` still 23 pass.
+
+## Scene-cut study (branch scene-cut-study): cut test and the 8 frames after a cut
+
+Round 4 restarts everything when over half the 8x8 cells reset or change level by more than 2 codes in one frame,
+then fades the correction in over 8 frames. This study asks where that test restarts wrongly or misses, what each
+mistake costs, and whether the 8 frames after a cut (+8.4% flicker over a 24-frame run, round 4) can be calmer.
+All new behaviour is behind options of `MotionDeblock`; **the defaults are unchanged** and `motion_study.py`
+reproduces `motion_results.json` exactly (every value but the run times).
+
+Source: `python3 -I tools/deblock-reference/scene_cut_study.py` (~24 min, 4 jobs), numbers in
+`scene_cut_results.json`. Scenes (`scene_events.py`): 32 frames of the round 4 sky at 1280x720, grain std 0.2
+unless 'clean', the event from frame 12, still (intra) or a 3 px/frame inter pan. The **oracle** restarts exactly
+where restarting is right (the cut frame; for a fade through black onto another picture, its first frame) and
+tests nothing. Window = the event's frames and the 8 after it; banding is round 4's (9x9 box against the truth).
+
+**New options** (`motion.py`):
+- `cut_test='affine'`: fit one frame-wide gain and offset from the chosen prediction to the frame on the cell
+  means (two passes, worst fifth of the cells left out, gain kept in 0..4), then run the same changed-cell test on
+  what the fit does not explain. A fade, a flash, an exposure or gain change is explained; another picture is not.
+- `cut_test='hist'` / `'cells+hist'`: earth mover's distance between the frame's and the last frame's luma
+  percentiles after removing mean and std (alone, or as a veto on the cell test). Binned histograms were useless
+  here: whole-code skies jump between bins when they brighten by a fraction of a code.
+- `cut_confirm=n`: after a restart, the next n frames are also tested against the state from before it; if one
+  matches that picture again, the restarts since are undone and the old state continues (a flash, lightning).
+  True cuts still restart on their own frame, nothing is delayed.
+- `warm_correction='spatial'`: while a cell warms up, the correction fades from a one-frame estimate (the cells
+  gate on the average box-filtered 5x5, allowance and slack divided by 5) instead of from 0.
+  (`'average'`, averaging the correction over the frames since the reset, was tried and is worse.)
+
+### Cut test: restarts and banding in the window
+
+| Scene | R4 restarts | R4 banding | affine + confirm 3 restarts | its banding | oracle | off |
+| --- | --- | --- | --- | --- | --- | --- |
+| cut (sky to another sky) | 12 | 0.172 | 12 | 0.172 | 0.172 | 0.232 |
+| cut to the same sky +0.5 code | none | 0.087 | none | 0.087 | 0.166 | 0.229 |
+| jump cut, same sky moved 200 px | 12 | 0.161 | none | **0.113** | 0.161 | 0.226 |
+| cross-fade 8 frames | 9 (12-20) | 0.206 | none | **0.148** | 0.148 | 0.231 |
+| cross-fade 16 frames | 17 (12-28) | 0.229 | none | **0.166** | 0.166 | 0.233 |
+| fade to black and back | 16 | 0.182 (= off) | none | **0.141** | 0.141 | 0.182 |
+| fade to black, cut, fade in | 16 | 0.178 (= off) | none | **0.142** | 0.152 | 0.178 |
+| camera flash, 1 frame | 12, 13 | 0.175 | undone | **0.106** | 0.106 | 0.224 |
+| lightning, 3 frames | 12-15 | 0.169 | undone | **0.111** | 0.106 | 0.210 |
+| subtitle on, off 12 frames later | none | 0.095 | none | 0.095 | 0.095 | 0.228 |
+| slow brightening 0.3 code/frame | none | 0.098 | none | 0.098 | 0.098 | 0.228 |
+| exposure ramp 3 codes/frame | 8 | 0.193 | none | **0.120** | 0.120 | 0.228 |
+| gain ramp 4%/frame | 8 | 0.175 | none | **0.130** | 0.130 | 0.213 |
+| pan: cut | 12 | 0.189 | 12 | 0.189 | 0.189 | 0.230 |
+| pan: camera flash | 12, 13 | 0.214 | none | **0.133** | 0.133 | 0.237 |
+| pan: fade to black and back | 16 | 0.181 (= off) | none | **0.139** | 0.139 | 0.181 |
+| pan: exposure ramp | 8 | 0.213 | none | **0.150** | 0.150 | 0.233 |
+| clean: cut / flash | 12 / 12, 13 | 0.120 / 0.104 | 12 / none | 0.120 / 0.106 | 0.120 / 0.106 | 0.232 / 0.224 |
+
+- **Round 4's test restarts on every frame of any change faster than 2 codes per frame**: cross-fades, fades
+  through black, exposure and gain ramps, a flash and the frame after it. Each restart sets the fade back to 0, so
+  through a fade nothing is corrected (banding equals off) and for 8 frames after it the correction fades in
+  again. Flicker barely shows it (the source moves a lot in those frames); banding does.
+- **affine + confirm 3 matches the oracle or does better on every scene.** The affine fit alone removes all
+  the photometric false restarts (the changed share stays at 0-7%, against 99-100% for the cell test); lightning,
+  which brightens part of the frame, still restarts it (68-90%), and the confirmation undoes those three restarts
+  when frame 15 matches the picture before them. On the clean flash the cell test's restarts cost nothing (clean
+  frames take the single-frame path), and `cells + confirm 3` undoes them too.
+- **Missed cuts cost nothing here.** The test misses a cut to the same sky +0.5 code (all of them) and, with the
+  affine fit, a jump cut on the same sky; both keep more correction than restarting (0.087 vs 0.166, 0.113 vs
+  0.161), because the cells whose pattern changed reset on their own and the rest carry over. The affine test's
+  margin on a true sky-to-sky cut is thin, though: 60% changed cells at 1280x720 against the 50% limit, and only
+  17% at 640x360, where the cut is missed (banding in the window then 0.143 against the oracle's 0.188, again
+  better). Real cuts between unlike pictures change far more cells; a real missed cut between similar shots is the
+  case to watch on the Mac's clips.
+- **The histogram distance does not separate cuts from the rest on these pictures**: a cut moves it 0.10, a
+  0.3 code/frame brightening 0.08 per frame, a subtitle 0.64. Alone it restarts on the subtitle (flicker +44.6%
+  over the run) and on every frame of the slow brightening; as a veto it stops the flash and the ramps but not the
+  fades. Not recommended.
+- The subtitle (4% of cells) never triggers a restart with any cell-based test.
+
+### The 8 frames after a cut
+
+After-cut flicker = the 7 frame pairs after the cut (the pair across the cut left out); banding over frames 12-20;
+run = frames 8-31.
+
+| Setting | still: after-cut flicker | banding | run flicker | pan 3 px inter: after-cut | banding | run |
+| --- | --- | --- | --- | --- | --- | --- |
+| R4 fade 8 (current) | +18.4% | 0.172 | +5.43% | +11.1% | 0.189 | -3.57% |
+| fade 4 | +22.8% | 0.152 | +6.34% | +15.6% | 0.177 | -2.44% |
+| fade 16 | +9.2% | 0.199 | +3.54% | +5.5% | 0.207 | -3.53% |
+| no fade | +20.1% | 0.138 | +5.51% | +17.9% | 0.168 | -1.79% |
+| base fade (R4 option) | +21.9% | 0.138 | +5.98% | +23.4% | 0.169 | -0.30% |
+| average the correction | +34.0% | 0.152 | +10.08% | +17.9% | 0.174 | -1.67% |
+| **spatial seed** | **+3.7%** | **0.115** | **+0.31%** | +22.2% | 0.140 | -0.50% |
+| spatial seed, fade 16 | +4.0% | 0.113 | +0.67% | +28.9% | 0.137 | +4.54% |
+
+- **Why the window flickers**: the settled correction (0.197 code on average in the sky) has to appear in frames
+  where the source changes by grain alone. Fading the exact settled correction in linearly over 8 frames would
+  give +41% on its own; a longer fade only spreads the same change thinner (fade 16: +9.2%, but banding stays high
+  twice as long and the start of every shot is slower, +1.45% run flicker on the still scene without a cut).
+- **The spatial seed puts most of the correction on the cut frame itself**, where the picture changes anyway:
+  one grainy frame box-filtered 5x5 already gets banding to 0.113 there (settled 0.100, off 0.232). On the still
+  cut the window drops from +18.4% to +3.7% with lower banding throughout (0.172 -> 0.115), and the whole run from
+  +5.43% to +0.31%. It also makes a wrong restart cheap: with the current test, banding over a flash window goes
+  0.175 -> 0.109, a fade through black 0.182 -> 0.108, an exposure ramp 0.193 -> 0.118.
+- **On the inter pan it is worse**: +11.1% -> +22.2% after the cut (banding still lower, 0.189 -> 0.140, run
+  flicker -0.50%, inside the limit). The seed is measured against each fixed cell's plane, and skipped inter blocks
+  carry their staircase steps off the block grid, so the seed leaves a +-0.5-code saw that moves with the picture
+  (the reason round 4 measures its correction from the rounded average). Fixing that needs a seed that follows
+  the picture; not attempted.
+- Stills and settled scenes are unchanged by the seed (it only acts while a cell warms up).
+
+### What to take from it
+
+1. **Use `cut_test='affine', cut_confirm=3`.** It removes every false restart found here and loses nothing on
+   true cuts. GPU cost: the cell pass already has the cell means of the frame and the average; the fit is two
+   reductions over the cell grid (~130 k cells at 4K) and a second cell pass for the compensated test (one more
+   read of the frame and the average, ~33 MB at 4K). The confirmation keeps one copy of the state from before a
+   restart (average, cell state and hold, ~42 MB at 4K) and runs one more cut test for up to 3 frames after a
+   restart; nothing between cuts.
+2. **The spatial seed is the way to calm the 8 frames after a cut on still and intra-coded shots** (+18.4% ->
+   +3.7%), but not yet on inter pans (+11.1% -> +22.2%). Worth trying on the Mac's real clips before choosing;
+   cost while any cell warms up: one 5x5 box filter and one more pyramid pass.
+3. Missed cuts between similar pictures were harmless in every synthetic case; confirm with real cuts.
+4. All of this is synthetic and Python only; `motion.py` defaults and the Metal draft are unchanged.
+
+Tests: `test_motion.py` now 14 (adds: the affine test finds the 1280x720 cut and no restart on an exposure ramp,
+the confirmation undoes lightning and keeps a cut, the spatial seed corrects the cut frame, options off equal
+round 4).

@@ -44,6 +44,7 @@ GPU cost: see RESULTS.md, round 4.
 import numpy as np
 
 import deblock_reference as ref
+from metrics import box_mean as metrics_box
 from temporal import CELL, TemporalDeblock, cell_grid, cell_means, expand
 
 
@@ -158,9 +159,21 @@ class MotionDeblock(TemporalDeblock):
     def __init__(self, motion=True, max_shift=64, cut_share=0.5, cumulative=True, fade_in=True, hold_k=0.875,
                  hold_band=0.6, hold_soft=0.75, choice_margin=0.9, choice_offset=0.02, base='round', round_sure=0.2,
                  round_unsure=0.35, tile=64, tile_reach=8, hold_follows=False, cut_level=2.0, cut_mode='restart',
-                 cut_keeps_noise=True, fade_frames=8, start_noise='zero', **kw):
+                 cut_keeps_noise=True, fade_frames=8, start_noise='zero', cut_test='cells', gain_range=(0.0, 4.0),
+                 hist_threshold=0.06, cut_confirm=0, warm_correction=None, **kw):
         self.start_noise = start_noise
         super().__init__(**kw)
+        # Scene-cut study options (scene_cut_study.py); the defaults keep round 4 exactly.
+        self.cut_test = cut_test              # 'cells' | 'affine' | 'hist' | 'cells+hist' | 'affine+hist'
+        self.gain_range = gain_range          # 'affine': allowed frame-wide gain from the average to the frame
+        self.hist_threshold = hist_threshold  # 'hist': distance between normalised luma distributions that counts as a cut
+        self.cut_confirm = cut_confirm        # > 0: a cut is undone when one of the next n frames matches the
+        self._pending = None                  #     picture from before it again (a flash, lightning)
+        self._prev_hist = None
+        self.cut_stats = []                   # per frame: (changed share, histogram distance) as tested
+        self.warm_correction = warm_correction  # 'average' (_warm) or 'spatial' (_spatial_seed); None: fade from 0
+        self._prev_correction = None
+        self.cancelled = []                   # cuts undone by cut_confirm
         self.cut_level = cut_level
         self.cut_mode = cut_mode
         self.cut_keeps_noise = cut_keeps_noise
@@ -256,8 +269,7 @@ class MotionDeblock(TemporalDeblock):
         self.moved_share.append(float((pick > 0).mean()))
         reset = best['change'] > self.reset_detail
         reset_cells = cell_grid(reset.astype(np.float64)) > 0
-        changed = reset_cells | (np.abs(cell_grid(best['mean_d'])) > self.cut_level)
-        if self.cut_share is not None and changed.mean() > self.cut_share:
+        if self.cut_share is not None and self._is_cut(y, best, reset_cells):
             self.cuts.append(len(self.reset_share))
             self.reset_share.append(1.0)
             if self.cut_mode == 'restart':
@@ -304,6 +316,87 @@ class MotionDeblock(TemporalDeblock):
         self.reset_share.append(float(reset.mean()))
         self._candidates = candidates
         return best['i']
+
+    # -- scene-cut test -------------------------------------------------------------------------------------------
+    def _changed_share(self, y, best, reset_cells):
+        """Share of cells whose pattern reset or whose level moved by more than cut_level codes. 'affine' first
+        explains the frame by a frame-wide gain and offset of the chosen prediction (a fade, a flash, an exposure
+        change), fitted on the cell means with the worst fifth of the cells left out, and tests what is left."""
+        if not self.cut_test.startswith('affine'):
+            return float((reset_cells | (np.abs(cell_grid(best['mean_d'])) > self.cut_level)).mean())
+        av = best['av']
+        my, ma = cell_grid(y).ravel(), cell_grid(av).ravel()
+        use = (my > 1) & (my < 254)                 # leave clipped cells out of the fit
+        if use.sum() < 16:
+            use = np.ones_like(use)
+        g, o = 1.0, 0.0
+        for _ in range(2):
+            x, z = ma[use], my[use]
+            vx = x.var()
+            g = float(np.clip(((x - x.mean()) * (z - z.mean())).mean() / vx, *self.gain_range)) if vx > 1e-9 else 1.0
+            o = float((z - g * x).mean())
+            r = np.abs(my - (g * ma + o))
+            use = use & (r <= np.quantile(r[use], 0.8))
+        d = y - (g * av + o)
+        mean_d = cell_means(d)
+        change = cell_grid(np.abs(d - mean_d))
+        changed = (change > self.reset_detail) | (np.abs(cell_grid(mean_d)) > self.cut_level)
+        self._gain = (g, o)
+        return float(changed.mean())
+
+    @staticmethod
+    def _histogram(y):
+        """The frame's luma distribution after removing its mean and std (a fade or an exposure change moves the
+        mean and scales the spread, a cut changes the shape), as its 1st...99th percentiles. The distance between
+        two frames is the mean |difference| of these (the earth mover's distance in std units); binned histograms
+        of whole codes jump between bins when the picture brightens by a fraction of a code."""
+        z = (y - y.mean()) / max(float(y.std()), 0.5)
+        return np.quantile(z, np.linspace(0.01, 0.99, 99))
+
+    def _is_cut(self, y, best, reset_cells):
+        share = self._changed_share(y, best, reset_cells) if self.cut_test != 'hist' else None
+        dist = None
+        if 'hist' in self.cut_test:
+            h = self._histogram(y)
+            dist = float(np.abs(h - self._prev_hist).mean()) if self._prev_hist is not None else 1.0
+        self.cut_stats.append((share, dist))
+        if self.cut_test == 'hist':
+            return dist > self.hist_threshold
+        if dist is not None:
+            return share > self.cut_share and dist > self.hist_threshold
+        return share > self.cut_share
+
+    # -- two-frame confirmation -------------------------------------------------------------------------------------
+    _STATE = ('average', 'variance', 'noise', 'noise_count', 'count', 'held', 'held_w', '_prev_correction')
+    _LOGS = ('vectors', 'moved_share', 'reset_share', 'cuts', 'cut_stats')
+
+    def _snapshot(self):
+        return {k: (None if getattr(self, k) is None else np.copy(getattr(self, k))) for k in self._STATE}
+
+    def _confirm(self, y):
+        """cut_confirm: while a recent cut is unconfirmed, test the frame against the state from before it. When the
+        frame matches that picture again (no cut against it), the cut was a flash: go back to that state and update
+        it with this frame. Returns the per-pixel pick when it did so, else None. Costs one more state copy (the
+        average, the cell state and the hold) and one more cut test per frame while a cut is pending."""
+        snapshot, first_cut, left = self._pending
+        current = self._snapshot()
+        logs = {k: len(getattr(self, k)) for k in self._LOGS}
+        for k, v in snapshot.items():
+            setattr(self, k, None if v is None else np.copy(v))
+        pick = self._update(y)
+        if pick is not None and len(self.cuts) == logs['cuts']:
+            # The frame continues the picture from before the cut: undo the cuts since then (logs keep this frame).
+            undone = [c for c in self.cuts if c >= first_cut]
+            self.cancelled.extend(undone)
+            self.cuts = [c for c in self.cuts if c < first_cut]
+            self._pending = None
+            return pick
+        for k in self._LOGS:
+            del getattr(self, k)[logs[k]:]
+        for k, v in current.items():
+            setattr(self, k, v)
+        self._pending = (snapshot, first_cut, left - 1) if left > 1 else None
+        return None
 
     # -- output ---------------------------------------------------------------------------------------------------
     def _hold(self, s, w, pick):
@@ -353,6 +446,10 @@ class MotionDeblock(TemporalDeblock):
         else:
             steady = self.alpha / (2.0 - self.alpha)
             c = np.clip((1.0 - self.variance) / (1.0 - steady), 0.0, 1.0)
+        return self._bilinear(c, shape)
+
+    def _bilinear(self, c, shape):
+        """Cell-grid values to pixels, bilinear between cell centres."""
         h, w = shape
         ny, nx = c.shape
         ty = np.clip((np.arange(h) + 0.5) / CELL - 0.5, 0, ny - 1)
@@ -374,13 +471,23 @@ class MotionDeblock(TemporalDeblock):
             self.moved_share.append(0.0)
             self._restart(y)
         else:
-            pick = self._update(y)
+            pick = None
+            if self.cut_confirm and self._pending is not None:
+                pick = self._confirm(y)
+            if pick is None:
+                before = (self._snapshot(), len(self.cuts)) if self.cut_confirm else None
+                pick = self._update(y)
+                if before is not None and len(self.cuts) > before[1] and self._pending is None:
+                    self._pending = (before[0], self.cuts[-1], self.cut_confirm)
+        if self.cut_test != 'cells':
+            self._prev_hist = self._histogram(y)
         clamp = self.kw['clamp_codes']
         if float(np.median(self.noise)) < self.grain_on or self.noise_count.max() == 0:
             # No grain (or no frame-to-frame estimate yet): the round 2 filter on the frame, with S held.
             self.single_frames += 1
             s, w = smooth_parts(y, self.kw['variant'], 'gradient', range_codes=self.kw['range_codes'])
             s = self._hold(s, w, pick)
+            self._prev_correction = None
             return np.clip(y + w * (s - y), y - clamp, y + clamp)
         allowance = self.allowance_k * self.noise * np.sqrt(self.variance)
         mean_noise = self.noise / CELL * np.sqrt(self.variance)
@@ -392,8 +499,52 @@ class MotionDeblock(TemporalDeblock):
             # cell's plane (round 3, keeps the frame's grain while the average is still noisy) to the rounded
             # average as the cell settles.
             correction = w * (s - self.base(self.average, self.confidence(y.shape)))
+        elif self.warm_correction == 'average':
+            correction = self._warm(w * (s - self.base(self.average)), pick)
+        elif self.warm_correction == 'spatial':
+            r = self.confidence(y.shape)
+            correction = w * (s - self.base(self.average))
+            if (r < 1).any():
+                correction = r * correction + (1.0 - r) * self._spatial_seed()
         else:
             correction = w * (s - self.base(self.average))
             if self.fade_in:
                 correction = correction * self.confidence(y.shape)
         return y + np.clip(correction, -clamp, clamp)
+
+    def _spatial_seed(self, box=5):
+        """warm_correction 'spatial' (study option, in place of fading in from 0): while a cell warms up, the
+        correction it fades from is measured on the average box-filtered box x box (one frame right after a cut;
+        the box takes the grain std down by ~box, so the cells gate with the allowance and the mean slack divided by
+        box finds the staircase on that one frame), against the filtered cell's plane. The temporal correction
+        then takes over linearly over fade_frames as before. So the correction is mostly there on the cut frame,
+        where the picture changes anyway, and the frames after it only move from this estimate to the averaged
+        one. GPU: one box filter and one more pyramid pass while any cell is warming up (after a cut, a seek or
+        a cell reset), on the frame or only on the warming tiles."""
+        a = metrics_box(self.average, box)
+        allowance = self.allowance_k * self.noise * np.sqrt(self.variance) / box
+        slack = self.slack_k * self.noise / CELL * np.sqrt(self.variance) / box + self.deadband
+        s2, w2 = smooth_parts(a, self.kw['variant'], 'cells', allowance, slack, self.kw['range_codes'])
+        return w2 * (s2 - ref.cell_plane(a))
+
+    def _warm(self, new, pick):
+        """warm_correction 'average' (study option, in place of the fade): after a cell's reset its correction is
+        whole from the first frame, measured on that frame alone (the cell gate with the carried-over grain
+        estimate), and the correction itself is averaged over the frames since the reset, weight
+        max(1 / n, (n - 1) / fade_frames) for the n-th frame, so it settles towards the averaged picture's
+        correction without first growing from 0; from n = fade_frames + 1 on it is the plain correction (round 4
+        settled). A fade has to add the whole correction over the 8 frames after a cut, where the source changes
+        little (grain only); this puts most of it on the cut frame, which changes anyway. Last frame's correction
+        comes from where the cell's chosen predictor took the cell (like the hold with hold_follows)."""
+        n = self.count
+        k = self._bilinear(np.maximum(1.0 / n, np.clip((n - 1.0) / self.fade_frames, 0.0, 1.0)), new.shape)
+        prev = self._prev_correction
+        if prev is not None and pick is not None and prev.shape == new.shape:
+            for i, v in enumerate(self._candidates[1:], start=1):
+                prev = np.where(pick == i, fetch(self._prev_correction, *v), prev)
+            prev = np.where(np.isnan(prev), new, prev)
+            out = prev + k * (new - prev)
+        else:
+            out = new
+        self._prev_correction = out
+        return out
