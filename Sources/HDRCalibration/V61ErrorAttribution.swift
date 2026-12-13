@@ -392,15 +392,11 @@ public enum V61ErrorAttributionMath {
     }
 
     public static func average(_ values: [Double]) -> Double {
-        let finite = values.filter { $0.isFinite }
-        return finite.isEmpty ? 0 : finite.reduce(0, +) / Double(finite.count)
+        CalibrationStatistics.finiteMean(values)
     }
 
     public static func percentile(_ values: [Double], _ fraction: Double) -> Double {
-        let sorted = values.filter { $0.isFinite }.sorted()
-        guard !sorted.isEmpty else { return 0 }
-        let position = min(max(Int(Double(sorted.count - 1) * fraction), 0), sorted.count - 1)
-        return sorted[position]
+        CalibrationStatistics.percentileNearestRank(values, fraction)
     }
 
     public static func pearson(_ lhs: [Double], _ rhs: [Double]) -> V61CorrelationResult {
@@ -1313,12 +1309,12 @@ public enum V61ErrorAttributionRunner {
             signedValues: midIndices.map { signed[$0] },
             signedLogValues: midIndices.map { signedLog[$0] }
         )
-        let luma = averageAbsLog(reference, values)
+        let luma = CalibrationStatistics.meanAbsLogError(reference: reference, generated: values)
         let absoluteNits = V61ErrorAttributionMath.average(values.indices.map { abs(values[$0] - reference[$0]) / 1_000 })
-        let midtone = percentileRegionError(reference, values, lower: 0.10, upper: 0.90)
-        let diffuseWhite = percentileRegionError(reference, values, lower: 0.75, upper: 0.95)
-        let highlight = percentileRegionError(reference, values, lower: 0.90, upper: 1.00)
-        let shadow = percentileRegionError(reference, values, lower: 0.00, upper: 0.10)
+        let midtone = CalibrationStatistics.percentileRegionError(reference: reference, generated: values, lower: 0.10, upper: 0.90)
+        let diffuseWhite = CalibrationStatistics.percentileRegionError(reference: reference, generated: values, lower: 0.75, upper: 0.95)
+        let highlight = CalibrationStatistics.percentileRegionError(reference: reference, generated: values, lower: 0.90, upper: 1.00)
+        let shadow = CalibrationStatistics.percentileRegionError(reference: reference, generated: values, lower: 0.00, upper: 0.10)
         let toneOnlyObjective =
             weights.luminance * luma +
             weights.absoluteNits * absoluteNits +
@@ -1333,32 +1329,6 @@ public enum V61ErrorAttributionRunner {
             highlightError: highlight,
             shadowError: shadow
         )
-    }
-
-    private static func averageAbsLog(_ lhs: [Double], _ rhs: [Double]) -> Double {
-        let count = min(lhs.count, rhs.count)
-        guard count > 0 else { return 0 }
-        return V61ErrorAttributionMath.average((0..<count).map {
-            abs(log((rhs[$0] + 1) / (lhs[$0] + 1)))
-        })
-    }
-
-    private static func percentileRegionError(
-        _ reference: [Double],
-        _ generated: [Double],
-        lower: Double,
-        upper: Double
-    ) -> Double {
-        let count = min(reference.count, generated.count)
-        guard count > 0 else { return 0 }
-        let sorted = reference.sorted()
-        let low = V61ErrorAttributionMath.percentile(sorted, lower)
-        let high = V61ErrorAttributionMath.percentile(sorted, upper)
-        let indices = (0..<count).filter { reference[$0] >= low && reference[$0] <= high }
-        guard !indices.isEmpty else { return 0 }
-        return V61ErrorAttributionMath.average(indices.map {
-            abs(log((generated[$0] + 1) / (reference[$0] + 1)))
-        })
     }
 }
 

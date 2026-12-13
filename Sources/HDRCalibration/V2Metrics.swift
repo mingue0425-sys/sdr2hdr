@@ -613,23 +613,21 @@ enum V2MetricsEvaluator {
     }
 
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
-        percentile(sorted: sortedFinite(values), fraction)
+        CalibrationStatistics.percentileNearestRank(values, fraction)
     }
 
     /// The finite values in ascending order, the input of `percentile(sorted:_:)`.
     static func sortedFinite(_ values: [Double]) -> [Double] {
-        values.filter(\.isFinite).sorted()
+        CalibrationStatistics.sortedFinite(values)
     }
 
     /// `percentile(_:_:)` of values already passed through `sortedFinite`.
     static func percentile(sorted: [Double], _ fraction: Double) -> Double {
-        guard !sorted.isEmpty else { return 0 }
-        return sorted[min(max(Int(Double(sorted.count - 1) * fraction), 0), sorted.count - 1)]
+        CalibrationStatistics.percentileNearestRank(sorted: sorted, fraction)
     }
 
     private static func average(_ values: [Double]) -> Double {
-        let finiteValues = values.filter(\.isFinite)
-        return finiteValues.isEmpty ? 0 : finiteValues.reduce(0, +) / Double(finiteValues.count)
+        CalibrationStatistics.finiteMean(values)
     }
 
     private static func finite(_ value: Double) -> Double {

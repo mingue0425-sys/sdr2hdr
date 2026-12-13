@@ -39,7 +39,7 @@
 
 ### A. 가치 높음, 위험 낮음 (병행 작업이 합쳐진 뒤 바로)
 
-1. **통계 helper 통합**: `percentile` 13벌, `median` 5벌, `correlation` 4벌. 단, 구현이 다릅니다(보간 vs 최근접 인덱스, Float vs Double, 빈 배열일 때 0 vs nil). 똑같은 것끼리만 묶고, 다른 것은 이름에 방식을 드러내기(`percentileNearest`, `percentileLinear`). Evaluation.swift, V2Metrics.swift가 포함되므로 scoring-parallel이 합쳐진 뒤. Tune 점수 비트 동일 확인 필수.
+1. ~~**통계 helper 통합**~~ → `refactor-stats`에서 함(아래 5장). 본문이 똑같은 것만 묶었고, 다른 것은 그대로 두고 차이를 5장에 적었습니다.
 2. **SHA-256 helper 통합**: 5벌. `ReproducibilityV2.sha256(url:)`(DatasetV2.swift)은 파일 전체를 메모리에 올리고, `V4DatasetIntegrity.sha256(url:)`은 1 MB씩 스트리밍합니다. 스트리밍 쪽 하나로 합치면 해시는 같고 큰 영상에서 메모리가 줄어듭니다.
 3. **JSON 쓰기 helper**: `writeJSON` 4벌이 조금씩 다릅니다(디렉터리 생성 여부, 비유한 실수에서 throw 여부). 옵션을 명시한 함수 하나로.
 4. **`PresetStudy.halton`을 공용 halton으로 연결**: 디블로킹 작업이 합쳐진 뒤.
@@ -77,3 +77,70 @@
    cmp a.json b.json
    ```
 5. 소스 해시가 바뀌므로 기존 freeze/seal 아티팩트와 비교하는 게이트는 새 소스 해시 기준으로 다시 만들어야 합니다(어떤 소스 변경에서도 마찬가지).
+
+## 5. refactor-stats: 통계 helper 정리 (A.1)
+
+작성: 2026-12-11. 기준: `refactor-structure`(dbb42b5)에 `scoring-parallel`(cfde5c7)을 합친 커밋(충돌 없음).
+Linux에서 컴파일러 없이 만들었습니다. 첫 빌드와 테스트는 Mac에서 합니다(5.4).
+
+### 5.1 한 일
+
+새 파일 `Sources/HDRCalibration/CalibrationStatistics.swift`(internal `enum CalibrationStatistics`)에 아래 함수를 두고, 본문이 똑같던 복사본을 지웠습니다.
+식, 부동소수 연산 순서, 빈 입력일 때 값은 원본을 그대로 옮겼습니다.
+
+| 공용 함수 | 대신한 복사본 |
+|---|---|
+| `sortedFinite`, `percentileNearestRank(sorted:_:)`, `percentileNearestRank([Double])` | `V2MetricsEvaluator.percentile`·`percentile(sorted:)`·`sortedFinite`, `V61ErrorAttributionMath.percentile`, V4LiveImport의 신뢰도 `percentile` 클로저 |
+| `percentileNearestRank([Float]) -> Float` | `Evaluation.swift`의 Float `percentile` (1089줄 근처) |
+| `finiteMean` | `V2MetricsEvaluator.average`(private), `V61ErrorAttributionMath.average` |
+| `clampedCorrelation([Float], [Float])` | `MatcherDiagnostics.correlation`, `V6TransferInvariantMatcher.correlation` (두 벌이 한 글자도 같았음) |
+| `confidenceQuantiles` | `Alignment.swift`의 `quantiles`, `MatcherDiagnostics.quantiles`(호출부 없던 private 복사본, 삭제) |
+| `upperMedian` (정렬 후 `count / 2`, 빈 배열 0) | MatcherDiagnostics `aggregateMetrics`의 `median`(빈 배열은 바로 위 guard로 막힘), RobustnessStudy의 `median` 클로저 |
+| `meanAbsLogError`, `percentileRegionError` | V6.1 `averageAbsLog`·`percentileRegionError`, V6.2 `meanAbsLog`·`percentileRegionError` |
+
+호출부를 거의 그대로 두려고 다음은 한 줄짜리 전달 함수로 남겼습니다: `V2MetricsEvaluator.percentile`·`percentile(sorted:)`·`sortedFinite`·`average`, `V61ErrorAttributionMath.average`·`percentile`(public API), Evaluation의 Float `percentile`, 두 `median` 클로저, V4LiveImport `percentile` 클로저.
+같은 타입에 같은 이름의 다른 오버로드가 있으면 모듈 함수가 가려지기 때문에 전역 함수 대신 `CalibrationStatistics.` 접두어를 씁니다.
+
+동작이 바뀌지 않는 이유가 따로 필요한 두 곳:
+- **V6.1 `percentileRegionError`의 미리 정렬 제거**: 원래 `reference.sorted()`를 넘겼지만 `percentile`이 다시 유한값만 걸러 정렬하므로 고르는 값의 집합과 순서가 같습니다. -0.0과 0.0 중 어느 쪽이 뽑히든 `low`/`high`는 비교에만 쓰여 결과가 같습니다. Python으로 NaN·inf·-0.0을 섞은 12,000회 모의 비교에서 차이 0.
+- **V4LiveImport 클로저**: 원래 식은 `max(…, 0)`이 없었지만 호출 인자가 0.1, 0.5, 0.9뿐이라 같은 인덱스입니다.
+
+검사:
+- `python3 -I scripts/refactor_stats_line_check.py HEAD~1 HEAD` (이 커밋 기준): 지운 120줄이 모두 새 파일에 그대로 있거나(이름만 바뀐 줄은 스크립트의 표에 명시), 호출부 18줄이 이름만 바뀌어 같은 파일에 다시 있음. 남는 3줄은 위의 V6.1 미리 정렬.
+- 새 테스트 `Tests/HDRCalibrationTests/CalibrationStatisticsTests.swift`: 지운 원본 복사본을 그대로 넣어 두고, NaN·inf·-0.0·중복·빈 배열이 섞인 68개 입력에서 공용 함수와 `bitPattern`이 같은지 비교합니다.
+- `verify_no_frozen_access.py` / `_test.py`: Linux에서 PASS.
+
+건드리지 않은 파일: Decode.swift, FrameIO.swift, MetadataProbe.swift, ProxyTemporalProvenance.swift, ProxyFrameCache.swift, V4DatasetAudit.swift(프록시 캐시 다이제스트 그대로), SDRToHDR.metal, 디블록·하이라이트 작업 파일(HDRProcessor, MetalContext, HDRConfiguration, PresetStudy, Models, HDRBenchmark, HDRSample, CalibrationTests.swift). 지금 원격의 deblock-*·highlight-recovery-metal·refactor-shader-lut 브랜치와 겹치는 파일은 없습니다.
+
+### 5.2 그대로 둔 것 (구현이 달라서)
+
+| 위치 | 다른 점 |
+|---|---|
+| `Evaluation.percentile([Double])` (260줄 근처, 채점 경로) | 빈 입력이 0이 아니라 NaN |
+| `RobustnessStudy.percentile([Float])` | 유한값을 거르지 않음 |
+| `Models.swift` `MetricVector.init(values:)` 안 `percentile` | 빈 입력 NaN. 디블록 작업 파일이라 미룸 |
+| `V4DatasetAudit.swift` 신뢰도 `percentile` 클로저 | 공용 함수와 같은 식이지만 프록시 캐시 다이제스트 대상이라 미룸(6. fourCC와 같은 커밋에) |
+| `HDRBenchmark/main.swift` `percentile` | 빈 입력 NaN, 유한값을 거르지 않음. 다른 타깃이고 디블록 작업 파일 |
+| `DarkSlope.median`, PresetStudy `familySummary`의 `median` | 짝수 개일 때 가운데 둘의 평균(진짜 중앙값). PresetStudy는 빈 입력 NaN |
+| `V6TransferInvariantMatcher.medianAbsolute` | Float, 절댓값 먼저 |
+| `V2MetricsEvaluator.correlation` | 평균은 유한값만, 합은 전체, [-1, 1]로 자름, 없으면 nil |
+| `Evaluation.correlation` | 평균에 유한값 거르기 없음, 분모 > 0, 자르지 않음, 없으면 nil |
+| `V61ErrorAttributionMath.pearson` | 유한 쌍만 남긴 뒤 계산, 자르지 않음, Spearman과 사유까지 담은 결과 구조체 |
+| HDRCore(HDRConfiguration 3벌, HDRDebug, HDRTemporalHistogramAttribution), HDRPlayer(PlayerMetrics, OverlayMetrics), 테스트의 RealMediaRegressionRunner | 다른 모듈. HDRCore는 실서비스 렌더 경로이고 HDRConfiguration은 작업 중 |
+
+다른 것을 합치려면 이름에 방식을 드러낸 새 함수(예: `percentileNearestRankOrNaN`, `pearsonClamped`)로 따로 두는 것이 안전합니다. 하나로 맞추면 점수가 바뀝니다.
+
+### 5.3 다음 후보
+
+- V4DatasetAudit 클로저와 HDRCore 쪽 정리는 각각 다이제스트 무효화 커밋, 디블록·하이라이트 합치기 뒤로.
+- A.2 SHA-256, A.3 writeJSON은 그대로 다음 순서.
+
+### 5.4 Mac 점검 목록 (refactor-stats)
+
+1. 빌드: `swift build`, `swift build -c release`. 새 경고가 없는지. 특히 `CalibrationStatistics`를 못 찾는다는 오류나, 같은 이름 오버로드 때문에 호출이 모호하다는 오류가 없는지.
+2. 새 테스트: `swift test --filter CalibrationStatisticsTests` 전부 통과.
+3. 이전 테스트: `swift test --filter ScoringParallelismTests`, 그리고 `swift test` 전체. ProxyFrameCache 다이제스트 테스트(e62fd2d6…)는 그대로 통과해야 합니다(다섯 파일 안 건드림).
+4. 줄 검사: `python3 -I scripts/refactor_stats_line_check.py HEAD~1 HEAD` 가 종료 코드 0 (이 브랜치의 끝 커밋 기준. 다른 커밋을 얹은 뒤에는 BASE/HEAD를 이 커밋 앞뒤로 지정).
+5. Tune 점수 비트 동일: 합친 커밋(refactor-structure + scoring-parallel, 이 브랜치의 첫 부모)과 이 브랜치 끝에서 평소 Tune 명령을 같은 매니페스트·시드로 돌려 4장의 jq 명령으로 비교. 점수와 후보 순위가 같아야 합니다. `SDR2HDR_SCORING_PARALLEL=0`과 기본값도 서로 같아야 합니다(`scripts/scoring-parallel-check.sh`).
+6. v6.1 attribution과 v6.2 adaptive를 아직 쓴다면 한 번씩 돌려 이전 결과 JSON과 같은지(지역 오차가 공용 함수로 바뀐 곳). 안 쓰면 2번 테스트로 충분합니다.
+7. 소스 해시는 바뀌므로 freeze/seal 비교 게이트는 새 해시 기준으로 다시 만들기(4장 5번과 같음).

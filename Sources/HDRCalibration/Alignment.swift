@@ -459,7 +459,7 @@ public enum TemporalAligner {
             bestVersusSecondMargin: bestScore - secondBest.score,
             perWindowOffsets: perWindowOffsets,
             offsetDriftSeconds: offsetDrift,
-            confidenceQuantiles: quantiles(rawConfidences),
+            confidenceQuantiles: CalibrationStatistics.confidenceQuantiles(rawConfidences),
             matcherConfigurationHash: try? matcherConfiguration.canonicalSHA256()
         )
     }
@@ -532,17 +532,6 @@ public enum TemporalAligner {
         )
     }
 
-    private static func quantiles(_ values: [Double]) -> V6ConfidenceQuantiles {
-        let sorted = values.sorted()
-        func value(_ fraction: Double) -> Double {
-            guard !sorted.isEmpty else { return 0 }
-            return sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction))]
-        }
-        return V6ConfidenceQuantiles(
-            minimum: value(0), p10: value(0.10), p25: value(0.25), p50: value(0.50),
-            p75: value(0.75), p90: value(0.90), maximum: value(1)
-        )
-    }
 }
 
 public enum SceneDetector {

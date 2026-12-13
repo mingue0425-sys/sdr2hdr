@@ -220,10 +220,7 @@ public enum RobustnessStudy {
                 let sdr = try await readFrames(sdrURL, pixelFormat: CalibrationPixelFormat.sdrNV12, limit: frameCount)
                 let count = min(sdr.count, referenceNits.count)
                 let frameStatistics = sdr.prefix(count).compactMap { LumaArtifactStatistics.measure($0.pixelBuffer) }
-                func median(_ values: [Double]) -> Double {
-                    let sorted = values.sorted()
-                    return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
-                }
+                func median(_ values: [Double]) -> Double { CalibrationStatistics.upperMedian(values) }
                 let statistics = LumaArtifactStatistics(
                     noiseSigma: median(frameStatistics.map(\.noiseSigma)),
                     blockiness: median(frameStatistics.map(\.blockiness)),

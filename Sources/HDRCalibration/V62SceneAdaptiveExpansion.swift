@@ -553,12 +553,12 @@ public enum V62SceneAdaptiveExpansionRunner {
             signedValues: diffuseIndices.map { signed[$0] },
             signedLogValues: diffuseIndices.map { logSigned[$0] }
         )
-        let luma = meanAbsLog(ref, gen)
+        let luma = CalibrationStatistics.meanAbsLogError(reference: ref, generated: gen)
         let absolute = V61ErrorAttributionMath.average((0..<count).map { abs(gen[$0] - ref[$0]) / 1_000 })
-        let midtone = percentileRegionError(ref, gen, lower: 0.10, upper: 0.90)
-        let diffuseWhite = percentileRegionError(ref, gen, lower: 0.75, upper: 0.95)
-        let highlight = percentileRegionError(ref, gen, lower: 0.90, upper: 1.00)
-        let shadow = percentileRegionError(ref, gen, lower: 0.00, upper: 0.10)
+        let midtone = CalibrationStatistics.percentileRegionError(reference: ref, generated: gen, lower: 0.10, upper: 0.90)
+        let diffuseWhite = CalibrationStatistics.percentileRegionError(reference: ref, generated: gen, lower: 0.75, upper: 0.95)
+        let highlight = CalibrationStatistics.percentileRegionError(reference: ref, generated: gen, lower: 0.90, upper: 1.00)
+        let shadow = CalibrationStatistics.percentileRegionError(reference: ref, generated: gen, lower: 0.00, upper: 0.10)
         let objective = weights.luminance * luma +
             weights.absoluteNits * absolute +
             weights.midtone * midtone +
@@ -572,31 +572,6 @@ public enum V62SceneAdaptiveExpansionRunner {
             highlightError: highlight,
             shadowError: shadow
         )
-    }
-
-    private static func meanAbsLog(_ reference: [Double], _ generated: [Double]) -> Double {
-        let count = min(reference.count, generated.count)
-        guard count > 0 else { return 0 }
-        return V61ErrorAttributionMath.average((0..<count).map {
-            abs(log((generated[$0] + 1) / (reference[$0] + 1)))
-        })
-    }
-
-    private static func percentileRegionError(
-        _ reference: [Double],
-        _ generated: [Double],
-        lower: Double,
-        upper: Double
-    ) -> Double {
-        let count = min(reference.count, generated.count)
-        guard count > 0 else { return 0 }
-        let low = V61ErrorAttributionMath.percentile(reference, lower)
-        let high = V61ErrorAttributionMath.percentile(reference, upper)
-        let indices = (0..<count).filter { reference[$0] >= low && reference[$0] <= high }
-        guard !indices.isEmpty else { return 0 }
-        return V61ErrorAttributionMath.average(indices.map {
-            abs(log((generated[$0] + 1) / (reference[$0] + 1)))
-        })
     }
 
     private static func fitParameters(

@@ -967,34 +967,15 @@ public enum V6MatcherDiagnostics {
         guard !metrics.isEmpty else {
             return Metrics(edge: 0, luma: 0, rank: 0, gradient: 0, localContrast: 0, multiScale: 0)
         }
-        func median(_ values: [Double]) -> Double {
-            let sorted = values.sorted()
-            return sorted[sorted.count / 2]
-        }
+        // `metrics` is not empty here, so the upper median never takes its
+        // empty-input branch.
+        func median(_ values: [Double]) -> Double { CalibrationStatistics.upperMedian(values) }
         return Metrics(
             edge: median(metrics.map(\.edge)), luma: median(metrics.map(\.luma)),
             rank: median(metrics.map(\.rank)), gradient: median(metrics.map(\.gradient)),
             localContrast: median(metrics.map(\.localContrast)),
             multiScale: median(metrics.map(\.multiScale))
         )
-    }
-
-    private static func correlation(_ lhs: [Float], _ rhs: [Float]) -> Double {
-        guard lhs.count == rhs.count, lhs.count > 1 else { return 0 }
-        let leftMean = Double(lhs.reduce(0, +)) / Double(lhs.count)
-        let rightMean = Double(rhs.reduce(0, +)) / Double(rhs.count)
-        var numerator = 0.0
-        var leftVariance = 0.0
-        var rightVariance = 0.0
-        for index in lhs.indices {
-            let left = Double(lhs[index]) - leftMean
-            let right = Double(rhs[index]) - rightMean
-            numerator += left * right
-            leftVariance += left * left
-            rightVariance += right * right
-        }
-        let denominator = sqrt(leftVariance * rightVariance)
-        return denominator > 1e-12 ? max(-1, min(1, numerator / denominator)) : 0
     }
 
     private static func temporalChangeCorrelation(_ pairs: [(FrameSample, FrameSample)]) -> Double {
@@ -1005,20 +986,9 @@ public enum V6MatcherDiagnostics {
             sdr.append(Float(FrameDescriptorBuilder.distance(pairs[index - 1].0.descriptor, pairs[index].0.descriptor)))
             hdr.append(Float(FrameDescriptorBuilder.distance(pairs[index - 1].1.descriptor, pairs[index].1.descriptor)))
         }
-        return correlation(sdr, hdr)
+        return CalibrationStatistics.clampedCorrelation(sdr, hdr)
     }
 
-    private static func quantiles(_ values: [Double]) -> V6ConfidenceQuantiles {
-        let sorted = values.sorted()
-        func value(_ fraction: Double) -> Double {
-            guard !sorted.isEmpty else { return 0 }
-            return sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction))]
-        }
-        return V6ConfidenceQuantiles(
-            minimum: value(0), p10: value(0.10), p25: value(0.25), p50: value(0.50),
-            p75: value(0.75), p90: value(0.90), maximum: value(1)
-        )
-    }
 
     private static func validSHA256(_ value: String) -> Bool {
         value.count == 64 && value.unicodeScalars.allSatisfy { scalar in

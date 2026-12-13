@@ -765,9 +765,10 @@ public enum V4LiveImporter {
         hdrMetadata: V4StreamMetadata
     ) -> V4AlignmentSummary {
         let confidences = result.matches.map(\.confidence).filter(\.isFinite).sorted()
+        // Only called with fractions in [0, 1], where this equals the
+        // former `min(count - 1, Int(Double(count - 1) * fraction))`.
         func percentile(_ fraction: Double) -> Double {
-            guard !confidences.isEmpty else { return 0 }
-            return confidences[min(confidences.count - 1, Int(Double(confidences.count - 1) * fraction))]
+            CalibrationStatistics.percentileNearestRank(sorted: confidences, fraction)
         }
         let offsets = result.matches.map { $0.hdrTimeSeconds - $0.sdrTimeSeconds }.filter(\.isFinite)
         let meanOffset = offsets.isEmpty ? 0 : offsets.reduce(0, +) / Double(offsets.count)
