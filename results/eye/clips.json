@@ -1,0 +1,13 @@
+{
+ "note": "Fixed clip list for blind A/B sessions (results/eye/README.md). Proposed 2026-12-14: the five deblock-eval crops, which are outside every split or Tune. Add Validation or outside-split clips up to 10-20; never Test windows. 'video' is the file name HDRPlayer shows, which is what the verdict log records.",
+ "clips": [
+  {"name": "sky-skyline", "video": "sdr_t60.mkv", "path": "data_video/sky-check/BN5dc3FbY3U/sdr_t60.mkv", "split": "outside", "look_at": "sky above the skyline, 1-21 s", "artifacts": ["banding", "blocks"]},
+  {"name": "sky-sunset", "video": "sdr_t600.mkv", "path": "data_video/sky-check/BN5dc3FbY3U/sdr_t600.mkv", "split": "outside", "look_at": "sunset gradient, 1-21 s (sky-clouds is the same file)", "artifacts": ["banding", "blocks", "flicker"]},
+  {"name": "tune-faces", "video": "OeDWcncRfwc_sdr_w40_10s.mp4", "path": "data_video/kchoreo-4k/OeDWcncRfwc/OeDWcncRfwc_sdr_w40_10s.mp4", "split": "tune", "look_at": "faces, texture loss", "artifacts": ["texture"]},
+  {"name": "tune-crowd", "video": "NGexPyAJgMA_sdr_w40_10s.mp4", "path": "data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_sdr_w40_10s.mp4", "split": "tune", "look_at": "crowd, dark gaps", "artifacts": ["texture", "blocks"]}
+ ],
+ "pairs": [
+  {"first": "calibrated-v10-youtube", "second": "calibrated-v6-youtube", "why": "record the 'v10 looks best' judgement; the player default is still v6"},
+  {"first": "calibrated-v10-youtube", "second": "calibrated-v9-youtube", "why": "the v10 report has no blind tallies yet"}
+ ]
+}
