@@ -37,6 +37,13 @@ the target, so only what the method adds shows up in e.
              added by recovery
   step       mean |e_t - e_{t-1}| (includes slow drift; for reference)
 
+  edge band flicker / accuracy   the motion-followed flicker and the
+             accuracy over highlight pixels (grown 2 px) not clipped in all
+             three channels: the partly clipped rim rebuilt pixel by pixel
+
+Methods named 'offline ...' (hr_offline.OfflineRecovery) see the whole
+sequence at once; see OFFLINE_RESULTS.md.
+
 Frames whose triple (t-1, t, t+1) spans a scene cut are left out of the
 flicker numbers; the 8 frames after each cut are reported on their own.
 """
@@ -51,6 +58,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hr_core as hr  # noqa: E402
 import hr_temporal as ht  # noqa: E402
+import hr_offline as ho  # noqa: E402
 import temporal_synth as ts  # noqa: E402
 
 ENGINES = {
@@ -96,6 +104,29 @@ def method_factory(name, engine):
         return Stateless(lambda s: ht.apply_stats(s, engine, ht.frame_stats(s, inside_pool='max', map_scale=4)))
     if name == 'per-frame 1/4, sub-pixel depth':
         return Stateless(lambda s: ht.apply_stats(s, engine, ht.frame_stats(s, subpixel_depth=True, map_scale=4)))
+    if name.startswith('offline'):
+        # offline (whole clip known): shot-bounded, both directions
+        kw = {}
+        rest = name[len('offline'):].strip()
+        if rest.startswith('1/4'):
+            kw['map_scale'] = 4
+            rest = rest[3:].strip()
+        for part in [p.strip() for p in rest.strip(', ').split(',') if p.strip()]:
+            if part == 'maps only':
+                kw['window'] = 0
+            elif part == 'gain only':
+                kw.update(smooth_maps=False, dome_window=0)
+            elif part.startswith('window '):
+                kw['window'] = int(part.split()[1])
+            elif part.startswith('sigma '):
+                kw['sigma'] = float(part.split()[1])
+            elif part.startswith('band '):
+                kw['gain_band'] = float(part.split()[1])
+            elif part == 'no reset':
+                kw.update(cut_stops=1e9, cut_clip_share=1e9)
+            else:
+                raise ValueError(part)
+        return ho.OfflineRecovery(engine, **kw)
     if name.startswith('temporal'):
         kw = {}
         rest = name[len('temporal'):].strip()
@@ -139,8 +170,12 @@ def run_job(args):
     make, n, noise, seed, cuts = ts.SEQUENCES[seq]
     E, NEAR, CORE, OBJ, PEAK, IDS, NAMES = [], [], [], [], [], [], []
     t0 = time.time()
-    for truth, ids, objects, sdr in ts.frames(seq):
-        if getattr(m, 'wants_clean', False):
+    seq_frames = list(ts.frames(seq))
+    outs = m.run([f[3] for f in seq_frames]) if hasattr(m, 'run') else None
+    for fi, (truth, ids, objects, sdr) in enumerate(seq_frames):
+        if outs is not None:
+            out = outs[fi]
+        elif getattr(m, 'wants_clean', False):
             out = m.step2(sdr, ts.synth.to_sdr(truth, noise_codes=0.0))
         else:
             out = m.step(sdr)
@@ -177,7 +212,7 @@ def run_job(args):
 
     acc = [float(np.abs(E[t][NEAR[t]]).mean()) for t in range(n) if NEAR[t].any()]
     rough_all, core_all, steps, obj_r, peak_r = [], [], [], [], []
-    mc_all, mc_core = [], []
+    mc_all, mc_core, mc_band = [], [], []
     yy, xx = np.mgrid[0:E.shape[1], 0:E.shape[2]].astype(float)
     for t in range(1, n - 1):
         if spans_cut(t):
@@ -203,6 +238,9 @@ def run_job(args):
         rmc = np.abs(E[t] - 0.5 * (ep + en))
         mmask = dilate(NEAR[t], 2)
         mc_all.append(rmc[mmask])
+        # edge band: highlight pixels (grown 2 px) that are not clipped in
+        # all three channels: the partly clipped rim, rebuilt per pixel
+        mc_band.append(rmc[mmask & ~CORE[t]])
         cpw = ht.bilinear_at(CORE[t - 1].astype(float), yy - bdy, xx - bdx)
         cnw = ht.bilinear_at(CORE[t + 1].astype(float), yy + fdy, xx + fdx)
         mcore = CORE[t] & (cpw > 0.99) & (cnw > 0.99)
@@ -223,6 +261,10 @@ def run_job(args):
                object_flicker=float(np.mean(obj_r)) if obj_r else 0.0,
                peak_flicker=float(np.mean(peak_r)) if peak_r else 0.0,
                step=float(np.mean(steps)))
+    B = np.concatenate(mc_band)
+    res.update(band_flicker=float(B.mean()), band_flicker_p99=float(np.percentile(B, 99)))
+    band_acc = [float(np.abs(E[t][NEAR[t] & ~CORE[t]]).mean()) for t in range(n) if (NEAR[t] & ~CORE[t]).any()]
+    res['band_accuracy'] = float(np.mean(band_acc))
     if mc_core:
         C = np.concatenate(mc_core)
         res.update(core_flicker=float(C.mean()), core_flicker_p99=float(np.percentile(C, 99)),
