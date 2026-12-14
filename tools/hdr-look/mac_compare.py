@@ -39,7 +39,7 @@ def clip_frames(clip, w, h, picks):
     sel = '+'.join(f'eq(n\\,{i})' for i in picks)
     vf = (f"select='{sel}',scale=in_color_matrix=bt2020:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,"
           'format=rgb48le')
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', clip, '-vf', vf, '-vsync', '0', '-f', 'rawvideo', '-'],
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', clip, '-vf', vf, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'],
                          check=True, capture_output=True).stdout
     a = np.frombuffer(raw, '<u2').reshape(-1, h, width, 3)[:, :, :w].astype(np.float64) / 65535.0
     return m.pq_decode(a) * 10000.0 / m.WHITE

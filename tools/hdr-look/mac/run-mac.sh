@@ -188,14 +188,21 @@ if want look; then
     name=$1; crop=$2; from=$3
     clip=$OUT/hdr-look/clips/$name-v10.mov
     echo "  $name: rendering $LOOK_SECONDS s with the engine"
-    if (cd "$WT" && "$SAMPLE" --source-study "$OUT/hdr-look/clips/$name-study.json" --input "$CAMINANDES" \
+    # mac_compare.py lives in this script's branch: take the newest one, so a rerun on an older worktree gets fixes
+    git show "$REMOTE/$LOOK_BRANCH:tools/hdr-look/mac_compare.py" > "$WT/tools/hdr-look/mac_compare.py" 2>/dev/null || true
+    if ! (cd "$WT" && "$SAMPLE" --source-study "$OUT/hdr-look/clips/$name-study.json" --input "$CAMINANDES" \
           --crop "$crop" --from "$from" --seconds "$LOOK_SECONDS" --preset "$PRESET" --on-deblock 0 --clip "$clip") \
-          > "$LOGS/look-$name.log" 2>&1 &&
-       (cd "$WT" && python3 -I tools/hdr-look/mac_compare.py "$clip" "$CAMINANDES" "$crop" --from "$from" \
+          > "$LOGS/look-$name.log" 2>&1; then
+      fail_step "look $name (engine render)" "$LOGS/look-$name.log"
+      tail -5 "$LOGS/look-$name.log" | sed 's/^/    /' | tee -a "$SUMMARY"
+    elif ! (cd "$WT" && python3 -I tools/hdr-look/mac_compare.py "$clip" "$CAMINANDES" "$crop" --from "$from" \
           --frames "$frames" --headroom "$HEADROOM" --strengths "$strengths" --name "$name" --out "$OUT/hdr-look") \
           >> "$LOGS/look-$name.log" 2>&1; then
+      fail_step "look $name (comparison, after a good render)" "$LOGS/look-$name.log"
+      tail -5 "$LOGS/look-$name.log" | sed 's/^/    /' | tee -a "$SUMMARY"
+    else
       tail -4 "$LOGS/look-$name.log" | sed 's/^/    /' | tee -a "$SUMMARY"
-    else fail_step "look $name" "$LOGS/look-$name.log"; fi
+    fi
   done
   note "- previews: $OUT/hdr-look/*_preview_H$HEADROOM.png (left to right: SDR, then each strength)"
 fi
