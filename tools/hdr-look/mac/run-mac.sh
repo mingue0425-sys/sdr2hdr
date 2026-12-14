@@ -19,6 +19,7 @@
 #   bash run-mac.sh                    full run (several hours, most of it the sky-clip measures)
 #   QUICK=1 bash run-mac.sh            short version of everything (try this first; under an hour)
 #   STEPS="check setup build headroom look view" bash run-mac.sh     only the hdr-look part
+#   OUT=.build/mac-run/<time> STEPS="look view" bash run-mac.sh       redo some steps of an earlier run (same worktree)
 set -euo pipefail
 
 # ---- settings (change by setting them in front of the command, e.g. QUICK=1 bash run-mac.sh) -------------------
@@ -32,6 +33,7 @@ LOOK_BRANCH=${LOOK_BRANCH:-upgrade-hdr-look}
 METRICS_BRANCH=${METRICS_BRANCH:-upgrade-metrics}
 FIT_STRENGTHS=${FIT_STRENGTHS:-"0 0.5 0.75"}                         # 0 = today's look
 HEADROOM=${HEADROOM:-}                                               # empty = measure it (step headroom), else e.g. 2.0
+DEBLOCK=${DEBLOCK:-64}                                               # compared panel of the sky clips: 64, 128, 64t or 128t (t = temporal)
 TEST_FILTER=${TEST_FILTER:-}                                         # empty = all Swift tests; e.g. HeadroomFitTests
 # Sky clips for the metrics steps (only on your Mac, not in git). Missing files are skipped, not an error.
 SKY_DIR=${SKY_DIR:-$REPO/data_video/sky-check/BN5dc3FbY3U}
@@ -59,6 +61,9 @@ fail_step() { note "- $1: FAILED (see $2)"; }
 
 mkdir -p "$OUT" "$LOGS"
 cd "$REPO"
+# Keep the terminal for the view step only (fd 3). Every other step reads /dev/null, so ffmpeg (run inside the
+# Python tools) can never switch the terminal to raw mode or eat typed keys; that left Enter doing nothing before.
+exec 3<&0 < /dev/null
 [ -f "$SUMMARY" ] && echo >> "$SUMMARY"   # a rerun with the same OUT adds to the summary
 {
   echo "# sdr2hdr Mac run $STAMP"
@@ -139,7 +144,13 @@ fi
 # ---- test -----------------------------------------------------------------------------------------------------------
 if want test; then
   say "test: Swift tests${TEST_FILTER:+ ($TEST_FILTER)} and the Python hdr-look tests"
-  if swiftpm test ${TEST_FILTER:+--filter "$TEST_FILTER"} > "$LOGS/swift-test.log" 2>&1; then
+  # testHoldOffMatchesPreChangeGolden reads golden files that only exist under .build/tmp of a checkout that
+  # recorded them; copy yours into the worktree, or skip that one test when there are none.
+  skip=""
+  if [ -d "$REPO/.build/tmp/broad-surface-golden" ]; then
+    mkdir -p "$WT/.build/tmp" && cp -R "$REPO/.build/tmp/broad-surface-golden" "$WT/.build/tmp/"
+  else skip="testHoldOffMatchesPreChangeGolden"; note "- swift test: skipping $skip (no golden files in $REPO/.build/tmp)"; fi
+  if swiftpm test ${TEST_FILTER:+--filter "$TEST_FILTER"} ${skip:+--skip "$skip"} > "$LOGS/swift-test.log" 2>&1; then
     note "- swift test: passed ($(grep -Eo 'Executed [0-9]+ tests?' "$LOGS/swift-test.log" | tail -1))"
   else
     fail_step "swift test" "$LOGS/swift-test.log"
@@ -160,6 +171,8 @@ if want headroom && [ -z "$HEADROOM" ]; then
   if [ -n "$HEADROOM" ]; then note "- measured EDR headroom (median over the playback): $HEADROOM"
   else note "- headroom: not read (no headroom-fit lines in $LOGS/headroom.log; EDR may be off). Using 2.0"; fi
 fi
+# a rerun with the same OUT and without the headroom step reuses the earlier measurement
+if [ -z "$HEADROOM" ] && [ -s "$OUT/headroom.txt" ]; then HEADROOM=$(cat "$OUT/headroom.txt"); fi
 HEADROOM=${HEADROOM:-2.0}
 echo "$HEADROOM" > "$OUT/headroom.txt"
 
@@ -169,13 +182,14 @@ if want look; then
   mkdir -p "$OUT/hdr-look/clips"
   strengths=$(echo "$FIT_STRENGTHS" | tr ' ' ',')
   frames=$(awk -v s="$LOOK_SECONDS" 'BEGIN {print int(s * 50)}')
-  for spec in "snow 1408,792,1024,576 30" "title-sky 2600,1450,1024,576 26" "dark-sky 1400,420,1024,576 24"; do
+  # crops start on the 32-pixel grid (HDRSample requires it)
+  for spec in "snow 1408,800,1024,576 30" "title-sky 2592,1440,1024,576 26" "dark-sky 1408,416,1024,576 24"; do
     set -- $spec
     name=$1; crop=$2; from=$3
     clip=$OUT/hdr-look/clips/$name-v10.mov
     echo "  $name: rendering $LOOK_SECONDS s with the engine"
     if (cd "$WT" && "$SAMPLE" --source-study "$OUT/hdr-look/clips/$name-study.json" --input "$CAMINANDES" \
-          --crop "$crop" --from "$from" --seconds "$LOOK_SECONDS" --preset "$PRESET" --clip "$clip") \
+          --crop "$crop" --from "$from" --seconds "$LOOK_SECONDS" --preset "$PRESET" --on-deblock 0 --clip "$clip") \
           > "$LOGS/look-$name.log" 2>&1 &&
        (cd "$WT" && python3 -I tools/hdr-look/mac_compare.py "$clip" "$CAMINANDES" "$crop" --from "$from" \
           --frames "$frames" --headroom "$HEADROOM" --strengths "$strengths" --name "$name" --out "$OUT/hdr-look") \
@@ -194,18 +208,18 @@ if want metrics || want flicker; then
   if [ ! -d "$SKY_DIR" ]; then note "- metrics/flicker: skipped, no sky clips at $SKY_DIR (set SKY_DIR)"; fi
 fi
 if want metrics && [ -d "$SKY_DIR" ]; then
-  say "metrics: v10 off | V-64 clips ($CLIP_SECONDS s each) and full-resolution artifact metrics"
+  say "metrics: v10 off | deblock-$DEBLOCK clips ($CLIP_SECONDS s each) and full-resolution artifact metrics"
   for spec in "${SKY_SPECS[@]}"; do
     set -- $spec; name=$1; src=$2; crop=$3
     [ -f "$SKY_DIR/$src" ] || { note "- metrics $name: skipped, $SKY_DIR/$src missing"; continue; }
-    clip=$OUT/metrics/clips/$name-off-vs-v64-v10.mov
+    clip=$OUT/metrics/clips/$name-off-vs-$DEBLOCK-v10.mov
     echo "  $name: rendering (10-30 min for 20 s)"
     if (cd "$WT" && "$SAMPLE" --source-study "$OUT/metrics/$name-v10-study.json" --input "$SKY_DIR/$src" \
-          --crop "$crop" --from 1 --seconds "$CLIP_SECONDS" --on-deblock 64 --deblock-gate gradient \
+          --crop "$crop" --from 1 --seconds "$CLIP_SECONDS" --on-deblock "$DEBLOCK" --deblock-gate gradient \
           --preset "$PRESET" --clip "$clip") > "$LOGS/metrics-$name-render.log" 2>&1; then :; else
       fail_step "render $name" "$LOGS/metrics-$name-render.log"; continue; fi
     for kind in v10 v6; do
-      c=$clip; [ $kind = v6 ] && c=$OLD_CLIPS/$name-off-vs-v64.mov
+      c=$clip; [ $kind = v6 ] && { [ "$DEBLOCK" = 64 ] || continue; c=$OLD_CLIPS/$name-off-vs-v64.mov; }
       [ -f "$c" ] || continue
       if python3 -I "$TOOLS/artifact-metrics/artifact_metrics.py" "$c" "$SKY_DIR/$src" "$crop" --from 1 \
            --frames "$METRIC_FRAMES" --json "$OUT/metrics/$name-$kind-metrics.json" > "$LOGS/metrics-$name-$kind.log" 2>&1; then
@@ -220,7 +234,7 @@ if want flicker && [ -d "$SKY_DIR" ]; then
     set -- $spec; name=$1; src=$2; crop=$3
     [ -f "$SKY_DIR/$src" ] || continue
     for kind in v10 v6; do
-      c=$OUT/metrics/clips/$name-off-vs-v64-v10.mov; [ $kind = v6 ] && c=$OLD_CLIPS/$name-off-vs-v64.mov
+      c=$OUT/metrics/clips/$name-off-vs-$DEBLOCK-v10.mov; [ $kind = v6 ] && { [ "$DEBLOCK" = 64 ] || continue; c=$OLD_CLIPS/$name-off-vs-v64.mov; }
       [ -f "$c" ] || continue
       if python3 -I "$TOOLS/deblock-reference/flicker_mc.py" "$c" "$SKY_DIR/$src" "$crop" --from 1 \
            --frames "$METRIC_FRAMES" --json "$OUT/metrics/$name-$kind-flicker.json" > "$LOGS/flicker-$name-$kind.log" 2>&1; then
@@ -232,11 +246,13 @@ fi
 
 # ---- view: blind viewing of the fit strengths -------------------------------------------------------------------
 if want view; then
-  if [ ! -t 0 ]; then note "- view: skipped (needs a terminal to type scores)"; else
+  if [ ! -t 3 ]; then note "- view: skipped (needs a terminal to type scores)"; else
+    stty sane <&3 2>/dev/null || true   # undo any raw mode an earlier tool left behind
     say "view: blind viewing of fit strengths ($FIT_STRENGTHS) in HDRPlayer"
     echo "Each version plays ${VIEW_SECONDS} s, shown only by number. After each one, type a score 1-5"
     echo "(5 = looks most like HDR and still natural). Press Enter to start, or type s and Enter to skip."
-    read -r go
+    go=""; read -r go <&3 || go=s
+    case "$go" in s|S|ㄴ) go=s ;; esac   # ㄴ = the s key with the Korean input source
     if [ "$go" = s ]; then note "- view: skipped"; else
       mkdir -p "$OUT/view"
       order=$(python3 -c 'import random,sys; a=sys.argv[1:]; random.shuffle(a); print(" ".join(a))' $FIT_STRENGTHS)
@@ -248,7 +264,9 @@ if want view; then
         SDR2HDR_HEADROOM_FIT=$s "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for "$VIEW_SECONDS" \
           < /dev/null > "$LOGS/view-$i.log" 2>&1 || true
         score=""
-        while ! echo "$score" | grep -Eq '^[1-5]$'; do read -r -p "  score for version $i (1-5): " score; done
+        while ! echo "$score" | grep -Eq '^[1-5]$'; do
+          printf '  score for version %s (1-5): ' "$i"; read -r score <&3 || { echo; echo "no input; stopping" >&2; exit 1; }
+        done
         echo "$i $s $score" >> "$OUT/view/scores.txt"
       done
       note "- view (number, strength, score):"
