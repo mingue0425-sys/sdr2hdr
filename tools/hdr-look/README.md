@@ -87,13 +87,13 @@ sdr2hdr 체크아웃 폴더에서 터미널에 붙여 넣으세요. 처음에는
 
 ```sh
 git fetch origin +refs/heads/upgrade-hdr-look:refs/remotes/origin/upgrade-hdr-look
-git show origin/upgrade-hdr-look:tools/hdr-look/mac/run-mac.sh > /tmp/sdr2hdr-run-mac.sh && QUICK=1 bash /tmp/sdr2hdr-run-mac.sh
+git show origin/upgrade-hdr-look:tools/hdr-look/mac/run-mac.sh > /tmp/sdr2hdr-run-mac.sh && ROUND=fit QUICK=1 bash /tmp/sdr2hdr-run-mac.sh
 ```
 
 하는 일(순서대로, `STEPS`로 고를 수 있음):
 
 1. `check`: git, swift, python3(numpy, Pillow), ffmpeg가 있는지 봅니다. 없으면 설치 방법만 알려 주고 멈춥니다(설치하지 않음).
-2. `setup`: upgrade-hdr-look과 upgrade-metrics를 받아 오고, `.build/mac-run/<시각>/worktree`에 **새 로컬 브랜치**(`mac-run/hdr-look-<시각>`)로 작업 폴더를 만든 뒤 `headroom-fit.patch`를 적용합니다. 지금 체크아웃, main, integration은 그대로이고 push는 없습니다.
+2. `setup`: upgrade-hdr-look과 upgrade-metrics를 받아 오고, `.build/mac-run/<시각>/worktree`에 **새 로컬 브랜치**(`mac-run/<ROUND>-<시각>`)로 작업 폴더를 만든 뒤 패치(`ROUND=fit`이면 `headroom-fit.patch`, 기본은 `highlights.patch`)를 적용합니다. 지금 체크아웃, main, integration은 그대로이고 push는 없습니다.
 3. `build`, `test`: HDRSample과 HDRPlayer 릴리스 빌드, Swift 테스트 전체(`TEST_FILTER`로 줄일 수 있음), Python 테스트.
 4. `headroom`: 플레이어 창이 15초 열렸다 닫히며 이 화면의 지금 EDR 여유(H)를 읽습니다. 평소 보는 밝기로 두세요.
 5. `look`: Caminandes 세 곳(눈밭, 제목 하늘, 어두운 하늘)을 실제 엔진으로 v10 렌더하고, Python 모델과 얼마나 같은지, 그리고 fit 0 / 0.5 / 0.75에서의 숫자와 미리보기 그림을 만듭니다.
@@ -107,3 +107,36 @@ git show origin/upgrade-hdr-look:tools/hdr-look/mac/run-mac.sh > /tmp/sdr2hdr-ru
 플레이어에서 따로 보려면 빌드된 작업 폴더에서: `SDR2HDR_HEADROOM_FIT=0.75 .build/release/HDRPlayer 영상.mp4 --preset calibrated-v10-youtube` (0이나 변수 없음 = 지금과 같음).
 
 클라우드에서는 Swift를 빌드할 수 없어 패치는 컴파일해 보지 못했습니다. 스크립트 흐름은 가짜 swift로 끝까지 돌려 확인했습니다. 빌드가 실패하면 스크립트가 멈추고 로그 위치를 알려 줍니다.
+
+## 2차: 중간톤은 그대로, 하이라이트만 키우기 (`highlights.py`, `highlights.patch`)
+
+맥 블라인드 점수(지금 v10 4점, fit 0.5 3점, fit 0.75 2점)로 화면 전체를 낮추는 방향은 버렸습니다. 이번 후보들은 v10의 중간톤을 그대로 두고, 주변보다 밝은 곳과 밝은 영역 안의 질감만 화면 여유(H)까지 씁니다. 모두 표시 단계(Presentation.metal)에서만 동작하고, 변수(`SDR2HDR_HIGHLIGHTS`)가 없거나 `off`이면 지금과 같습니다.
+
+- `pop`: 주변보다 확실히 밝고 충분히 밝은 점(조명, 반사, 빛나는 가장자리)에 최대 1스톱을 더 준 뒤 기존 어깨 곡선을 지납니다.
+- `detail`: 밝은 영역(주변 평균 0.7 이상) 안에서는 어깨 곡선을 주변 평균에만 걸고 세부 대비를 되돌려, 눈밭과 구름 질감이 덜 납작해집니다.
+- `pop+detail`: 둘 다.
+- `shoulder3`: 어깨 곡선이 v10 최고값 5.38 대신 3.0까지만 화면에 맞춥니다(그 위는 잘림).
+
+클라우드 결과 (Caminandes 15장, H = 2):
+
+| 후보 | 중간값 변화(스톱) | 중간톤 픽셀 중 바뀐 비율 | 밝기 폭 p99.5/p50 (스톱) | 밝은 곳 질감 (SDR 대비) |
+|---|---|---|---|---|
+| v10 지금 | 0 | 0 | 1.07 | 1.04 |
+| pop | +0.02 | 1.1% | 1.26 | 1.15 |
+| detail | 0.00 | 0.7% | 1.28 | 1.33 |
+| pop+detail | +0.02 | 1.8% | 1.33 | 1.44 |
+| shoulder3 | +0.02 | 0 | 1.16 | 1.13 |
+
+SDR의 밝기 폭은 1.11이라, 지금 v10은 밝은 쪽이 SDR보다 오히려 좁습니다. 어두운 하늘 크롭은 하이라이트가 없는 매끈한 하늘이라 어느 후보도 바꾸지 않습니다. 프레임 사이 변화는 v10 대비 1~3% 늘어납니다. 그림: `results/hdr-look/highlights_preview_H2.png`, `highlights_crops_H2.png`.
+
+맥에서 비교하기 (기본 `ROUND=highlights`: check, setup, build, test, headroom, view):
+
+```sh
+cd /Volumes/game/sdr2hdr
+git fetch origin +refs/heads/upgrade-hdr-look:refs/remotes/origin/upgrade-hdr-look
+git show origin/upgrade-hdr-look:tools/hdr-look/mac/run-mac.sh > /tmp/sdr2hdr-run-mac.sh && bash /tmp/sdr2hdr-run-mac.sh
+```
+
+view 단계는 `VIEW_LOOKS="off pop detail pop+detail shoulder3"`를 섞은 순서로 40초씩 보여 주고 1~5점을 받습니다. 요약에는 각 번호가 실제로 어떤 모양으로 재생됐는지(플레이어 로그의 `highlights mode=... base=yes`)도 적힙니다. 1차(fit)를 다시 돌리려면 `ROUND=fit`.
+
+클라우드에서는 Swift와 Metal을 빌드할 수 없어 `highlights.patch`는 컴파일해 보지 못했습니다. Python 모델(`highlights.py`)과 같은 식으로 옮겼고, 맥의 `test` 단계에서 `HighlightLookTests`(회색은 그대로, 작은 밝은 점만 밝아짐)가 확인합니다.

@@ -60,6 +60,18 @@ class Looks(unittest.TestCase):
             y = (L.present(out, kind, 2.0) @ m.L2020)[4]
             self.assertTrue(np.all(np.diff(y) >= -1e-6), kind)
 
+    def test_highlights_keep_midtones(self):
+        import highlights as HL
+        rgb = np.full((144, 256, 3), 0.3)
+        rgb[72:74, 128:130] = 0.9                               # a small bright spot, as in HighlightLookTests.swift
+        off = HL.present(rgb, 'v10') @ m.L2020
+        for kind in HL.CANDIDATES:
+            y = HL.present(rgb, kind) @ m.L2020
+            self.assertAlmostEqual(float(y[20, 20]), float(off[20, 20]), places=6, msg=kind)
+            self.assertLessEqual(float(y.max()), HL.H + 1e-6, kind)
+        for kind in ('pop', 'pop+detail'):
+            self.assertGreater(float((HL.present(rgb, kind) @ m.L2020)[72, 128]), 1.3, kind)
+
 
 if __name__ == '__main__':
     unittest.main()

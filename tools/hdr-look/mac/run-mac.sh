@@ -1,6 +1,13 @@
 #!/bin/bash
 # sdr2hdr: the Mac-side steps of the recent cloud studies, in one run.
 #
+# ROUND picks the experiment (default highlights):
+#   highlights   v10's midtones stay exactly as they are; only highlights get more room on this screen. Builds with
+#                tools/hdr-look/highlights.patch (SDR2HDR_HIGHLIGHTS=off|pop|detail|pop+detail|shoulder3, default
+#                off), then a blind viewing of today's v10 against the new looks. Default steps:
+#                check setup build test headroom view
+#   fit          the earlier round: headroom-fit patch, fit strengths 0 / 0.5 / 0.75 (all steps below)
+#
 #   hdr-look (this branch)   build with the headroom-fit patch, measure this screen's EDR headroom, render v10 with
 #                            the real engine and compare it with the Python port, previews at fit 0 / 0.5 / 0.75,
 #                            then an optional blind viewing of the three strengths in HDRPlayer
@@ -16,9 +23,9 @@
 # It deletes nothing. Everything it writes is under OUT (default .build/mac-run/<time>/ in your checkout).
 #
 # Run from your sdr2hdr checkout:
-#   bash run-mac.sh                    full run (several hours, most of it the sky-clip measures)
-#   QUICK=1 bash run-mac.sh            short version of everything (try this first; under an hour)
-#   STEPS="check setup build headroom look view" bash run-mac.sh     only the hdr-look part
+#   bash run-mac.sh                    highlights round: build, tests, then the blind viewing (about 30-60 min)
+#   ROUND=fit bash run-mac.sh          the earlier fit round, full (several hours, most of it the sky-clip measures)
+#   ROUND=fit QUICK=1 bash run-mac.sh  short version of the fit round
 #   OUT=.build/mac-run/<time> STEPS="look view" bash run-mac.sh       redo some steps of an earlier run (same worktree)
 set -euo pipefail
 
@@ -26,12 +33,19 @@ set -euo pipefail
 REPO=${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}   # your sdr2hdr checkout
 STAMP=$(date +%Y%m%d-%H%M%S)
 OUT=${OUT:-$REPO/.build/mac-run/$STAMP}                              # all results go here
-STEPS=${STEPS:-"check setup build test headroom look metrics flicker view"}
+ROUND=${ROUND:-highlights}                                           # highlights or fit (see the top)
+case "$ROUND" in
+  highlights) d_steps="check setup build test headroom view"; PATCH_NAME=highlights ;;
+  fit) d_steps="check setup build test headroom look metrics flicker view"; PATCH_NAME=headroom-fit ;;
+  *) echo "ROUND must be highlights or fit (got $ROUND)" >&2; exit 1 ;;
+esac
+STEPS=${STEPS:-$d_steps}
 QUICK=${QUICK:-0}                                                    # 1 = short clips and fewer frames
 REMOTE=${REMOTE:-origin}
 LOOK_BRANCH=${LOOK_BRANCH:-upgrade-hdr-look}
 METRICS_BRANCH=${METRICS_BRANCH:-upgrade-metrics}
-FIT_STRENGTHS=${FIT_STRENGTHS:-"0 0.5 0.75"}                         # 0 = today's look
+FIT_STRENGTHS=${FIT_STRENGTHS:-"0 0.5 0.75"}                         # fit round; 0 = today's look
+VIEW_LOOKS=${VIEW_LOOKS:-"off pop detail pop+detail shoulder3"}      # highlights round; off = today's v10
 HEADROOM=${HEADROOM:-}                                               # empty = measure it (step headroom), else e.g. 2.0
 DEBLOCK=${DEBLOCK:-64}                                               # compared panel of the sky clips: 64, 128, 64t or 128t (t = temporal)
 TEST_FILTER=${TEST_FILTER:-}                                         # empty = all Swift tests; e.g. HeadroomFitTests
@@ -40,7 +54,7 @@ SKY_DIR=${SKY_DIR:-$REPO/data_video/sky-check/BN5dc3FbY3U}
 OLD_CLIPS=${OLD_CLIPS:-$REPO/.build/tmp/deblock-eval/clips}          # existing v6 off | V-64 clips, if any
 # Video for the headroom measurement and the blind viewing; default is the Caminandes short in the repository.
 VIEW_VIDEO=${VIEW_VIDEO:-}
-VIEW_SECONDS=${VIEW_SECONDS:-40}                                     # how long each strength plays
+VIEW_SECONDS=${VIEW_SECONDS:-40}                                     # how long each version plays
 PRESET=${PRESET:-calibrated-v10-youtube}
 
 if [ "$QUICK" = 1 ]; then d_clip=5; d_frames=300; d_look=2; else d_clip=20; d_frames=1200; d_look=4; fi
@@ -52,7 +66,7 @@ WT=$OUT/worktree
 TOOLS=$OUT/tools
 LOGS=$OUT/logs
 SUMMARY=$OUT/SUMMARY.md
-LOCAL_BRANCH=mac-run/hdr-look-$STAMP
+LOCAL_BRANCH=mac-run/$ROUND-$STAMP
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 note() { printf '%s\n' "$*" | tee -a "$SUMMARY"; }
@@ -70,7 +84,7 @@ exec 3<&0 < /dev/null
   echo
   echo "- checkout: $REPO (current branch $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown), left as is)"
   echo "- worktree: $WT"
-  echo "- quick: $QUICK, steps: $STEPS"
+  echo "- round: $ROUND, quick: $QUICK, steps: $STEPS"
   echo
 } >> "$SUMMARY"
 
@@ -105,13 +119,13 @@ if want setup; then
     "+refs/heads/$METRICS_BRANCH:refs/remotes/$REMOTE/$METRICS_BRANCH"
   if [ -e "$WT" ]; then echo "$WT already exists; set OUT to a new folder" >&2; exit 1; fi
   git worktree add -b "$LOCAL_BRANCH" "$WT" "$REMOTE/$LOOK_BRANCH"
-  (cd "$WT" && git apply --check tools/hdr-look/headroom-fit.patch) ||
-    { echo "the headroom-fit patch does not apply to $REMOTE/$LOOK_BRANCH; nothing else was changed" >&2; exit 1; }
-  (cd "$WT" && git apply tools/hdr-look/headroom-fit.patch &&
+  (cd "$WT" && git apply --check "tools/hdr-look/$PATCH_NAME.patch") ||
+    { echo "the $PATCH_NAME patch does not apply to $REMOTE/$LOOK_BRANCH; nothing else was changed" >&2; exit 1; }
+  (cd "$WT" && git apply "tools/hdr-look/$PATCH_NAME.patch" &&
      git add -A Sources Tests &&
      git -c user.name="sdr2hdr mac-run" -c user.email="mac-run@localhost" commit -q --no-verify \
-       -m "experiment: headroom fit in the presentation pass (SDR2HDR_HEADROOM_FIT, default off)")
-  note "- headroom-fit patch: applied and committed on $LOCAL_BRANCH (local only)"
+       -m "experiment: $PATCH_NAME patch in the presentation pass (off unless its environment variable is set)")
+  note "- $PATCH_NAME patch: applied and committed on $LOCAL_BRANCH (local only)"
   mkdir -p "$TOOLS/artifact-metrics" "$TOOLS/deblock-reference"
   git show "$REMOTE/$METRICS_BRANCH:tools/artifact-metrics/artifact_metrics.py" > "$TOOLS/artifact-metrics/artifact_metrics.py"
   git show "$REMOTE/$METRICS_BRANCH:tools/deblock-reference/flicker_mc.py" > "$TOOLS/deblock-reference/flicker_mc.py"
@@ -128,7 +142,7 @@ mkdir -p "$WT/.build/tmp"
 
 # ---- build ----------------------------------------------------------------------------------------------------------
 if want build; then
-  say "build: HDRSample and HDRPlayer (release, with the headroom-fit patch)"
+  say "build: HDRSample and HDRPlayer (release, with the $PATCH_NAME patch)"
   ok=1
   for product in HDRSample HDRPlayer; do
     if ! swiftpm build -c release --product "$product" > "$LOGS/build-$product.log" 2>&1; then ok=0; fi
@@ -165,11 +179,13 @@ fi
 if want headroom && [ -z "$HEADROOM" ]; then
   say "headroom: HDRPlayer plays ${VIEW_VIDEO##*/} for 15 s to read this screen's EDR headroom"
   echo "A player window opens and closes by itself. Keep the brightness where you normally watch."
-  SDR2HDR_HEADROOM_FIT=0.75 "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for 15 < /dev/null > "$LOGS/headroom.log" 2>&1 || true
+  # both patches log display=<headroom> while their variable is set (off / 0 changes nothing on screen)
+  if [ "$ROUND" = highlights ]; then lookvar=SDR2HDR_HIGHLIGHTS; lookval=off; else lookvar=SDR2HDR_HEADROOM_FIT; lookval=0.75; fi
+  env "$lookvar=$lookval" "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for 15 < /dev/null > "$LOGS/headroom.log" 2>&1 || true
   HEADROOM=$(grep -Eo 'display=[0-9.]+' "$LOGS/headroom.log" | cut -d= -f2 | sort -n |
              awk '{a[NR]=$1} END {if (NR) print a[int((NR+1)/2)]}' || true)
   if [ -n "$HEADROOM" ]; then note "- measured EDR headroom (median over the playback): $HEADROOM"
-  else note "- headroom: not read (no headroom-fit lines in $LOGS/headroom.log; EDR may be off). Using 2.0"; fi
+  else note "- headroom: not read (no display= lines in $LOGS/headroom.log; EDR may be off). Using 2.0"; fi
 fi
 # a rerun with the same OUT and without the headroom step reuses the earlier measurement
 if [ -z "$HEADROOM" ] && [ -s "$OUT/headroom.txt" ]; then HEADROOM=$(cat "$OUT/headroom.txt"); fi
@@ -177,7 +193,9 @@ HEADROOM=${HEADROOM:-2.0}
 echo "$HEADROOM" > "$OUT/headroom.txt"
 
 # ---- look: real engine output vs the Python port, previews per strength --------------------------------------------
-if want look; then
+if want look && [ "$ROUND" = highlights ]; then
+  note "- look: the fit previews belong to ROUND=fit; the highlight looks were measured in the cloud (tools/hdr-look/highlights.py)"
+elif want look; then
   say "look: v10 clips of three Caminandes crops, then previews at fit $FIT_STRENGTHS, headroom $HEADROOM"
   mkdir -p "$OUT/hdr-look/clips"
   strengths=$(echo "$FIT_STRENGTHS" | tr ' ' ',')
@@ -255,20 +273,21 @@ fi
 if want view; then
   if [ ! -t 3 ]; then note "- view: skipped (needs a terminal to type scores)"; else
     stty sane <&3 2>/dev/null || true   # undo any raw mode an earlier tool left behind
-    say "view: blind viewing of fit strengths ($FIT_STRENGTHS) in HDRPlayer"
+    if [ "$ROUND" = highlights ]; then versions=$VIEW_LOOKS; viewvar=SDR2HDR_HIGHLIGHTS; else versions=$FIT_STRENGTHS; viewvar=SDR2HDR_HEADROOM_FIT; fi
+    say "view: blind viewing of $versions in HDRPlayer"
     echo "Each version plays ${VIEW_SECONDS} s, shown only by number. After each one, type a score 1-5"
     echo "(5 = looks most like HDR and still natural). Press Enter to start, or type s and Enter to skip."
     go=""; read -r go <&3 || go=s
     case "$go" in s|S|ㄴ) go=s ;; esac   # ㄴ = the s key with the Korean input source
     if [ "$go" = s ]; then note "- view: skipped"; else
       mkdir -p "$OUT/view"
-      order=$(python3 -c 'import random,sys; a=sys.argv[1:]; random.shuffle(a); print(" ".join(a))' $FIT_STRENGTHS)
+      order=$(python3 -c 'import random,sys; a=sys.argv[1:]; random.shuffle(a); print(" ".join(a))' $versions)
       echo "$order" > "$OUT/view/order-do-not-open-until-done.txt"
       i=0
       for s in $order; do
         i=$((i + 1))
         echo "  version $i playing..."
-        SDR2HDR_HEADROOM_FIT=$s "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for "$VIEW_SECONDS" \
+        env "$viewvar=$s" "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for "$VIEW_SECONDS" \
           < /dev/null > "$LOGS/view-$i.log" 2>&1 || true
         score=""
         while ! echo "$score" | grep -Eq '^[1-5]$'; do
@@ -276,8 +295,15 @@ if want view; then
         done
         echo "$i $s $score" >> "$OUT/view/scores.txt"
       done
-      note "- view (number, strength, score):"
+      note "- view (number, version, score; off / 0 = today's v10):"
       sed 's/^/    /' "$OUT/view/scores.txt" | tee -a "$SUMMARY"
+      if [ "$ROUND" = highlights ]; then
+        # the player logs what it actually showed; a look that could not run falls back to today's (base=no)
+        for f in "$LOGS"/view-*.log; do
+          line=$(grep -m1 '^highlights mode=' "$f" || true)
+          note "    ${f##*/}: ${line:-no highlights line (the look may not have run)}"
+        done
+      fi
     fi
   fi
 fi
