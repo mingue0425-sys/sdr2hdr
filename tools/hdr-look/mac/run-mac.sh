@@ -16,8 +16,8 @@
 # It deletes nothing. Everything it writes is under OUT (default .build/mac-run/<time>/ in your checkout).
 #
 # Run from your sdr2hdr checkout:
-#   bash run-mac.sh                    full run (about 2-4 hours, most of it the three 20 s sky clips)
-#   QUICK=1 bash run-mac.sh            short version of everything (about 20-40 minutes)
+#   bash run-mac.sh                    full run (several hours, most of it the sky-clip measures)
+#   QUICK=1 bash run-mac.sh            short version of everything (try this first; under an hour)
 #   STEPS="check setup build headroom look view" bash run-mac.sh     only the hdr-look part
 set -euo pipefail
 
@@ -41,7 +41,10 @@ VIEW_VIDEO=${VIEW_VIDEO:-}
 VIEW_SECONDS=${VIEW_SECONDS:-40}                                     # how long each strength plays
 PRESET=${PRESET:-calibrated-v10-youtube}
 
-if [ "$QUICK" = 1 ]; then CLIP_SECONDS=5; METRIC_FRAMES=300; LOOK_SECONDS=2; else CLIP_SECONDS=20; METRIC_FRAMES=1200; LOOK_SECONDS=4; fi
+if [ "$QUICK" = 1 ]; then d_clip=5; d_frames=300; d_look=2; else d_clip=20; d_frames=1200; d_look=4; fi
+CLIP_SECONDS=${CLIP_SECONDS:-$d_clip}      # length of each rendered sky clip
+METRIC_FRAMES=${METRIC_FRAMES:-$d_frames}  # frames measured per sky clip
+LOOK_SECONDS=${LOOK_SECONDS:-$d_look}      # length of each Caminandes crop clip
 
 WT=$OUT/worktree
 TOOLS=$OUT/tools
@@ -56,14 +59,15 @@ fail_step() { note "- $1: FAILED (see $2)"; }
 
 mkdir -p "$OUT" "$LOGS"
 cd "$REPO"
+[ -f "$SUMMARY" ] && echo >> "$SUMMARY"   # a rerun with the same OUT adds to the summary
 {
   echo "# sdr2hdr Mac run $STAMP"
   echo
   echo "- checkout: $REPO (current branch $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown), left as is)"
-  echo "- worktree: $WT, local branch $LOCAL_BRANCH"
+  echo "- worktree: $WT"
   echo "- quick: $QUICK, steps: $STEPS"
   echo
-} > "$SUMMARY"
+} >> "$SUMMARY"
 
 # ---- check: tools, without installing anything --------------------------------------------------------------------
 if want check; then
@@ -91,7 +95,9 @@ fi
 # ---- setup: fetch, new worktree on a new local branch, patch, study tools ------------------------------------------
 if want setup; then
   say "setup: fetch $LOOK_BRANCH and $METRICS_BRANCH, new worktree"
-  git fetch "$REMOTE" "$LOOK_BRANCH" "$METRICS_BRANCH" 2>&1 | tail -3
+  # explicit refspecs, so this also works in a single-branch clone; only $REMOTE/* references change
+  git fetch "$REMOTE" "+refs/heads/$LOOK_BRANCH:refs/remotes/$REMOTE/$LOOK_BRANCH" \
+    "+refs/heads/$METRICS_BRANCH:refs/remotes/$REMOTE/$METRICS_BRANCH"
   if [ -e "$WT" ]; then echo "$WT already exists; set OUT to a new folder" >&2; exit 1; fi
   git worktree add -b "$LOCAL_BRANCH" "$WT" "$REMOTE/$LOOK_BRANCH"
   (cd "$WT" && git apply --check tools/hdr-look/headroom-fit.patch) ||
@@ -148,7 +154,7 @@ fi
 if want headroom && [ -z "$HEADROOM" ]; then
   say "headroom: HDRPlayer plays ${VIEW_VIDEO##*/} for 15 s to read this screen's EDR headroom"
   echo "A player window opens and closes by itself. Keep the brightness where you normally watch."
-  SDR2HDR_HEADROOM_FIT=0.75 "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for 15 > "$LOGS/headroom.log" 2>&1 || true
+  SDR2HDR_HEADROOM_FIT=0.75 "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for 15 < /dev/null > "$LOGS/headroom.log" 2>&1 || true
   HEADROOM=$(grep -Eo 'display=[0-9.]+' "$LOGS/headroom.log" | cut -d= -f2 | sort -n |
              awk '{a[NR]=$1} END {if (NR) print a[int((NR+1)/2)]}' || true)
   if [ -n "$HEADROOM" ]; then note "- measured EDR headroom (median over the playback): $HEADROOM"
@@ -181,16 +187,16 @@ if want look; then
 fi
 
 # ---- metrics and flicker: off | V-64 sky clips with v10 (and old v6 clips) -----------------------------------------
-sky_specs="sunset sdr_t600.mkv 1408,288,1024,576
-clouds sdr_t600.mkv 2688,224,1024,576
-skyline sdr_t60.mkv 2368,32,1024,576"
+# name, source file in SKY_DIR, crop (same crops as the earlier deblock-eval clips)
+SKY_SPECS=("sunset sdr_t600.mkv 1408,288,1024,576" "clouds sdr_t600.mkv 2688,224,1024,576" "skyline sdr_t60.mkv 2368,32,1024,576")
 if want metrics || want flicker; then
   mkdir -p "$OUT/metrics/clips"
   if [ ! -d "$SKY_DIR" ]; then note "- metrics/flicker: skipped, no sky clips at $SKY_DIR (set SKY_DIR)"; fi
 fi
 if want metrics && [ -d "$SKY_DIR" ]; then
   say "metrics: v10 off | V-64 clips ($CLIP_SECONDS s each) and full-resolution artifact metrics"
-  echo "$sky_specs" | while read -r name src crop; do
+  for spec in "${SKY_SPECS[@]}"; do
+    set -- $spec; name=$1; src=$2; crop=$3
     [ -f "$SKY_DIR/$src" ] || { note "- metrics $name: skipped, $SKY_DIR/$src missing"; continue; }
     clip=$OUT/metrics/clips/$name-off-vs-v64-v10.mov
     echo "  $name: rendering (10-30 min for 20 s)"
@@ -210,7 +216,8 @@ if want metrics && [ -d "$SKY_DIR" ]; then
 fi
 if want flicker && [ -d "$SKY_DIR" ]; then
   say "flicker: motion-compensated flicker (flicker_mc) of the same clips"
-  echo "$sky_specs" | while read -r name src crop; do
+  for spec in "${SKY_SPECS[@]}"; do
+    set -- $spec; name=$1; src=$2; crop=$3
     [ -f "$SKY_DIR/$src" ] || continue
     for kind in v10 v6; do
       c=$OUT/metrics/clips/$name-off-vs-v64-v10.mov; [ $kind = v6 ] && c=$OLD_CLIPS/$name-off-vs-v64.mov
@@ -239,7 +246,7 @@ if want view; then
         i=$((i + 1))
         echo "  version $i playing..."
         SDR2HDR_HEADROOM_FIT=$s "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for "$VIEW_SECONDS" \
-          > "$LOGS/view-$i.log" 2>&1 || true
+          < /dev/null > "$LOGS/view-$i.log" 2>&1 || true
         score=""
         while ! echo "$score" | grep -Eq '^[1-5]$'; do read -r -p "  score for version $i (1-5): " score; done
         echo "$i $s $score" >> "$OUT/view/scores.txt"
@@ -257,7 +264,7 @@ fi
   echo "- upgrade-highlight-offline: full-resolution recovery maps and gain filter in an export path"
   echo "- upgrade-bidir-deblock: Metal backward pass in the offline converter"
   echo
-  echo "To remove the worktree later: git worktree remove $WT && git branch -D $LOCAL_BRANCH"
+  echo "To remove the worktree later: git worktree remove $WT && git branch -D $(git -C "$WT" rev-parse --abbrev-ref HEAD)"
 } >> "$SUMMARY"
 say "done: $SUMMARY"
 cat "$SUMMARY"
