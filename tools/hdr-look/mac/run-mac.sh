@@ -281,27 +281,40 @@ if want view; then
     case "$go" in s|S|ㄴ) go=s ;; esac   # ㄴ = the s key with the Korean input source
     if [ "$go" = s ]; then note "- view: skipped"; else
       mkdir -p "$OUT/view"
+      scores=$OUT/view/scores-$STAMP.txt   # one file per viewing, so a rerun never mixes with an earlier one
       order=$(python3 -c 'import random,sys; a=sys.argv[1:]; random.shuffle(a); print(" ".join(a))' $versions)
-      echo "$order" > "$OUT/view/order-do-not-open-until-done.txt"
+      echo "$order" > "$OUT/view/order-$STAMP-do-not-open-until-done.txt"
       i=0
       for s in $order; do
         i=$((i + 1))
-        echo "  version $i playing..."
+        echo "  version $i playing (keys typed now are ignored; the score prompt comes after the window closes)..."
+        stty -echo <&3 2>/dev/null || true
+        t0=$(date +%s)
         env "$viewvar=$s" "$PLAYER" "$VIEW_VIDEO" --preset "$PRESET" --play-for "$VIEW_SECONDS" \
-          < /dev/null > "$LOGS/view-$i.log" 2>&1 || true
+          < /dev/null > "$LOGS/view-$STAMP-$i.log" 2>&1 || true
+        echo "seconds=$(( $(date +%s) - t0 ))" >> "$LOGS/view-$STAMP-$i.log"
+        # drop anything typed while it played, so it can never become this version's score
+        python3 -c 'import termios; termios.tcflush(3, termios.TCIFLUSH)' 2>/dev/null || true
+        stty echo <&3 2>/dev/null || true
         score=""
         while ! echo "$score" | grep -Eq '^[1-5]$'; do
           printf '  score for version %s (1-5): ' "$i"; read -r score <&3 || { echo; echo "no input; stopping" >&2; exit 1; }
         done
-        echo "$i $s $score" >> "$OUT/view/scores.txt"
+        echo "$i $s $score" >> "$scores"
       done
-      note "- view (number, version, score; off / 0 = today's v10):"
-      sed 's/^/    /' "$OUT/view/scores.txt" | tee -a "$SUMMARY"
+      note "- view $STAMP (number, version, score; off / 0 = today's v10):"
+      sed 's/^/    /' "$scores" | tee -a "$SUMMARY"
       if [ "$ROUND" = highlights ]; then
-        # the player logs what it actually showed; a look that could not run falls back to today's (base=no)
-        for f in "$LOGS"/view-*.log; do
-          line=$(grep -m1 '^highlights mode=' "$f" || true)
-          note "    ${f##*/}: ${line:-no highlights line (the look may not have run)}"
+        # What the player actually showed, over the whole playback. Its first line comes from the first frame,
+        # before the video and EDR are ready (display=1, look off), so it says nothing about the look.
+        i=0
+        for s in $order; do
+          i=$((i + 1)); f=$LOGS/view-$STAMP-$i.log
+          tally=$(grep '^highlights mode=' "$f" | sed 1d | awk '{print $2, $NF}' | sort | uniq -c |
+                  awk '{printf "%s%s %s x%s", (NR > 1 ? ", " : ""), $2, $3, $1}')
+          disp=$(grep -Eo 'display=[0-9.]+' "$f" | sed 1d | cut -d= -f2 | sort -n |
+                 awk '{a[NR]=$1} END {if (NR) print a[int((NR+1)/2)]}')
+          note "    version $i ($s): played $(grep -Eo 'seconds=[0-9]+' "$f" | cut -d= -f2) s, display ${disp:-?}, ${tally:-no highlights lines}"
         done
       fi
     fi
