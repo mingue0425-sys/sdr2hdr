@@ -1,0 +1,673 @@
+{
+ "sdr": "DVB_LiveLinear_03_HEVC_UHD_SDR.mp4",
+ "hdr": "DVB_LiveLinear_05_HEVC_UHD_HLG.mp4",
+ "regrain": 0.35,
+ "crf": 30,
+ "configs": [
+  "off",
+  "R2 V-128 (one frame)",
+  "R4 past only",
+  "R4 past only, alpha 1/16",
+  "O2 past + future",
+  "BD spatial (patch 05)",
+  "BD temporal, past only",
+  "BD temporal, past + future",
+  "BD temporal + spatial, past + future",
+  "O2 past + future, then BD spatial"
+ ],
+ "windows": {
+  "dark-sky (shot start)": {
+   "info": {
+    "first": 1153,
+    "frames": 60,
+    "crop": [
+     0,
+     256,
+     1024,
+     576
+    ],
+    "reference_rms_residual": 0.0,
+    "regrain": [
+     0.35,
+     30
+    ],
+    "kbps": 58.24666666666667,
+    "source_flat_grain": 0.0869191684226916,
+    "smooth_share": 0.9891782407407407,
+    "flat_share": 0.8291087962962964,
+    "flicker_cuts": [],
+    "median_motion_px": 0.0,
+    "single_frame_share": 0.9166666666666666,
+    "cuts_found": [
+     39,
+     43,
+     47,
+     49,
+     53,
+     55,
+     57,
+     59
+    ],
+    "median_cell_noise": 4.6142368402420905e-09
+   },
+   "rows": [
+    {
+     "label": "off",
+     "seconds_per_frame": 8.62280527750651e-07,
+     "band_ref": 0.3466568553216232,
+     "band_ref_first8": 0.29100403154027343,
+     "flat_residual": 0.30518128601690797,
+     "contour": 0.025300922690619804,
+     "grid8": 6.888670487912412,
+     "detail": 0.0,
+     "mc_lf": 0.8785466004878714,
+     "legacy_mean": 1.732752825565802,
+     "mc_lf_vs_off": 0.0
+    },
+    {
+     "label": "R2 V-128 (one frame)",
+     "seconds_per_frame": 0.19933730363845825,
+     "band_ref": 0.32848603880409033,
+     "band_ref_first8": 0.25800931810707745,
+     "flat_residual": 0.17797875367662902,
+     "contour": 0.010362662252945116,
+     "grid8": 2.5963438172235587,
+     "detail": 0.03018006139921278,
+     "mc_lf": 0.8435896206564863,
+     "legacy_mean": 1.750405517338099,
+     "mc_lf_vs_off": -0.03978955676565454
+    },
+    {
+     "label": "R4 past only",
+     "seconds_per_frame": 0.3109917442003886,
+     "band_ref": 0.3441718393888717,
+     "band_ref_first8": 0.25800931810707745,
+     "flat_residual": 0.18340486423749522,
+     "contour": 0.011779906402747477,
+     "grid8": 2.677276439640879,
+     "detail": 0.03195105130223103,
+     "mc_lf": 0.7368567347584031,
+     "legacy_mean": 1.791453980027765,
+     "mc_lf_vs_off": -0.16127757554441113
+    },
+    {
+     "label": "R4 past only, alpha 1/16",
+     "seconds_per_frame": 0.31026727755864464,
+     "band_ref": 0.3442872050517326,
+     "band_ref_first8": 0.25800931810707745,
+     "flat_residual": 0.18401620189370402,
+     "contour": 0.011864071054782028,
+     "grid8": 2.6874629089578197,
+     "detail": 0.03195105130223103,
+     "mc_lf": 0.7374511066668269,
+     "legacy_mean": 1.7914910611516994,
+     "mc_lf_vs_off": -0.16060103555428007
+    },
+    {
+     "label": "O2 past + future",
+     "seconds_per_frame": 0.5442226648330688,
+     "band_ref": 0.343644353309566,
+     "band_ref_first8": 0.25800931810707745,
+     "flat_residual": 0.18073534226277455,
+     "contour": 0.013234494191026182,
+     "grid8": 2.7000617097416,
+     "detail": 0.046206983776551525,
+     "mc_lf": 0.7254879279391904,
+     "legacy_mean": 1.7909897409272046,
+     "mc_lf_vs_off": -0.1742180465597215
+    },
+    {
+     "label": "BD spatial (patch 05)",
+     "seconds_per_frame": 0.10522576570510864,
+     "band_ref": 0.34365010270203616,
+     "band_ref_first8": 0.28851397344723195,
+     "flat_residual": 0.2676589449320373,
+     "contour": 0.0011515877020356667,
+     "grid8": 4.430055521947842,
+     "detail": 0.16385156687250918,
+     "mc_lf": 0.8755626754202298,
+     "legacy_mean": 1.7329786596860046,
+     "mc_lf_vs_off": -0.0033964334572400556
+    },
+    {
+     "label": "BD temporal, past only",
+     "seconds_per_frame": 0.15333954890569051,
+     "band_ref": 0.3518536709802868,
+     "band_ref_first8": 0.29100403154027343,
+     "flat_residual": 0.2980030270886582,
+     "contour": 0.023140205351763983,
+     "grid8": 9.690773697836612,
+     "detail": 0.08239951863838611,
+     "mc_lf": 0.8650832518528065,
+     "legacy_mean": 1.7310303900756316,
+     "mc_lf_vs_off": -0.015324569724119774
+    },
+    {
+     "label": "BD temporal, past + future",
+     "seconds_per_frame": 0.2771133859952291,
+     "band_ref": 0.3506143950767307,
+     "band_ref_first8": 0.30488863112125003,
+     "flat_residual": 0.29531196838085827,
+     "contour": 0.02245007054514533,
+     "grid8": 10.678838655507747,
+     "detail": 0.08841803956114569,
+     "mc_lf": 0.8633507833458172,
+     "legacy_mean": 1.7297471528219157,
+     "mc_lf_vs_off": -0.017296540825057827
+    },
+    {
+     "label": "BD temporal + spatial, past + future",
+     "seconds_per_frame": 0.4199369430541992,
+     "band_ref": 0.34779003075475007,
+     "band_ref_first8": 0.3023983429874421,
+     "flat_residual": 0.2618708901203156,
+     "contour": 0.0011508501184359502,
+     "grid8": 8.310711340819331,
+     "detail": 0.19250100236076967,
+     "mc_lf": 0.8604418927939561,
+     "legacy_mean": 1.7292085957387406,
+     "mc_lf_vs_off": -0.020607566728801152
+    },
+    {
+     "label": "O2 past + future, then BD spatial",
+     "seconds_per_frame": 0.6155681371688843,
+     "band_ref": 0.34245584582264826,
+     "band_ref_first8": 0.24857801822822426,
+     "flat_residual": 0.17827552464554622,
+     "contour": 0.0019810381583983882,
+     "grid8": 3.7057573217738886,
+     "detail": 0.18566629548568153,
+     "mc_lf": 0.733086216233205,
+     "legacy_mean": 1.7822111024548692,
+     "mc_lf_vs_off": -0.16556934392995182
+    }
+   ]
+  },
+  "penguin sky": {
+   "info": {
+    "first": 420,
+    "frames": 60,
+    "crop": [
+     0,
+     256,
+     1024,
+     576
+    ],
+    "reference_rms_residual": 0.0,
+    "regrain": [
+     0.35,
+     30
+    ],
+    "kbps": 69.54,
+    "source_flat_grain": 0.12352437076646751,
+    "smooth_share": 0.9684895833333333,
+    "flat_share": 0.5433449074074074,
+    "flicker_cuts": [],
+    "median_motion_px": 0.0,
+    "single_frame_share": 0.13333333333333333,
+    "cuts_found": [
+     14
+    ],
+    "median_cell_noise": 0.21177769299301263
+   },
+   "rows": [
+    {
+     "label": "off",
+     "seconds_per_frame": 8.185704549153645e-07,
+     "band_ref": 0.37868083365266647,
+     "band_ref_first8": 0.3483734385492093,
+     "flat_residual": 0.3829185856952167,
+     "contour": 0.05962447728205242,
+     "grid8": 2.5036506425884246,
+     "detail": 0.0,
+     "mc_lf": 1.0205128341026628,
+     "legacy_mean": 1.4265418472161606,
+     "mc_lf_vs_off": 0.0
+    },
+    {
+     "label": "R2 V-128 (one frame)",
+     "seconds_per_frame": 0.1986312468846639,
+     "band_ref": 0.365795744314945,
+     "band_ref_first8": 0.331710283285712,
+     "flat_residual": 0.2609867929056187,
+     "contour": 0.03357181811744099,
+     "grid8": 1.857342645932956,
+     "detail": 0.020034017862236624,
+     "mc_lf": 0.9966987453595467,
+     "legacy_mean": 1.4513612655601356,
+     "mc_lf_vs_off": -0.023335413281750483
+    },
+    {
+     "label": "R4 past only",
+     "seconds_per_frame": 0.40453272660573325,
+     "band_ref": 0.3627445309531826,
+     "band_ref_first8": 0.33803804927029146,
+     "flat_residual": 0.27973833300574547,
+     "contour": 0.05292604442872491,
+     "grid8": 2.208616464807574,
+     "detail": 0.12319774646855089,
+     "mc_lf": 0.8809021481994901,
+     "legacy_mean": 1.554739252813705,
+     "mc_lf_vs_off": -0.1368044391386145
+    },
+    {
+     "label": "R4 past only, alpha 1/16",
+     "seconds_per_frame": 0.36083152691523235,
+     "band_ref": 0.36457618822718735,
+     "band_ref_first8": 0.33803804927029146,
+     "flat_residual": 0.2915559645547189,
+     "contour": 0.055991509795661636,
+     "grid8": 2.32997899006976,
+     "detail": 0.11259007113408426,
+     "mc_lf": 0.8836594496627084,
+     "legacy_mean": 1.5538309361790692,
+     "mc_lf_vs_off": -0.13410256085636552
+    },
+    {
+     "label": "O2 past + future",
+     "seconds_per_frame": 0.5184586604436239,
+     "band_ref": 0.3594935058294462,
+     "band_ref_first8": 0.3352996555803942,
+     "flat_residual": 0.26441424322758666,
+     "contour": 0.05274918913252759,
+     "grid8": 2.058830646232546,
+     "detail": 0.14325045840006512,
+     "mc_lf": 0.8595410390801693,
+     "legacy_mean": 1.5389026353237092,
+     "mc_lf_vs_off": -0.15773617895166991
+    },
+    {
+     "label": "BD spatial (patch 05)",
+     "seconds_per_frame": 0.09157270193099976,
+     "band_ref": 0.3741052546299701,
+     "band_ref_first8": 0.3444904381585233,
+     "flat_residual": 0.3277576008336762,
+     "contour": 0.001548645116363339,
+     "grid8": 2.3150837446490353,
+     "detail": 0.19695230652212833,
+     "mc_lf": 1.0160810110053657,
+     "legacy_mean": 1.4267747775844795,
+     "mc_lf_vs_off": -0.0043427411681636885
+    },
+    {
+     "label": "BD temporal, past only",
+     "seconds_per_frame": 0.1373140295346578,
+     "band_ref": 0.37808999862524,
+     "band_ref_first8": 0.34659554060471076,
+     "flat_residual": 0.3493850854036536,
+     "contour": 0.03867472348079018,
+     "grid8": 6.0021302812986965,
+     "detail": 0.22279540528714914,
+     "mc_lf": 0.9765734379256708,
+     "legacy_mean": 1.3999252851721558,
+     "mc_lf_vs_off": -0.043056191660370446
+    },
+    {
+     "label": "BD temporal, past + future",
+     "seconds_per_frame": 0.2843838850657145,
+     "band_ref": 0.36894798089091996,
+     "band_ref_first8": 0.3399224281540243,
+     "flat_residual": 0.3385134518927274,
+     "contour": 0.028138929259672537,
+     "grid8": 8.7278582012744,
+     "detail": 0.23487335008905572,
+     "mc_lf": 0.9687231707807608,
+     "legacy_mean": 1.3813551065151382,
+     "mc_lf_vs_off": -0.05074866438837167
+    },
+    {
+     "label": "BD temporal + spatial, past + future",
+     "seconds_per_frame": 0.3990329265594482,
+     "band_ref": 0.36722127693214185,
+     "band_ref_first8": 0.3371469798313637,
+     "flat_residual": 0.3024751244964487,
+     "contour": 0.0027777416069884333,
+     "grid8": 5.08174709201241,
+     "detail": 0.2581773651350741,
+     "mc_lf": 0.9653762556276922,
+     "legacy_mean": 1.3798246378868646,
+     "mc_lf_vs_off": -0.054028304821322704
+    },
+    {
+     "label": "O2 past + future, then BD spatial",
+     "seconds_per_frame": 0.6066055576006572,
+     "band_ref": 0.3611775085957351,
+     "band_ref_first8": 0.3349791645463558,
+     "flat_residual": 0.23374725072936578,
+     "contour": 0.0064166791485820145,
+     "grid8": 1.4745682694173772,
+     "detail": 0.24402367837072741,
+     "mc_lf": 0.866972538927089,
+     "legacy_mean": 1.5032775605190616,
+     "mc_lf_vs_off": -0.15045405608306905
+    }
+   ]
+  },
+  "ice and snow": {
+   "info": {
+    "first": 1950,
+    "frames": 60,
+    "crop": [
+     2816,
+     1536,
+     1024,
+     576
+    ],
+    "reference_rms_residual": 0.0,
+    "regrain": [
+     0.35,
+     30
+    ],
+    "kbps": 104.38,
+    "source_flat_grain": 0.13468138413112282,
+    "smooth_share": 0.1467881944444445,
+    "flat_share": 0.00882523148148148,
+    "flicker_cuts": [
+     2,
+     4
+    ],
+    "median_motion_px": 0.0,
+    "single_frame_share": 0.18333333333333332,
+    "cuts_found": [
+     2,
+     4
+    ],
+    "median_cell_noise": 0.13412660267628035
+   },
+   "rows": [
+    {
+     "label": "off",
+     "seconds_per_frame": 3.178914388020833e-07,
+     "band_ref": 0.5024332782907976,
+     "band_ref_first8": 0.3784510051623058,
+     "flat_residual": 0.7043652180945955,
+     "contour": 0.08801702909586853,
+     "grid8": 0.9766480421556963,
+     "detail": 0.0,
+     "mc_lf": 0.006203872003617093,
+     "legacy_mean": 0.12146714154411764,
+     "mc_lf_vs_off": 0.0
+    },
+    {
+     "label": "R2 V-128 (one frame)",
+     "seconds_per_frame": 0.208614452679952,
+     "band_ref": 0.4973729876068622,
+     "band_ref_first8": 0.37400945015312287,
+     "flat_residual": 0.6737747832639323,
+     "contour": 0.07349800252036891,
+     "grid8": 0.9640569455640733,
+     "detail": 0.002754970818786999,
+     "mc_lf": 0.007985172220577845,
+     "legacy_mean": 0.1273962410465602,
+     "mc_lf_vs_off": 0.28712717088975825
+    },
+    {
+     "label": "R4 past only",
+     "seconds_per_frame": 0.42504909435908,
+     "band_ref": 0.49698422852914204,
+     "band_ref_first8": 0.3743264856791425,
+     "flat_residual": 0.6698440535151353,
+     "contour": 0.07523783525456094,
+     "grid8": 0.9680578734959892,
+     "detail": 0.0030437619766181456,
+     "mc_lf": 0.015387348915927388,
+     "legacy_mean": 0.15486501420068038,
+     "mc_lf_vs_off": 1.480281493066907
+    },
+    {
+     "label": "R4 past only, alpha 1/16",
+     "seconds_per_frame": 0.3634914676348368,
+     "band_ref": 0.49679847716979286,
+     "band_ref_first8": 0.3743264856791425,
+     "flat_residual": 0.671850382966383,
+     "contour": 0.07666922034785449,
+     "grid8": 0.9719737034704499,
+     "detail": 0.002959525502838802,
+     "mc_lf": 0.015358439970658751,
+     "legacy_mean": 0.1540004499003965,
+     "mc_lf_vs_off": 1.4756216700963845
+    },
+    {
+     "label": "O2 past + future",
+     "seconds_per_frame": 0.5124964833259582,
+     "band_ref": 0.4972213143610386,
+     "band_ref_first8": 0.37315401049493147,
+     "flat_residual": 0.6747103589072866,
+     "contour": 0.07581133931068659,
+     "grid8": 0.9576059436257267,
+     "detail": 0.0026658244940315763,
+     "mc_lf": 0.017741454470928862,
+     "legacy_mean": 0.1557176553581914,
+     "mc_lf_vs_off": 1.8597389598922933
+    },
+    {
+     "label": "BD spatial (patch 05)",
+     "seconds_per_frame": 0.09342546860376993,
+     "band_ref": 0.4949432975193743,
+     "band_ref_first8": 0.3730733221994328,
+     "flat_residual": 0.6832072170117598,
+     "contour": 0.0077609616259954484,
+     "grid8": 1.11718373122164,
+     "detail": 0.21465609022575602,
+     "mc_lf": 0.007213170701932338,
+     "legacy_mean": 0.12286590628273247,
+     "mc_lf_vs_off": 0.1626885109374896
+    },
+    {
+     "label": "BD temporal, past only",
+     "seconds_per_frame": 0.1378301739692688,
+     "band_ref": 0.5012570362905119,
+     "band_ref_first8": 0.37916073050352234,
+     "flat_residual": 0.7007125446547093,
+     "contour": 0.08561800261597305,
+     "grid8": 1.015472991637735,
+     "detail": 0.06052882064820084,
+     "mc_lf": 0.007028239947865261,
+     "legacy_mean": 0.12979713688581013,
+     "mc_lf_vs_off": 0.13287958613065043
+    },
+    {
+     "label": "BD temporal, past + future",
+     "seconds_per_frame": 0.26947133541107177,
+     "band_ref": 0.4995712288393733,
+     "band_ref_first8": 0.3743544959301992,
+     "flat_residual": 0.701439872782206,
+     "contour": 0.08381635522760286,
+     "grid8": 1.0147648689099793,
+     "detail": 0.05729832217566599,
+     "mc_lf": 0.006500554291383505,
+     "legacy_mean": 0.12658725912975313,
+     "mc_lf_vs_off": 0.04782211618702581
+    },
+    {
+     "label": "BD temporal + spatial, past + future",
+     "seconds_per_frame": 0.3729647437731425,
+     "band_ref": 0.4924594026084242,
+     "band_ref_first8": 0.3693482125901945,
+     "flat_residual": 0.6819541902635535,
+     "contour": 0.007203554254843553,
+     "grid8": 1.138713653073132,
+     "detail": 0.2260902149517291,
+     "mc_lf": 0.006907018748371111,
+     "legacy_mean": 0.1251774915362297,
+     "mc_lf_vs_off": 0.11333998256960442
+    },
+    {
+     "label": "O2 past + future, then BD spatial",
+     "seconds_per_frame": 0.6501896262168885,
+     "band_ref": 0.49076411402145986,
+     "band_ref_first8": 0.3688204140471738,
+     "flat_residual": 0.663774139319014,
+     "contour": 0.007924121143865948,
+     "grid8": 1.1332751103276528,
+     "detail": 0.21597469525294116,
+     "mc_lf": 0.016974788892355066,
+     "legacy_mean": 0.1509483138428147,
+     "mc_lf_vs_off": 1.7361603982896683
+    }
+   ]
+  },
+  "across a cut": {
+   "info": {
+    "first": 2180,
+    "frames": 60,
+    "crop": [
+     1536,
+     256,
+     1024,
+     576
+    ],
+    "reference_rms_residual": 0.0,
+    "regrain": [
+     0.35,
+     30
+    ],
+    "kbps": 60.53333333333334,
+    "source_flat_grain": 0.09838952551042049,
+    "smooth_share": 0.22832754629629629,
+    "flat_share": 0.10164930555555556,
+    "flicker_cuts": [
+     41
+    ],
+    "median_motion_px": 0.0,
+    "single_frame_share": 1.0,
+    "cuts_found": [
+     41
+    ],
+    "median_cell_noise": 0.0
+   },
+   "rows": [
+    {
+     "label": "off",
+     "seconds_per_frame": 3.337860107421875e-07,
+     "band_ref": 0.40050832576007633,
+     "band_ref_first8": 0.34691722711600836,
+     "flat_residual": 0.630395897443926,
+     "contour": 0.05569715708274928,
+     "grid8": 2.141100632353956,
+     "detail": 0.0,
+     "mc_lf": 2.612437002239837e-07,
+     "legacy_mean": 0.04041325934579439,
+     "mc_lf_vs_off": 0.0
+    },
+    {
+     "label": "R2 V-128 (one frame)",
+     "seconds_per_frame": 0.15668216943740845,
+     "band_ref": 0.391644569860261,
+     "band_ref_first8": 0.33427964868553606,
+     "flat_residual": 0.595700118978535,
+     "contour": 0.04214898228442635,
+     "grid8": 1.5379335622580612,
+     "detail": 0.005188741088194203,
+     "mc_lf": 4.651275172642845e-07,
+     "legacy_mean": 0.04057419759246671,
+     "mc_lf_vs_off": 0.7804353439546909
+    },
+    {
+     "label": "R4 past only",
+     "seconds_per_frame": 0.33156699339548745,
+     "band_ref": 0.3916432506775974,
+     "band_ref_first8": 0.33427964868553606,
+     "flat_residual": 0.5957006291319062,
+     "contour": 0.04214952481914858,
+     "grid8": 1.537973108978069,
+     "detail": 0.005188845264225611,
+     "mc_lf": 3.1365735001518404e-05,
+     "legacy_mean": 0.040667369850966,
+     "mc_lf_vs_off": 119.06312487009724
+    },
+    {
+     "label": "R4 past only, alpha 1/16",
+     "seconds_per_frame": 0.32042590777079266,
+     "band_ref": 0.3916432506775974,
+     "band_ref_first8": 0.33427964868553606,
+     "flat_residual": 0.5957006291319062,
+     "contour": 0.04214952481914858,
+     "grid8": 1.537973108978069,
+     "detail": 0.005188845264225611,
+     "mc_lf": 3.1365735001518404e-05,
+     "legacy_mean": 0.040667369850966,
+     "mc_lf_vs_off": 119.06312487009724
+    },
+    {
+     "label": "O2 past + future",
+     "seconds_per_frame": 0.39899731079737344,
+     "band_ref": 0.3916432506775974,
+     "band_ref_first8": 0.33427964868553606,
+     "flat_residual": 0.5957006291319062,
+     "contour": 0.04214952481914858,
+     "grid8": 1.537973108978069,
+     "detail": 0.005188845264225611,
+     "mc_lf": 3.1365735001518404e-05,
+     "legacy_mean": 0.040667369850966,
+     "mc_lf_vs_off": 119.06312487009724
+    },
+    {
+     "label": "BD spatial (patch 05)",
+     "seconds_per_frame": 0.08626222610473633,
+     "band_ref": 0.3945216194611173,
+     "band_ref_first8": 0.3410277556764161,
+     "flat_residual": 0.6049255962461982,
+     "contour": 0.0031324141122204482,
+     "grid8": 1.7490030868121238,
+     "detail": 0.19917422758673067,
+     "mc_lf": 7.367692178941366e-07,
+     "legacy_mean": 0.040489714422175804,
+     "mc_lf_vs_off": 1.8202372622285226
+    },
+    {
+     "label": "BD temporal, past only",
+     "seconds_per_frame": 0.11538007259368896,
+     "band_ref": 0.40011044294814785,
+     "band_ref_first8": 0.34691722711600836,
+     "flat_residual": 0.6304110585092446,
+     "contour": 0.05562359533343468,
+     "grid8": 2.1458208323539214,
+     "detail": 0.005156158443698928,
+     "mc_lf": 2.612437002239837e-07,
+     "legacy_mean": 0.04041325934579439,
+     "mc_lf_vs_off": 0.0
+    },
+    {
+     "label": "BD temporal, past + future",
+     "seconds_per_frame": 0.24635182619094848,
+     "band_ref": 0.40020332720028,
+     "band_ref_first8": 0.34691722711600836,
+     "flat_residual": 0.6304784348624953,
+     "contour": 0.05567808896527812,
+     "grid8": 2.145956555696766,
+     "detail": 0.004531023365415243,
+     "mc_lf": 2.6124370923871584e-07,
+     "legacy_mean": 0.040413259345802956,
+     "mc_lf_vs_off": 3.450698393692164e-08
+    },
+    {
+     "label": "BD temporal + spatial, past + future",
+     "seconds_per_frame": 0.32474095026652017,
+     "band_ref": 0.3942840786459951,
+     "band_ref_first8": 0.34102775567640664,
+     "flat_residual": 0.6049723987505351,
+     "contour": 0.003142517492755133,
+     "grid8": 1.7604981592116375,
+     "detail": 0.1999834505555637,
+     "mc_lf": 6.241282399883481e-07,
+     "legacy_mean": 0.04048965804981259,
+     "mc_lf_vs_off": 1.3890652270398731
+    },
+    {
+     "label": "O2 past + future, then BD spatial",
+     "seconds_per_frame": 0.49162880182266233,
+     "band_ref": 0.38742416094446547,
+     "band_ref_first8": 0.33079144284689066,
+     "flat_residual": 0.5829681758809998,
+     "contour": 0.003157819749806431,
+     "grid8": 1.803860902161676,
+     "detail": 0.20199246928254042,
+     "mc_lf": 3.000093637494066e-05,
+     "legacy_mean": 0.04072734472793947,
+     "mc_lf_vs_off": 113.83888931759358
+    }
+   ]
+  }
+ }
+}

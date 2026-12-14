@@ -375,6 +375,12 @@ class MotionDeblock(TemporalDeblock):
             self._restart(y)
         else:
             pick = self._update(y)
+        return self._output(y, pick)
+
+    def _output(self, y, pick):
+        """The frame's output from the current state (average, noise, variance, count): split out of __call__ so
+        that bidir.py can run it on a state combined from a forward and a backward pass. pick None: no hold from
+        the last frame (after a restart)."""
         clamp = self.kw['clamp_codes']
         if float(np.median(self.noise)) < self.grain_on or self.noise_count.max() == 0:
             # No grain (or no frame-to-frame estimate yet): the round 2 filter on the frame, with S held.
