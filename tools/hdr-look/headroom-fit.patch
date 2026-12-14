@@ -1,0 +1,138 @@
+diff --git a/Sources/HDRPlayer/HDRPresentationRenderer.swift b/Sources/HDRPlayer/HDRPresentationRenderer.swift
+index 074f7ee..8d04641 100644
+--- a/Sources/HDRPlayer/HDRPresentationRenderer.swift
++++ b/Sources/HDRPlayer/HDRPresentationRenderer.swift
+@@ -18,6 +18,51 @@ public struct PresentationUniforms {
+     var diagnosticROIHeight: Float
+     var diagnosticEnabled: UInt32
+     var antiRingingClamp: UInt32 = 0
++    /// Headroom fit (experiment, branch upgrade-hdr-look): the whole picture is
++    /// multiplied by this before the direct-EDR shoulder. 1 leaves output as before.
++    var sourceGain: Float = 1
++}
++
++/// Headroom fit (experiment). On a display whose current EDR headroom H is below
++/// the content's mastering peak P, scale the whole picture by (H/P)^strength
++/// before the shoulder, and give the shoulder the scaled peak P*gain. Strength 0
++/// is today's output; 1 fits the peak exactly with no shoulder. The strength comes
++/// from the environment variable SDR2HDR_HEADROOM_FIT (default 0, off), so the
++/// player can be compared without new options. See tools/hdr-look/README.md.
++public enum HeadroomFit {
++    public static func gain(displayHeadroom: Float, masteringHeadroom: Float, strength: Float) -> Float {
++        guard strength.isFinite, strength > 0,
++              displayHeadroom.isFinite, masteringHeadroom.isFinite else { return 1 }
++        let display = max(displayHeadroom, 1)
++        let mastering = max(masteringHeadroom, 1)
++        guard display < mastering else { return 1 }
++        return min(max(pow(display / mastering, min(strength, 1)), 0), 1)
++    }
++
++    public static let environmentStrength: Float = {
++        guard let text = ProcessInfo.processInfo.environment["SDR2HDR_HEADROOM_FIT"],
++              let value = Float(text), value.isFinite else { return 0 }
++        return min(max(value, 0), 1)
++    }()
++
++    private final class LogState: @unchecked Sendable {
++        let lock = NSLock()
++        var count = 0
++    }
++    private static let logState = LogState()
++
++    /// One line about every 2 s at 60 fps while the fit is on, for measuring H.
++    static func logIfDue(display: Float, mastering: Float, gain: Float) {
++        guard environmentStrength > 0 else { return }
++        logState.lock.lock()
++        let due = logState.count % 120 == 0
++        logState.count += 1
++        logState.lock.unlock()
++        if due {
++            print(String(format: "headroom-fit strength=%.2f display=%.3f mastering=%.3f gain=%.3f",
++                         environmentStrength, display, mastering, gain))
++        }
++    }
+ }
+ 
+ public struct HDRPresentationDiagnosticSnapshot: Equatable, Sendable {
+@@ -314,6 +359,12 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+         let shaderROI = diagnosticROI.map {
+             HDRDiagnosticROI(x: $0.x, y: 1 - $0.y - $0.height, width: $0.width, height: $0.height)
+         }
++        let fitGain = (fallbackToSDR || testPattern) ? 1 : HeadroomFit.gain(
++            displayHeadroom: displayHeadroom, masteringHeadroom: masteringHeadroom,
++            strength: HeadroomFit.environmentStrength)
++        if !(fallbackToSDR || testPattern) {
++            HeadroomFit.logIfDue(display: displayHeadroom, mastering: masteringHeadroom, gain: fitGain)
++        }
+         var uniforms = PresentationUniforms(
+             destinationRect: SIMD4(
+                 Float(rect.origin.x),
+@@ -325,14 +376,15 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+             fallbackToSDR: fallbackToSDR ? 1 : 0,
+             testPattern: testPattern ? 1 : 0,
+             hasTexture: texture == nil ? 0 : 1,
+-            masteringHeadroom: masteringHeadroom,
++            masteringHeadroom: max(masteringHeadroom * fitGain, 1),
+             displayHeadroom: displayHeadroom,
+             diagnosticROIX: shaderROI?.x ?? 0,
+             diagnosticROIY: shaderROI?.y ?? 0,
+             diagnosticROIWidth: shaderROI?.width ?? 0,
+             diagnosticROIHeight: shaderROI?.height ?? 0,
+             diagnosticEnabled: diagnosticsEnabled ? 1 : 0,
+-            antiRingingClamp: presented !== texture ? 1 : 0
++            antiRingingClamp: presented !== texture ? 1 : 0,
++            sourceGain: fitGain
+         )
+         encoder.setRenderPipelineState(pipelineState)
+         encoder.setVertexBytes(&uniforms, length: MemoryLayout<PresentationUniforms>.stride, index: 0)
+diff --git a/Sources/HDRPlayer/Shaders/Presentation.metal b/Sources/HDRPlayer/Shaders/Presentation.metal
+index b3564cf..d5944af 100644
+--- a/Sources/HDRPlayer/Shaders/Presentation.metal
++++ b/Sources/HDRPlayer/Shaders/Presentation.metal
+@@ -18,6 +18,8 @@ struct PresentationUniforms {
+     /// each sample to the 2x2 original texels around it (anti-ringing), so
+     /// sharpening adds no halo brighter or darker than the source.
+     uint antiRingingClamp;
++    /// Headroom fit (experiment): whole-picture gain before the shoulder; 1 = off.
++    float sourceGain;
+ };
+ 
+ struct PresentationDebugStats {
+@@ -170,7 +172,7 @@ fragment float4 presentationFragment(
+         // values above 1.0 all the way to the RGBA16Float drawable.
+         color = clamp(kBT2020ToBT709 * color, 0.0f, 1.0f);
+     } else {
+-        color = mapDirectEDR(color, uniforms.masteringHeadroom, uniforms.displayHeadroom);
++        color = mapDirectEDR(color * uniforms.sourceGain, uniforms.masteringHeadroom, uniforms.displayHeadroom);
+     }
+     if (uniforms.diagnosticEnabled != 0) {
+         accumulatePresentationDebug(color, in.uv, uniforms, debugStats);
+diff --git a/Tests/HDRPlayerTests/HeadroomFitTests.swift b/Tests/HDRPlayerTests/HeadroomFitTests.swift
+new file mode 100644
+index 0000000..e853ec3
+--- /dev/null
++++ b/Tests/HDRPlayerTests/HeadroomFitTests.swift
+@@ -0,0 +1,23 @@
++import XCTest
++@testable import HDRPlayerKit
++
++final class HeadroomFitTests: XCTestCase {
++    func testStrengthZeroIsOff() {
++        XCTAssertEqual(HeadroomFit.gain(displayHeadroom: 2, masteringHeadroom: 5.382, strength: 0), 1)
++    }
++
++    func testEnoughHeadroomIsOff() {
++        XCTAssertEqual(HeadroomFit.gain(displayHeadroom: 6, masteringHeadroom: 5.382, strength: 0.75), 1)
++    }
++
++    func testMatchesPythonStudy() {
++        // tools/hdr-look: H 2, P 5.382 -> 0.476 at 0.75, 0.610 at 0.5
++        XCTAssertEqual(HeadroomFit.gain(displayHeadroom: 2, masteringHeadroom: 5.382, strength: 0.75), 0.476, accuracy: 0.002)
++        XCTAssertEqual(HeadroomFit.gain(displayHeadroom: 2, masteringHeadroom: 5.382, strength: 0.5), 0.610, accuracy: 0.002)
++    }
++
++    func testUniformLayoutMatchesShader() {
++        // Metal struct: float4 + 4 uint + 6 float + uint + uint + float = 68 bytes, stride 80.
++        XCTAssertEqual(MemoryLayout<PresentationUniforms>.stride, 80)
++    }
++}

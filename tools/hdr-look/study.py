@@ -54,8 +54,6 @@ def _load_artifact_metrics():
     return artifact_metrics
 
 
-am = _load_artifact_metrics()
-
 HEADROOMS = (1.5, 2.0, 3.0, 5.0)
 MAIN_H = 2.0
 # (engine, presentation) rows; presentation names beyond looks.PRESENTATIONS are handled here
@@ -230,6 +228,7 @@ def pq10(y):
 
 
 def banding(crops, display):
+    am = _load_artifact_metrics()
     res = {}
     for name, img in crops.items():
         row = {'sdr (source luma, 10-bit steps)': float(am.banding_score(np.round(np.clip(img @ m.L709, 0, 1) * 1023).astype(np.int32))[0])}
