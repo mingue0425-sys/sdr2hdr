@@ -1,0 +1,864 @@
+{
+ "clip": {
+  "frames": 3072,
+  "fps": 50.0,
+  "width": 3840,
+  "height": 2160
+ },
+ "cut_detection": {
+  "truth": [
+   55,
+   120,
+   170,
+   215,
+   278,
+   574,
+   724,
+   909,
+   1152,
+   2221,
+   2677,
+   2767,
+   2846,
+   2992
+  ],
+  "detected": [
+   55,
+   120,
+   170,
+   215,
+   278,
+   574,
+   724,
+   909,
+   913,
+   918,
+   1152,
+   2221,
+   2677,
+   2767,
+   2846,
+   2992
+  ],
+  "found": [
+   55,
+   120,
+   170,
+   215,
+   278,
+   574,
+   724,
+   909,
+   1152,
+   2221,
+   2677,
+   2767,
+   2846,
+   2992
+  ],
+  "missed": [],
+  "false": [
+   913,
+   918
+  ],
+  "production_mean_ratio_rule": [
+   909,
+   913,
+   1152
+  ]
+ },
+ "presets": {
+  "calibrated-v10": {
+   "curve_range_of_scene_state_mstops": 33.250508642427704,
+   "methods": {
+    "now (144 points, 1-frame wait, causal)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 12.12750263942766,
+      "max_error_on_cut_frame_mstops": 17.620092289110545,
+      "mean_wrong_frames": 0.8571428571428571,
+      "mean_summed_error_mstops": 29.526409459592056
+     },
+     "pumping": {
+      "mean_mstops": 0.8123589626401623,
+      "p99_mstops": 8.366113313697328,
+      "max_mstops": 16.7961291845673,
+      "share_over_5": 0.031840796019900496,
+      "share_over_10": 0.006301824212271974
+     }
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 13.08168424293459,
+      "max_error_on_cut_frame_mstops": 17.620092289110545,
+      "mean_wrong_frames": 2.642857142857143,
+      "mean_summed_error_mstops": 53.063151262794655
+     },
+     "pumping": {
+      "mean_mstops": 0.4511946735437066,
+      "p99_mstops": 3.509300429272054,
+      "max_mstops": 10.623191643826663,
+      "share_over_5": 0.001658374792703151,
+      "share_over_10": 0.0003316749585406302
+     }
+    },
+    "pass-1 stats, causal, no wait": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 4.481950660377862,
+      "max_error_on_cut_frame_mstops": 12.305279180232276,
+      "mean_wrong_frames": 0.14285714285714285,
+      "mean_summed_error_mstops": 20.676568404572585
+     },
+     "pumping": {
+      "mean_mstops": 0.811189720123442,
+      "p99_mstops": 8.309634815494821,
+      "max_mstops": 16.7961291845673,
+      "share_over_5": 0.031840796019900496,
+      "share_over_10": 0.005970149253731343
+     }
+    },
+    "dense stats, causal, no wait": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 3.632807438156798,
+      "max_error_on_cut_frame_mstops": 14.317496071290847,
+      "mean_wrong_frames": 0.14285714285714285,
+      "mean_summed_error_mstops": 8.320417498927899
+     },
+     "pumping": {
+      "mean_mstops": 0.35266698092536786,
+      "p99_mstops": 5.620006965948447,
+      "max_mstops": 17.053809303964496,
+      "share_over_5": 0.011608623548922056,
+      "share_over_10": 0.001990049751243781
+     }
+    },
+    "two-pass 144 points, 0.25 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 3.785466676355231,
+      "max_error_on_cut_frame_mstops": 13.849449676970771,
+      "mean_wrong_frames": 0.42857142857142855,
+      "mean_summed_error_mstops": 23.415825338627524
+     },
+     "pumping": {
+      "mean_mstops": 0.2048886737856932,
+      "p99_mstops": 1.834864241279793,
+      "max_mstops": 2.4954290431695725,
+      "share_over_5": 0.0,
+      "share_over_10": 0.0
+     }
+    },
+    "two-pass dense, 0.1 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 0.8597629824785985,
+      "max_error_on_cut_frame_mstops": 6.088343432739229,
+      "mean_wrong_frames": 0.0,
+      "mean_summed_error_mstops": 5.504637546131418
+     },
+     "pumping": {
+      "mean_mstops": 0.24064489888770302,
+      "p99_mstops": 2.436403636371067,
+      "max_mstops": 3.5946572779286257,
+      "share_over_5": 0.0,
+      "share_over_10": 0.0
+     }
+    },
+    "two-pass dense, 0.25 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 2.062908272527015,
+      "max_error_on_cut_frame_mstops": 12.321033461452302,
+      "mean_wrong_frames": 0.42857142857142855,
+      "mean_summed_error_mstops": 13.371664777263053
+     },
+     "pumping": {
+      "mean_mstops": 0.19314000244790633,
+      "p99_mstops": 1.9291705218174573,
+      "max_mstops": 2.5591539479936642,
+      "share_over_5": 0.0,
+      "share_over_10": 0.0
+     }
+    },
+    "two-pass dense, 0.5 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 3.610349655901457,
+      "max_error_on_cut_frame_mstops": 16.51916168799339,
+      "mean_wrong_frames": 0.8571428571428571,
+      "mean_summed_error_mstops": 22.550523611177535
+     },
+     "pumping": {
+      "mean_mstops": 0.14263481776968442,
+      "p99_mstops": 1.4404566800431167,
+      "max_mstops": 2.385975832005366,
+      "share_over_5": 0.0,
+      "share_over_10": 0.0
+     }
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 1.9532497927869352,
+      "max_error_on_cut_frame_mstops": 12.570052721296854,
+      "mean_wrong_frames": 0.42857142857142855,
+      "mean_summed_error_mstops": 11.886603944469153
+     },
+     "pumping": {
+      "mean_mstops": 0.20943147714328017,
+      "p99_mstops": 2.277503384078452,
+      "max_mstops": 15.763415025893401,
+      "share_over_5": 0.002321724709784411,
+      "share_over_10": 0.0006633499170812604
+     }
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 2.8789168644389145,
+      "max_error_on_cut_frame_mstops": 16.539538531524123,
+      "mean_wrong_frames": 0.42857142857142855,
+      "mean_summed_error_mstops": 17.28851831412059
+     },
+     "pumping": {
+      "mean_mstops": 0.17709160943899765,
+      "p99_mstops": 2.402414396927197,
+      "max_mstops": 15.911827436227988,
+      "share_over_5": 0.0029850746268656717,
+      "share_over_10": 0.0006633499170812604
+     }
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 3.24072556620355,
+      "max_error_on_cut_frame_mstops": 16.524427081448856,
+      "mean_wrong_frames": 0.8571428571428571,
+      "mean_summed_error_mstops": 19.977713511331025
+     },
+     "pumping": {
+      "mean_mstops": 0.15455779410076695,
+      "p99_mstops": 1.6517243612201622,
+      "max_mstops": 6.8219054874414375,
+      "share_over_5": 0.0003316749585406302,
+      "share_over_10": 0.0
+     }
+    },
+    "shot constant (dense median)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 7.29589710768857,
+      "max_error_on_cut_frame_mstops": 17.79005982241344,
+      "mean_wrong_frames": 1.7142857142857142,
+      "mean_summed_error_mstops": 43.66704746973989
+     },
+     "pumping": {
+      "mean_mstops": 0.001028301061317756,
+      "p99_mstops": 0.0,
+      "max_mstops": 2.0324053460283595,
+      "share_over_5": 0.0,
+      "share_over_10": 0.0
+     }
+    }
+   }
+  },
+  "calibrated-v5": {
+   "curve_range_of_scene_state_mstops": 518.4679183158818,
+   "methods": {
+    "now (144 points, 1-frame wait, causal)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 355.3182277851947,
+      "max_error_on_cut_frame_mstops": 489.0479367153482,
+      "mean_wrong_frames": 5.285714285714286,
+      "mean_summed_error_mstops": 977.741935358089
+     },
+     "pumping": {
+      "mean_mstops": 19.65971093971969,
+      "p99_mstops": 170.75640930597382,
+      "max_mstops": 375.15196702063713,
+      "share_over_5": 0.5684908789386401,
+      "share_over_10": 0.4474295190713101
+     }
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 353.5661450593671,
+      "max_error_on_cut_frame_mstops": 489.0479367153482,
+      "mean_wrong_frames": 5.285714285714286,
+      "mean_summed_error_mstops": 953.4134451824424
+     },
+     "pumping": {
+      "mean_mstops": 20.18167801457592,
+      "p99_mstops": 177.6605689780017,
+      "max_mstops": 398.82728841767533,
+      "share_over_5": 0.5608623548922056,
+      "share_over_10": 0.44975124378109455
+     }
+    },
+    "pass-1 stats, causal, no wait": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 213.9396107774217,
+      "max_error_on_cut_frame_mstops": 431.3244245498937,
+      "mean_wrong_frames": 5.214285714285714,
+      "mean_summed_error_mstops": 709.6419671622751
+     },
+     "pumping": {
+      "mean_mstops": 19.56908805095501,
+      "p99_mstops": 171.91523327366227,
+      "max_mstops": 375.15196702063713,
+      "share_over_5": 0.5674958540630183,
+      "share_over_10": 0.445771144278607
+     }
+    },
+    "dense stats, causal, no wait": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 217.93610898735056,
+      "max_error_on_cut_frame_mstops": 441.01424925066766,
+      "mean_wrong_frames": 4.142857142857143,
+      "mean_summed_error_mstops": 482.972465959488
+     },
+     "pumping": {
+      "mean_mstops": 9.81511632528509,
+      "p99_mstops": 128.4079185902173,
+      "max_mstops": 400.02221761375444,
+      "share_over_5": 0.30149253731343284,
+      "share_over_10": 0.2162520729684909
+     }
+    },
+    "two-pass 144 points, 0.25 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 107.05198536478973,
+      "max_error_on_cut_frame_mstops": 395.38597324366845,
+      "mean_wrong_frames": 5.142857142857143,
+      "mean_summed_error_mstops": 662.7404174509974
+     },
+     "pumping": {
+      "mean_mstops": 5.8783351501417895,
+      "p99_mstops": 52.48687561707083,
+      "max_mstops": 72.74488863369699,
+      "share_over_5": 0.31343283582089554,
+      "share_over_10": 0.1568822553897181
+     }
+    },
+    "two-pass dense, 0.1 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 22.50621004774795,
+      "max_error_on_cut_frame_mstops": 175.70703953817235,
+      "mean_wrong_frames": 2.7142857142857144,
+      "mean_summed_error_mstops": 145.7852349542836
+     },
+     "pumping": {
+      "mean_mstops": 6.886759004649534,
+      "p99_mstops": 69.54248900361948,
+      "max_mstops": 103.31155621899546,
+      "share_over_5": 0.31807628524046433,
+      "share_over_10": 0.18938640132669984
+     }
+    },
+    "two-pass dense, 0.25 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 56.82575521835095,
+      "max_error_on_cut_frame_mstops": 352.3588036075638,
+      "mean_wrong_frames": 3.4285714285714284,
+      "mean_summed_error_mstops": 371.07925730108394
+     },
+     "pumping": {
+      "mean_mstops": 5.534940994641447,
+      "p99_mstops": 54.774139683442044,
+      "max_mstops": 74.78722366599789,
+      "share_over_5": 0.2945273631840796,
+      "share_over_10": 0.1628524046434494
+     }
+    },
+    "two-pass dense, 0.5 s": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 100.84663819827644,
+      "max_error_on_cut_frame_mstops": 463.810084707712,
+      "mean_wrong_frames": 4.142857142857143,
+      "mean_summed_error_mstops": 631.9297661316901
+     },
+     "pumping": {
+      "mean_mstops": 4.085511461349087,
+      "p99_mstops": 41.20671043593038,
+      "max_mstops": 53.26314278778143,
+      "share_over_5": 0.22587064676616916,
+      "share_over_10": 0.12139303482587065
+     }
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 53.478399407358914,
+      "max_error_on_cut_frame_mstops": 359.4692976159517,
+      "mean_wrong_frames": 3.2857142857142856,
+      "mean_summed_error_mstops": 328.1467294421481
+     },
+     "pumping": {
+      "mean_mstops": 5.985484724713881,
+      "p99_mstops": 65.32845941327237,
+      "max_mstops": 443.7028430323093,
+      "share_over_5": 0.2676616915422886,
+      "share_over_10": 0.12570480928689884
+     }
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 79.44390770057237,
+      "max_error_on_cut_frame_mstops": 464.2718264092909,
+      "mean_wrong_frames": 3.7142857142857144,
+      "mean_summed_error_mstops": 479.05854835083045
+     },
+     "pumping": {
+      "mean_mstops": 5.058401090083814,
+      "p99_mstops": 68.62187804045078,
+      "max_mstops": 447.5755059062938,
+      "share_over_5": 0.17744610281923714,
+      "share_over_10": 0.09751243781094528
+     }
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 90.20239938219314,
+      "max_error_on_cut_frame_mstops": 463.9295289161827,
+      "mean_wrong_frames": 3.7142857142857144,
+      "mean_summed_error_mstops": 557.5716764823225
+     },
+     "pumping": {
+      "mean_mstops": 4.424887844503025,
+      "p99_mstops": 47.26138134505265,
+      "max_mstops": 195.43892501341898,
+      "share_over_5": 0.21160862354892207,
+      "share_over_10": 0.10016583747927031
+     }
+    },
+    "shot constant (dense median)": {
+     "cut": {
+      "cuts": 14,
+      "mean_error_on_cut_frame_mstops": 203.55824237447683,
+      "max_error_on_cut_frame_mstops": 493.0681330668931,
+      "mean_wrong_frames": 4.714285714285714,
+      "mean_summed_error_mstops": 1220.70956485945
+     },
+     "pumping": {
+      "mean_mstops": 0.0061016454814781075,
+      "p99_mstops": 0.0,
+      "max_mstops": 12.052872975376605,
+      "share_over_5": 0.0006633499170812604,
+      "share_over_10": 0.0003316749585406302
+     }
+    }
+   }
+  }
+ },
+ "events": {
+  "fade through black (0.5 s out, 0.2 s black, 0.5 s in)": {
+   "detected_cuts": [
+    244,
+    256
+   ],
+   "event_frames": [
+    220,
+    280
+   ],
+   "calibrated-v10": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 3.2819757761624047,
+     "during_mean_mstops": 4.760106175200113,
+     "after_max_mstops": 3.630110280842924
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 3.312592284831828,
+     "during_mean_mstops": 10.167467872298918,
+     "after_max_mstops": 8.630423515449515
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 3.2833923309480983,
+     "during_mean_mstops": 2.6889989282900086,
+     "after_max_mstops": 3.8506816473857786
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 0.0849209604387724,
+     "during_mean_mstops": 0.650894666528137,
+     "after_max_mstops": 0.08485323156226521
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 9.178872770938762,
+     "during_mean_mstops": 8.406874856324773,
+     "after_max_mstops": 9.194389669282765
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 2.2755937302940676,
+     "during_mean_mstops": 4.150827180341081,
+     "after_max_mstops": 2.418339866268937
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 6.694215655906888,
+     "during_mean_mstops": 7.916623394614195,
+     "after_max_mstops": 6.834156055070428
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 7.2117798281061685,
+     "during_mean_mstops": 9.007452778337035,
+     "after_max_mstops": 7.534790499159838
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 0.830686681014825,
+     "during_mean_mstops": 1.7214674759901372,
+     "after_max_mstops": 0.9150647865650008
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 0.7537862453723676,
+     "during_mean_mstops": 2.1749206825662872,
+     "after_max_mstops": 0.7741870935826789
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 1.432984755131983,
+     "during_mean_mstops": 5.566621817971818,
+     "after_max_mstops": 1.7017618761205888
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 0.6108985714434745,
+     "during_mean_mstops": 10.470268395926228,
+     "after_max_mstops": 0.6131087816401148
+    }
+   },
+   "calibrated-v5": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 92.77322609836447,
+     "during_mean_mstops": 188.7702763652586,
+     "after_max_mstops": 113.30358451527145
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 92.77576843068402,
+     "during_mean_mstops": 181.58479632536384,
+     "after_max_mstops": 109.04131550427776
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 92.77039416611844,
+     "during_mean_mstops": 109.52744417872147,
+     "after_max_mstops": 99.83951079419873
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 8.041432060752252,
+     "during_mean_mstops": 90.78501523879676,
+     "after_max_mstops": 15.430435363496642
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 262.6155928668115,
+     "during_mean_mstops": 237.67541314203564,
+     "after_max_mstops": 263.886029994058
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 64.71279567299581,
+     "during_mean_mstops": 117.23786071042008,
+     "after_max_mstops": 69.12228074188165
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 193.4494495908099,
+     "during_mean_mstops": 223.43085803440036,
+     "after_max_mstops": 197.9067729675459
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 207.9802630309866,
+     "during_mean_mstops": 253.47452874337299,
+     "after_max_mstops": 217.6364996300193
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 23.945510147459494,
+     "during_mean_mstops": 49.507536416018795,
+     "after_max_mstops": 26.333537055643006
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 21.734268992349868,
+     "during_mean_mstops": 62.51626561474667,
+     "after_max_mstops": 22.30929526560077
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 41.17448254824008,
+     "during_mean_mstops": 160.27171092849485,
+     "after_max_mstops": 48.82310432493608
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 17.656593213846385,
+     "during_mean_mstops": 293.55247000122824,
+     "after_max_mstops": 17.71210377848731
+    }
+   }
+  },
+  "one-frame flash (x3 linear)": {
+   "detected_cuts": [],
+   "event_frames": [
+    250,
+    251
+   ],
+   "calibrated-v10": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 3.8909296608973243,
+     "during_mean_mstops": 10.425387875689918,
+     "after_max_mstops": 8.298048728670793
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 3.8693731058081493,
+     "during_mean_mstops": 10.427812515359847,
+     "after_max_mstops": 3.166602671133445
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 3.340051120758858,
+     "during_mean_mstops": 1.2229113665713776,
+     "after_max_mstops": 2.6461083389499596
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 0.0833525445769201,
+     "during_mean_mstops": 1.0235649815641956,
+     "after_max_mstops": 1.567244704398174
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 3.3454316907230996,
+     "during_mean_mstops": 9.96806353446189,
+     "after_max_mstops": 2.6130744088168623
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 1.0669305522414962,
+     "during_mean_mstops": 8.407453111871188,
+     "after_max_mstops": 1.0674950862057386
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 0.5123776020410364,
+     "during_mean_mstops": 8.874876909439555,
+     "after_max_mstops": 0.5380821466220986
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 0.3971501716912851,
+     "during_mean_mstops": 8.96769238318984,
+     "after_max_mstops": 0.4391805596235532
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 0.5372686074147648,
+     "during_mean_mstops": 3.4265781225941705,
+     "after_max_mstops": 0.30654906909233226
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 0.4763358919805949,
+     "during_mean_mstops": 5.059736630723233,
+     "after_max_mstops": 0.3462385672412527
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 0.41833059877305345,
+     "during_mean_mstops": 8.71780002888567,
+     "after_max_mstops": 0.3287640362590327
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 0.6111689262338071,
+     "during_mean_mstops": 8.816934331366433,
+     "after_max_mstops": 0.612261114301571
+    }
+   },
+   "calibrated-v5": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 110.73466436891977,
+     "during_mean_mstops": 301.5927660270456,
+     "after_max_mstops": 149.4587126449305
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 110.73370793990955,
+     "during_mean_mstops": 301.5934389878809,
+     "after_max_mstops": 160.61537585373364
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 101.05939817498077,
+     "during_mean_mstops": 130.98592848808045,
+     "after_max_mstops": 75.2280280808384
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 7.899690186959019,
+     "during_mean_mstops": 109.70817871016092,
+     "after_max_mstops": 88.4019474383666
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 95.46654566281654,
+     "during_mean_mstops": 285.8728558741107,
+     "after_max_mstops": 74.82363218906185
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 30.73228924455651,
+     "during_mean_mstops": 242.73600272883667,
+     "after_max_mstops": 30.748473382455455
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 14.737305973128834,
+     "during_mean_mstops": 255.6794871207536,
+     "after_max_mstops": 15.485786631585174
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 11.43515940554618,
+     "during_mean_mstops": 258.2253133540066,
+     "after_max_mstops": 12.649314432974013
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 15.529831559718765,
+     "during_mean_mstops": 99.33743999266464,
+     "after_max_mstops": 8.84918167111648
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 13.771758691738523,
+     "during_mean_mstops": 145.2460785754295,
+     "after_max_mstops": 10.015092683074434
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 12.10590463160699,
+     "during_mean_mstops": 251.31724576278324,
+     "after_max_mstops": 9.481228673453579
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 17.663396243505325,
+     "during_mean_mstops": 253.98022650892983,
+     "after_max_mstops": 17.690752383826116
+    }
+   }
+  },
+  "exposure ramp (-1.5 stops over 1 s)": {
+   "detected_cuts": [],
+   "event_frames": [
+    220,
+    270
+   ],
+   "calibrated-v10": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 3.2819757761624047,
+     "during_mean_mstops": 2.57237265059921,
+     "after_max_mstops": 3.1942540588429935
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 3.312592284831828,
+     "during_mean_mstops": 2.475485039343626,
+     "after_max_mstops": 4.44047725528085
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 3.2833923309480983,
+     "during_mean_mstops": 3.3184719236114053,
+     "after_max_mstops": 3.1942503219370977
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 0.0849209604387724,
+     "during_mean_mstops": 0.16656405012714814,
+     "after_max_mstops": 0.0053035109690569016
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 6.037039437411185,
+     "during_mean_mstops": 3.478920651987694,
+     "after_max_mstops": 4.256644101882756
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 0.8797252343819562,
+     "during_mean_mstops": 0.7387470130811912,
+     "after_max_mstops": 1.1776459661616556
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 2.8465135768347416,
+     "during_mean_mstops": 2.3784139618628415,
+     "after_max_mstops": 4.521843885056054
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 5.938544093972098,
+     "during_mean_mstops": 5.257472518397983,
+     "after_max_mstops": 10.625566745778414
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 1.0175035668809063,
+     "during_mean_mstops": 0.8067830164889768,
+     "after_max_mstops": 1.591133185096183
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 1.064115213113892,
+     "during_mean_mstops": 1.3310365064987753,
+     "after_max_mstops": 0.9919184123892144
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 2.3043664613977555,
+     "during_mean_mstops": 1.8428946756569256,
+     "after_max_mstops": 3.807644068507532
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 16.618685088260587,
+     "during_mean_mstops": 10.531985875490273,
+     "after_max_mstops": 15.133219322030378
+    }
+   },
+   "calibrated-v5": {
+    "now (144 points, 1-frame wait, causal)": {
+     "before_max_mstops": 92.77322609836447,
+     "during_mean_mstops": 58.37007753827002,
+     "after_max_mstops": 100.01991353905603
+    },
+    "now, stability read as documented (alpha 1 - s)": {
+     "before_max_mstops": 92.77576843068402,
+     "during_mean_mstops": 60.21405435420295,
+     "after_max_mstops": 96.52965563010918
+    },
+    "pass-1 stats, causal, no wait": {
+     "before_max_mstops": 92.77039416611844,
+     "during_mean_mstops": 78.4872723853779,
+     "after_max_mstops": 91.1965452849226
+    },
+    "dense stats, causal, no wait": {
+     "before_max_mstops": 8.041432060752252,
+     "during_mean_mstops": 23.906376014668965,
+     "after_max_mstops": 6.120910427680926
+    },
+    "two-pass 144 points, 0.25 s": {
+     "before_max_mstops": 175.0568675134445,
+     "during_mean_mstops": 99.67854823228828,
+     "after_max_mstops": 123.88893521279255
+    },
+    "two-pass dense, 0.1 s": {
+     "before_max_mstops": 25.1608717862053,
+     "during_mean_mstops": 21.225482235846005,
+     "after_max_mstops": 34.12004776723742
+    },
+    "two-pass dense, 0.25 s": {
+     "before_max_mstops": 80.70921082786798,
+     "during_mean_mstops": 68.56793509701538,
+     "after_max_mstops": 131.58809690510685
+    },
+    "two-pass dense, 0.5 s": {
+     "before_max_mstops": 172.0882904640404,
+     "during_mean_mstops": 151.45215319898895,
+     "after_max_mstops": 304.5505045842183
+    },
+    "two-pass dense, 0.25 s, bilateral 0.25 stop": {
+     "before_max_mstops": 29.085306193821214,
+     "during_mean_mstops": 23.17115469242854,
+     "after_max_mstops": 46.15116158675736
+    },
+    "two-pass dense, 0.5 s, bilateral 0.25 stop": {
+     "before_max_mstops": 30.626334118879495,
+     "during_mean_mstops": 38.24740546407599,
+     "after_max_mstops": 28.720368877442226
+    },
+    "two-pass dense, 0.5 s, bilateral 0.5 stop": {
+     "before_max_mstops": 65.5114779543191,
+     "during_mean_mstops": 53.08914139936112,
+     "after_max_mstops": 110.79936579036875
+    },
+    "shot constant (dense median)": {
+     "before_max_mstops": 466.10131007304557,
+     "during_mean_mstops": 299.9173308820148,
+     "after_max_mstops": 427.4015063605252
+    }
+   }
+  }
+ }
+}
