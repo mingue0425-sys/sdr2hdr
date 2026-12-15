@@ -72,8 +72,9 @@ def bilinear(source, source_size, target_size):
 # Kernels (one function per Metal kernel)
 # --------------------------------------------------------------------------
 
-def k_coverage(signal, scale, map_size):
-    """highlightRecoveryCoverageBGRA: mean linear RGB, c_any, c_all per cell."""
+def k_coverage(signal, scale, map_size, max_pool=True):
+    """highlightRecoveryCoverageBGRA: mean linear RGB, c_any, c_all per cell; with insideMaxPool also the max
+    c_all of the cell (cellsB.y), else 0 there."""
     mh, mw = map_size
     s = signal[:mh * scale, :mw * scale].astype(F)
     lin = linearize(s)
@@ -90,7 +91,14 @@ def k_coverage(signal, scale, map_size):
         return out
     cells_a = np.concatenate([cell_sum(lin) / n, (cell_sum(c_any) / n)[..., None]], axis=2).astype(F)
     cells_b = np.zeros((mh, mw, 4), F); cells_b[..., 0] = cell_sum(c_all) / n
+    if max_pool:
+        cells_b[..., 1] = c_all.reshape(mh, scale, mw, scale).max(axis=(1, 3))
     return cells_a, cells_b
+
+
+def inside_of(cells_b):
+    """highlightRecoveryInside: mean c_all > 0.5, or max c_all > 0.99 (0 there when the max pool is off)."""
+    return (cells_b[..., 0] > F(0.5)) | (cells_b[..., 1] > F(0.99))
 
 
 def k_prepare(cells_a, cells_b):
@@ -102,7 +110,7 @@ def k_prepare(cells_a, cells_b):
     colour0 = np.concatenate([q * w[..., None], w[..., None]], axis=2).astype(F)
     h, w_ = y.shape
     yy, xx = np.mgrid[0:h, 0:w_]
-    inside = cells_b[..., 0] > F(0.5)
+    inside = inside_of(cells_b)
     seeds = np.empty((h, w_, 4), np.int32)
     seeds[..., 0] = np.where(inside, -1, xx); seeds[..., 1] = np.where(inside, -1, yy)
     seeds[..., 2] = np.where(inside, xx, -1); seeds[..., 3] = np.where(inside, yy, -1)
@@ -140,7 +148,7 @@ def k_distance(seeds, cells_b):
     h, w = seeds.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w]
     far = F(max(h, w))
-    inside = cells_b[..., 0] > F(0.5)
+    inside = inside_of(cells_b)
     din = np.minimum(np.sqrt(_sq(seeds[..., 0], seeds[..., 1], xx, yy).astype(F)), far)
     dout = np.minimum(np.sqrt(_sq(seeds[..., 2], seeds[..., 3], xx, yy).astype(F)), far)
     d = np.where(inside, np.where(seeds[..., 0] >= 0, din, far), F(0)).astype(F)
@@ -171,7 +179,7 @@ def k_ring_glow(cells_a, cells_b, distances):
     gy = ((p[2:, 1:-1] - p[:-2, 1:-1]) / F(2)).astype(F)
     k = np.sqrt(gx * gx + gy * gy).astype(F)
     max_c = lin.max(axis=2)
-    inside = cells_b[..., 0] > F(0.5)
+    inside = inside_of(cells_b)
     od = distances[..., 1]
     ring = ((~inside) & (od > 0) & (od <= RING_PX) & (cells_a[..., 3] < F(0.5))).astype(F)
     glow = ((~inside) & (od > GLOW_IN) & (od <= GLOW_OUT)).astype(F)
@@ -276,10 +284,10 @@ def push_pull(level0, mode):
     return pulled
 
 
-def build_map(signal, scale):
+def build_map(signal, scale, max_pool=True):
     H, W = signal.shape[:2]
     map_size = (H // scale, W // scale)
-    cells_a, cells_b = k_coverage(signal, scale, map_size)
+    cells_a, cells_b = k_coverage(signal, scale, map_size, max_pool)
     colour0, seeds = k_prepare(cells_a, cells_b)
     for step in jump_steps(map_size):
         seeds = k_jump_flood(seeds, step)
@@ -360,10 +368,12 @@ def apply(signal, recovery, engine, strength=1.0):
     return (linear * gain[..., None]).astype(F)
 
 
-def recover(signal, engine, scale=1, strength=1.0):
-    """Map passes, then the main kernel; output clamped like hr_core.recover."""
+def recover(signal, engine, scale=1, strength=1.0, max_pool=True):
+    """Map passes, then the main kernel; output clamped like hr_core.recover. max_pool mirrors
+    HighlightRecoveryDispatchParameters.insideMaxPool (on unless SDR2HDR_HR_MAXPOOL=0); off is hr_core's mean test,
+    on is hr_temporal's inside_pool='max'."""
     H, W = signal.shape[:2]
-    m = build_map(signal.astype(F), scale)
+    m = build_map(signal.astype(F), scale, max_pool)
     recovery = bilinear(m, m.shape[:2], (H, W))
     out = apply(signal.astype(F), recovery, engine, strength)
     return np.minimum(out, F(engine.out_peak * 4)), m

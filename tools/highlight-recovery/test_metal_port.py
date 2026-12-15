@@ -18,8 +18,9 @@ class PortMatchesReference(unittest.TestCase):
         self.eng = hr.Engine()
 
     def check(self, signal, scale):
+        # hr_core is the mean inside test; the max pool is checked below against hr_temporal
         ref, dg = hr.recover(signal, self.eng, map_scale=scale)
-        port, m = mp.recover(signal, self.eng, scale=scale)
+        port, m = mp.recover(signal, self.eng, scale=scale, max_pool=False)
         lum = np.abs(np.log2(np.maximum(hr.luma(port.astype(float)), 1e-6) / np.maximum(hr.luma(ref), 1e-6)))
         self.assertLess(lum.max(), 1e-4)
         self.assertLess(hr.delta_e_itp(port.astype(float), ref, 203).max(), 0.05)
@@ -41,6 +42,21 @@ class PortMatchesReference(unittest.TestCase):
 
     def test_frame_all_clipped(self):
         self.check(np.ones((40, 56, 3)), 1)
+
+    def test_max_pool_matches_temporal_reference(self):
+        import compare_metal_port as cmp
+        for scale in (2, 4):
+            s = sdr(gauss_scene(3.0, 6, (1.0, 0.7, 0.5)))
+            ref = cmp.reference(s, self.eng, scale, True)[0]
+            port, _ = mp.recover(s, self.eng, scale=scale, max_pool=True)
+            lum = np.abs(np.log2(np.maximum(hr.luma(port.astype(float)), 1e-6) / np.maximum(hr.luma(ref), 1e-6)))
+            self.assertLess(lum.max(), 1e-4)
+
+    def test_max_pool_changes_nothing_at_full_size(self):
+        s = sdr(gauss_scene(3.0, 14, (1.0, 0.45, 0.20)))
+        a, _ = mp.recover(s, self.eng, scale=1, max_pool=True)
+        b, _ = mp.recover(s, self.eng, scale=1, max_pool=False)
+        self.assertTrue(np.array_equal(a, b))
 
 
 class PortBehaviour(unittest.TestCase):

@@ -410,7 +410,7 @@ private func run(arguments: [String]) async throws {
         return
     }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3] | --input /path/to/video --source-study out.json --crop x,y,w,h [--from seconds] [--seconds N] [--lead-in seconds] [--preset NAME] [--on-dequantize K] [--on-grid N] [--on-chroma K] [--on-deblock 64,128,0] [--deblock-gate gradient|union] [--dump-dir DIR --dump-frames N] [--clip OUT.mov]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3] | --input /path/to/video --source-study out.json --crop x,y,w,h [--from seconds] [--seconds N] [--lead-in seconds] [--preset NAME] [--on-dequantize K] [--on-grid N] [--on-chroma K] [--on-recovery K] [--on-deblock 64,128,0] [--deblock-gate gradient|union] [--dump-dir DIR --dump-frames N] [--clip OUT.mov]"])
     }
     // Flat-area and texture yardsticks of the deblocking design on a crop at
     // source resolution (ffmpeg decode, no scaling, no re-encode), as JSON.
@@ -424,7 +424,8 @@ private func run(arguments: [String]) async throws {
         let overrides = SourceStudy.Overrides(
             dequantize: argumentValue("--on-dequantize", in: arguments).flatMap(Float.init),
             grid: argumentValue("--on-grid", in: arguments).flatMap { Int($0) },
-            chroma: argumentValue("--on-chroma", in: arguments).flatMap(Float.init)
+            chroma: argumentValue("--on-chroma", in: arguments).flatMap(Float.init),
+            recovery: argumentValue("--on-recovery", in: arguments).flatMap(Float.init)
         )
         let gradientGate = (argumentValue("--deblock-gate", in: arguments) ?? "gradient") != "union"
         let deblockSpecs = argumentValue("--on-deblock", in: arguments)?.split(separator: ",").map(String.init) ?? []

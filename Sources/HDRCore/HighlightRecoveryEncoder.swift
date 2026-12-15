@@ -26,6 +26,11 @@ struct HighlightRecoveryDispatchParameters {
         SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>,
         SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>, SIMD2<UInt32>
     ) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
+    /// 1: the coverage pass also stores each cell's max c_all and a cell is
+    /// inside when any of its pixels is fully clipped (see
+    /// `highlightRecoveryInside`). Only changes anything when the map is
+    /// smaller than the frame (1080p and up).
+    var insideMaxPool: UInt32 = 1
 
     mutating func setLevelSize(_ index: Int, _ size: SIMD2<UInt32>) {
         withUnsafeMutableBytes(of: &levelSizes) { raw in
@@ -95,8 +100,14 @@ struct HighlightRecoveryGeometry: Equatable {
         self.jumpSteps = steps
     }
 
+    /// The max-pool inside test is on unless `SDR2HDR_HR_MAXPOOL=0` is set
+    /// (an A/B switch for flicker measurements; recovery itself stays off
+    /// unless `highlightRecovery` > 0).
+    static let insideMaxPool: Bool = ProcessInfo.processInfo.environment["SDR2HDR_HR_MAXPOOL"] != "0"
+
     func baseParameters() -> HighlightRecoveryDispatchParameters {
         var p = HighlightRecoveryDispatchParameters()
+        p.insideMaxPool = Self.insideMaxPool ? 1 : 0
         p.mapSize = SIMD2(UInt32(mapWidth), UInt32(mapHeight))
         p.mapScale = UInt32(mapScale)
         p.radiusLevels = UInt32(radiusLevels)
@@ -116,7 +127,8 @@ struct HighlightRecoveryGeometry: Equatable {
 /// by all leases, are the obvious savings once it is.
 final class HighlightRecoveryResources {
     let geometry: HighlightRecoveryGeometry
-    /// Mean linear RGB and c_any (A); mean c_all (B).
+    /// Mean linear RGB and c_any (A); mean c_all and, with the max-pool
+    /// inside test, max c_all (B, RG32Float).
     let cellsA: MTLTexture
     let cellsB: MTLTexture
     /// Jump-flood seeds, ping-pong (RGBA32Sint).
@@ -149,7 +161,7 @@ final class HighlightRecoveryResources {
         }
         let w = geometry.mapWidth, h = geometry.mapHeight
         cellsA = try make(.rgba32Float, w, h)
-        cellsB = try make(.r32Float, w, h)
+        cellsB = try make(.rg32Float, w, h)
         seeds = (try make(.rgba32Sint, w, h), try make(.rgba32Sint, w, h))
         distances = try make(.rg32Float, w, h)
         maxLevels = try geometry.levelSizes.map { try make(.r32Float, $0.width, $0.height) }

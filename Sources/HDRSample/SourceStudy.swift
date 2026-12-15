@@ -27,12 +27,15 @@ enum SourceStudy {
         var dequantize: Float?
         var grid: Int?
         var chroma: Float?
-        var isEmpty: Bool { dequantize == nil && grid == nil && chroma == nil }
+        /// `highlightRecovery` (0…1) for the on panel (`--on-recovery`).
+        var recovery: Float? = nil
+        var isEmpty: Bool { dequantize == nil && grid == nil && chroma == nil && recovery == nil }
 
         func apply(to configuration: inout HDRConfiguration) {
             if let dequantize { configuration.sdrDequantizeStrength = dequantize }
             if let grid { configuration.sceneStatisticsGridWidth = grid }
             if let chroma { configuration.chromaExpansion = chroma }
+            if let recovery { configuration.highlightRecovery = recovery }
         }
     }
 

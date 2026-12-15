@@ -39,7 +39,9 @@ final class HighlightRecoveryTests: XCTestCase {
         XCTAssertEqual(hd.mapScale, 2)
         let small = try XCTUnwrap(HighlightRecoveryGeometry(frameWidth: 640, frameHeight: 360))
         XCTAssertEqual(small.mapScale, 1)
-        XCTAssertEqual(MemoryLayout<HighlightRecoveryDispatchParameters>.stride, 152,
+        // 152 bytes of fields up to levelSizes, then insideMaxPool (4) padded to the 8-byte alignment.
+        XCTAssertEqual(MemoryLayout<HighlightRecoveryDispatchParameters>.offset(of: \.insideMaxPool), 152)
+        XCTAssertEqual(MemoryLayout<HighlightRecoveryDispatchParameters>.stride, 160,
                        "must match HighlightRecoveryDispatchParameters in SDRToHDR.metal")
     }
 

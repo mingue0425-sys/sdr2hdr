@@ -4016,6 +4016,7 @@ struct HighlightRecoveryDispatchParameters {
     uint maxWithinLevel;      // level of the max pyramid read by the size guard
     uint maxLevels;           // levels of the max pyramid that exist
     uint2 levelSizes[13];     // size of every max-pyramid level (finalMap)
+    uint insideMaxPool;       // coverage: 1 = also store each cell's max c_all (see highlightRecoveryInside)
 };
 
 // --- 1. coverage ----------------------------------------------------------
@@ -4024,6 +4025,7 @@ struct HighlightRecoveryCell {
     float3 linearSum;
     float anySum;
     float allSum;
+    float allMax;
 };
 
 inline void highlightRecoveryAccumulate(thread HighlightRecoveryCell& cell, float3 signal,
@@ -4032,15 +4034,19 @@ inline void highlightRecoveryAccumulate(thread HighlightRecoveryCell& cell, floa
     float3 c = highlightRecoveryClipWeights(clamp(signal, 0.0f, 1.0f));
     cell.linearSum += linearRGB;
     cell.anySum += max(c.x, max(c.y, c.z));
-    cell.allSum += min(c.x, min(c.y, c.z));
+    float clippedAll = min(c.x, min(c.y, c.z));
+    cell.allSum += clippedAll;
+    cell.allMax = max(cell.allMax, clippedAll);
 }
 
-inline void highlightRecoveryWriteCell(thread const HighlightRecoveryCell& cell, uint scale,
+// cellsB (RG32Float): x mean c_all, y max c_all when the max-pool inside test
+// is on, else 0 (then the inside test is the mean test alone).
+inline void highlightRecoveryWriteCell(thread const HighlightRecoveryCell& cell, uint scale, uint insideMaxPool,
                                        texture2d<float, access::write> cellsA,
                                        texture2d<float, access::write> cellsB, uint2 gid) {
     float n = float(scale * scale);
     cellsA.write(float4(cell.linearSum / n, cell.anySum / n), gid);
-    cellsB.write(float4(cell.allSum / n, 0.0f, 0.0f, 0.0f), gid);
+    cellsB.write(float4(cell.allSum / n, insideMaxPool != 0u ? cell.allMax : 0.0f, 0.0f, 0.0f), gid);
 }
 
 kernel void highlightRecoveryCoverageNV12(
@@ -4052,7 +4058,7 @@ kernel void highlightRecoveryCoverageNV12(
     constant HighlightRecoveryDispatchParameters& r [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= r.mapSize.x || gid.y >= r.mapSize.y) return;
-    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f };
+    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f, 0.0f };
     for (uint j = 0u; j < r.mapScale; ++j) {
         for (uint i = 0u; i < r.mapScale; ++i) {
             uint2 position = gid * r.mapScale + uint2(i, j);
@@ -4060,7 +4066,7 @@ kernel void highlightRecoveryCoverageNV12(
             highlightRecoveryAccumulate(cell, ycbcrToRGB(y, reconstructedChroma(uvTexture, position, p), p), p);
         }
     }
-    highlightRecoveryWriteCell(cell, r.mapScale, cellsA, cellsB, gid);
+    highlightRecoveryWriteCell(cell, r.mapScale, r.insideMaxPool, cellsA, cellsB, gid);
 }
 
 kernel void highlightRecoveryCoverageP010(
@@ -4072,7 +4078,7 @@ kernel void highlightRecoveryCoverageP010(
     constant HighlightRecoveryDispatchParameters& r [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= r.mapSize.x || gid.y >= r.mapSize.y) return;
-    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f };
+    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f, 0.0f };
     for (uint j = 0u; j < r.mapScale; ++j) {
         for (uint i = 0u; i < r.mapScale; ++i) {
             uint2 position = gid * r.mapScale + uint2(i, j);
@@ -4081,7 +4087,7 @@ kernel void highlightRecoveryCoverageP010(
             highlightRecoveryAccumulate(cell, ycbcrToRGB(y, uv, p), p);
         }
     }
-    highlightRecoveryWriteCell(cell, r.mapScale, cellsA, cellsB, gid);
+    highlightRecoveryWriteCell(cell, r.mapScale, r.insideMaxPool, cellsA, cellsB, gid);
 }
 
 kernel void highlightRecoveryCoverageBGRA(
@@ -4092,20 +4098,26 @@ kernel void highlightRecoveryCoverageBGRA(
     constant HighlightRecoveryDispatchParameters& r [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= r.mapSize.x || gid.y >= r.mapSize.y) return;
-    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f };
+    HighlightRecoveryCell cell = { float3(0.0f), 0.0f, 0.0f, 0.0f };
     for (uint j = 0u; j < r.mapScale; ++j) {
         for (uint i = 0u; i < r.mapScale; ++i) {
             highlightRecoveryAccumulate(cell, inputTexture.read(gid * r.mapScale + uint2(i, j)).rgb, p);
         }
     }
-    highlightRecoveryWriteCell(cell, r.mapScale, cellsA, cellsB, gid);
+    highlightRecoveryWriteCell(cell, r.mapScale, r.insideMaxPool, cellsA, cellsB, gid);
 }
 
 // --- 2. prepare -------------------------------------------------------------
 
-// A cell is inside a fully clipped blob when its mean c_all is above 0.5.
+// A cell is inside a fully clipped blob when its mean c_all is above 0.5,
+// or (max pool, maps smaller than the frame) when any of its pixels is fully
+// clipped: a specular smaller than a cell then stays in the map as it crosses
+// the cell grid instead of dropping in and out (tools/highlight-recovery/
+// TEMPORAL_RESULTS.md, finding 4). With one pixel per cell max = mean, so the
+// test is the mean test alone.
 inline bool highlightRecoveryInside(texture2d<float, access::read> cellsB, uint2 position) {
-    return cellsB.read(position).x > 0.5f;
+    float2 b = cellsB.read(position).xy;
+    return b.x > 0.5f || b.y > 0.99f;
 }
 
 kernel void highlightRecoveryPrepare(

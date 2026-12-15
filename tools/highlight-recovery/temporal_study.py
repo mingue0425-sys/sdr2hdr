@@ -90,6 +90,11 @@ def method_factory(name, engine):
         return o
     if name == 'per-frame 1/4':
         return Stateless(lambda s: hr.recover(s, engine, map_scale=4)[0])
+    if name in ('port 1/4', 'port 1/4, max pool'):
+        # the Metal port (metal_port.py, matches the shader to 1e-5 stops)
+        import metal_port as mp
+        pool = name.endswith('max pool')
+        return Stateless(lambda s: mp.recover(s, engine, scale=4, max_pool=pool)[0])
     if name == 'per-frame, sub-pixel depth':
         return Stateless(lambda s: ht.apply_stats(s, engine, ht.frame_stats(s, subpixel_depth=True)))
     if name == 'per-frame 1/4, max pool':
