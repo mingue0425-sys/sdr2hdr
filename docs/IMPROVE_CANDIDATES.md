@@ -11,7 +11,7 @@ upgrade-two-pass, upgrade-bidir-deblock, upgrade-highlight-offline, upgrade-hdr-
 
 | 순위 | 후보 | 종류 | 효과 | 비용 | 시험 결과 |
 |---:|---|---|---|---|---|
-| 1 | CI를 integration·클라우드 브랜치에서 돌리고 러너를 macos-26으로 | 작업 방식 | 클라우드에서 만든 Swift·Metal 변경이 Mac 없이 자동으로 컴파일·테스트됨 | 반나절(이 브랜치에 이미 있음) | macos-15 러너는 integration을 **빌드조차 못 함**(아래 1장) |
+| 1 | CI를 integration·클라우드 브랜치에서 돌리고 러너를 macos-26으로 | 작업 방식 | 클라우드에서 만든 Swift·Metal 변경이 Mac 없이 자동으로 컴파일·테스트됨 | 반나절(이 브랜치에 이미 있음) | macos-15는 빌드 불가, macos-26은 한 줄 수정 뒤 앱 타깃까지 빌드, 남은 두 곳은 Swift 6.3/6.4 차이(7장) |
 | 2 | 저비트레이트 소스용 저주파 깜빡임 평활 + bpp 기준 자동 켜기 | 화질(저비트레이트) | 코덱의 밝기 출렁임(펌핑) 감소 | 2–4일 | 0.003 bpp 이하에서 저주파 깜빡임 **80–87% 감소**, 고정 카메라 팬에서는 늦게 따라감 |
 | 3 | 같은 장면의 비트레이트 사다리로 시청·측정 | 테스트 도구 | 기능 판정이 압축 잡음에 묻히지 않음 | 1시간(Mac에서 스크립트 실행) | 스크립트 완성·시험, 사다리에서 깜빡임이 bpp에 따라 크게 달라짐 확인 |
 | 4 | 디블록 뒤 미세 그레인 합성 | 화질(밴딩 가리기) | 넓은 하늘·벽의 계단을 눈에 덜 띄게 | 1–2일 + 블라인드 시청 | 지표로는 판정 불가(그레인이 지표를 0으로 만듦), 깜빡임 증가 작음 |
@@ -161,11 +161,23 @@ MacBook Air 전체 화면(약 2940×1654)에서 픽셀 수가 4K의 약 59%, 창
 - 같은 실행의 순수 Metal 탐침(P1–P13, BODY0–5)은 전부 `exit=1`, 분류 `PARAVIRTUAL_BASIC_MULTIFLIGHT_FAILURE`.
   GitHub 러너는 가상 머신이라 GPU 다중 커맨드 버퍼가 동작하지 않습니다. 11월 실행과 같은 결과이므로
   **CI에서 믿을 수 있는 것은 빌드와 CPU 쪽 테스트까지**이고, GPU 결과는 계속 Mac에서 봐야 합니다.
-- 세 번째 커밋(`475b927`)은 러너에 설치된 가장 새 Xcode를 고르게 했습니다. 결과는 아래 "세 번째 실행" 줄에 적습니다.
-- 그래도 빌드가 안 되면, 467번 줄을 중간 변수 네 개(`let w0 = table[base] * (1 - f[a])` …)로 나누는 것이 가장 작은 수정입니다.
-  결과 값은 같고 어떤 Swift 버전에서도 빨리 타입 검사됩니다. 이 브랜치에서는 앱 소스를 건드리지 않았습니다.
+- **세 번째 실행(`475b927`, 러너의 가장 새 Xcode 선택)**: 러너에는 Xcode 26.0–26.6이 있지만 26.6도 Swift 6.3.3이라
+  같은 오류가 났습니다. 이 단계는 되돌렸습니다.
+- **네 번째 실행(`1c03f42`, 467번 줄을 같은 계산의 네 줄로 나눔)**: HDRCore가 통과하고 **HDRPlayer, HDRWindow, HDRBenchmark,
+  HDRCalibrate까지 링크됐습니다**. 남은 실패는 Swift 6.3과 6.4 차이로 보이는 두 곳입니다.
+  - `Sources/HDRSample/main.swift:205`: `cond ? (2..<n).map { ... } : []` 타입 검사 시간 초과, 그리고 `main.swift` 안의 `@main`
+    ("'main' attribute cannot be used in a module that contains top-level code").
+  - `Tests/HDRCalibrationTests/NoiseEstimationTests.swift:54`: `gaussianField(...) { (x: Int, y: Int) -> Double in ... }` 타입 검사 시간 초과.
+- GPU 탐침은 전부 `PARAVIRTUAL_BASIC_MULTIFLIGHT_FAILURE`(가상 머신 한계, 11월과 같음). **CI에서 믿을 수 있는 건 빌드와 CPU 테스트까지**입니다.
 
-세 번째 실행: (결과 대기)
+### 다음 단계 (둘 중 하나)
+
+1. **CI에 Mac과 같은 Swift 6.4를 설치**(swift.org 툴체인 또는 swiftly). 소스는 그대로 두고 Mac과 같은 컴파일러로 검사합니다. 추천.
+2. 남은 두 곳도 고치기: 205번 줄은 `let second: [Double] = ...`처럼 타입을 적고, `@main`이 있는 `main.swift`는
+   파일 이름을 바꿔야 하는데 `scripts/merge-step-check.sh:273`이 그 경로를 읽으므로 같이 고쳐야 합니다.
+   Swift 6.3을 계속 지원할 이유가 없다면 1번이 낫습니다.
+
+`1c03f42`의 467번 줄 분리는 항목 순서와 더하는 순서가 원래와 같아 결과가 비트 단위로 같습니다. 이 브랜치에만 있습니다.
 
 ## 파일
 
