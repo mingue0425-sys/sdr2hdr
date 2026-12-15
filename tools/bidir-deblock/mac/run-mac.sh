@@ -19,7 +19,8 @@
 #   bash run-mac.sh                     everything (1 to 3 hours, most of it rendering the sky clips)
 #   QUICK=1 bash run-mac.sh             short version (5 s clips, 300 frames measured)
 #   STEPS="check setup build test parity" bash run-mac.sh     only build, tests and the parity check (about 15 min)
-#   OUT=.build/mac-run/<time> STEPS="metrics flicker" bash run-mac.sh   redo some steps of an earlier run
+#   OUT=.build/mac-run/<time> STEPS="metrics flicker" bash run-mac.sh   finish an earlier run: clips and measures
+#                                       already done are kept, only the missing ones are made
 set -euo pipefail
 
 # ---- settings (set them in front of the command, e.g. QUICK=1 bash run-mac.sh) ------------------------------------
@@ -169,6 +170,13 @@ if want metrics && [ -d "$SKY_DIR" ]; then
     [ -f "$SKY_DIR/$src" ] || { note "- metrics $name: skipped, $SKY_DIR/$src missing"; continue; }
     for variant in $VARIANTS; do
       clip=$OUT/metrics/clips/$name-off-vs-$variant-v10.mov
+      # A rerun with the same OUT keeps what is done: the study report is written only after a whole clip.
+      if [ -f "$OUT/metrics/$name-$variant-metrics.json" ]; then
+        note "- metrics $name ($variant): already done, kept"; continue
+      fi
+      if [ -s "$clip" ] && [ -f "$OUT/metrics/$name-$variant-study.json" ]; then
+        echo "  $name $variant: clip already rendered, measuring only"
+      else
       echo "  $name $variant: rendering"
       if ! (cd "$WT" && "$SAMPLE" --source-study "$OUT/metrics/$name-$variant-study.json" --input "$SKY_DIR/$src" \
             --crop "$crop" --from 1 --seconds "$CLIP_SECONDS" --on-deblock "$variant" --deblock-gate gradient \
@@ -176,6 +184,7 @@ if want metrics && [ -d "$SKY_DIR" ]; then
             > "$LOGS/metrics-$name-$variant-render.log" 2>&1; then
         fail_step "render $name $variant" "$LOGS/metrics-$name-$variant-render.log"
         tail -3 "$LOGS/metrics-$name-$variant-render.log" | sed 's/^/    /' | tee -a "$SUMMARY"; continue
+      fi
       fi
       if python3 -I "$WT/tools/artifact-metrics/artifact_metrics.py" "$clip" "$SKY_DIR/$src" "$crop" --from 1 \
            --frames "$METRIC_FRAMES" --json "$OUT/metrics/$name-$variant-metrics.json" > "$LOGS/metrics-$name-$variant.log" 2>&1; then
@@ -191,6 +200,7 @@ if want flicker && [ -d "$SKY_DIR" ]; then
     for variant in $VARIANTS; do
       clip=$OUT/metrics/clips/$name-off-vs-$variant-v10.mov
       [ -f "$clip" ] || continue
+      [ -f "$OUT/metrics/$name-$variant-flicker.json" ] && { note "- flicker $name ($variant): already done, kept"; continue; }
       if python3 -I "$WT/tools/deblock-reference/flicker_mc.py" "$clip" "$SKY_DIR/$src" "$crop" --from 1 \
            --frames "$METRIC_FRAMES" --json "$OUT/metrics/$name-$variant-flicker.json" > "$LOGS/flicker-$name-$variant.log" 2>&1; then
         note "- flicker $name ($variant): $(grep '^on/off' "$LOGS/flicker-$name-$variant.log" | head -1)"
