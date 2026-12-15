@@ -1,10 +1,11 @@
 #!/bin/bash
 # sdr2hdr: Mac checks for merge step 16 (highlight recovery in Metal), branch highlight-recovery-merge.
 #
-# Steps (default: all but update, in this order):
+# Steps (default: all, in this order):
 #   check     tools are there (nothing is installed), and enough free space (MIN_FREE_GB, default 10)
-#   setup     fetch the branches, new worktree on a NEW local branch; a second, detached worktree of integration
-#   update    (reruns only) fast-forward an earlier run's worktree to the newest branch
+#   setup     fetch the branches; worktree of the branch on a NEW local branch and a detached one of integration.
+#             On an earlier OUT it reuses the worktrees that are still there (fast-forward, builds kept) and makes
+#             again any that were deleted ("update" is another name for this step)
 #   build     HDRSample, HDRBenchmark and HDRPlayer (release) on the new branch; HDRSample on integration
 #   test      the step-16 Swift tests, then all Swift tests; the Python port and flicker-tool tests; port check
 #   default   v10 (calibrated-v10-youtube) with recovery off: frames byte-identical to integration
@@ -22,8 +23,8 @@
 # Run from your sdr2hdr checkout (/Volumes/game/sdr2hdr):
 #   git fetch origin highlight-recovery-merge
 #   bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
-# Some steps again on an earlier run (same worktrees):
-#   OUT=.build/mac-run/<time> STEPS="check update build test default bench flicker clip" bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
+# Again on an earlier run's folder (reuses what is left of it, so less space and time):
+#   OUT=.build/mac-run/<that run> bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
 # Your own video with moving reflections (sunlit water, chrome, car paint, night lights) is the best test:
 #   FLICKER_VIDEOS="/path/a.mp4 /path/b.mkv" bash <(...)
 set -euo pipefail
@@ -109,41 +110,39 @@ if want check; then
   note "- tools: ok (swift $(swift --version 2>/dev/null | head -1 | sed 's/.*version \([0-9.]*\).*/\1/'), $(python3 --version), $(ffmpeg -version | head -1 | cut -d' ' -f1-3))"
 fi
 
-# ---- setup ---------------------------------------------------------------------------------------------------------
-if want setup; then
-  say "setup: fetch $HR_BRANCH, $INT_BRANCH and $METRICS_BRANCH, new worktrees"
+# ---- setup: make the worktrees, or bring an earlier run's worktrees up to date ----------------------------------
+# Safe to run on an earlier OUT: a worktree that is still there is fast-forwarded (its builds are reused); one that
+# was deleted is made again. "update" is the same step.
+if want setup || want update; then
+  say "setup: fetch $HR_BRANCH, $INT_BRANCH and $METRICS_BRANCH; make or refresh the worktrees"
   git fetch "$REMOTE" "+refs/heads/$HR_BRANCH:refs/remotes/$REMOTE/$HR_BRANCH" \
     "+refs/heads/$INT_BRANCH:refs/remotes/$REMOTE/$INT_BRANCH" \
     "+refs/heads/$METRICS_BRANCH:refs/remotes/$REMOTE/$METRICS_BRANCH"
-  if [ -e "$WT" ] || [ -e "$WT_INT" ]; then echo "$WT already exists; set OUT to a new folder" >&2; exit 1; fi
-  git worktree add -b "$LOCAL_BRANCH" "$WT" "$REMOTE/$HR_BRANCH"
-  git worktree add --detach "$WT_INT" "$REMOTE/$INT_BRANCH"
+  git worktree prune   # forget worktrees whose folders were deleted by hand
+  is_wt() { [ -d "$1" ] && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ]; }
+  usable() { # a folder that is neither a worktree nor empty is left alone
+    if [ -e "$1" ] && ! is_wt "$1" && [ -n "$(ls -A "$1" 2>/dev/null)" ]; then
+      echo "$1 exists but is not a git worktree; move it away or set OUT to a new folder" >&2; exit 1
+    fi
+  }
+  usable "$WT"; usable "$WT_INT"
+  if is_wt "$WT"; then
+    if git -C "$WT" merge -q --ff-only "$REMOTE/$HR_BRANCH"; then wt_how="kept, fast-forwarded"
+    else wt_how="kept, has its own changes, left as is"; fi
+  else
+    rmdir "$WT" 2>/dev/null || true
+    git worktree add -q -B "$LOCAL_BRANCH" "$WT" "$REMOTE/$HR_BRANCH"; wt_how="new, local branch $LOCAL_BRANCH"
+  fi
+  if is_wt "$WT_INT"; then
+    git -C "$WT_INT" checkout -q --detach "$REMOTE/$INT_BRANCH"; int_how="kept"
+  else
+    rmdir "$WT_INT" 2>/dev/null || true
+    git worktree add -q --detach "$WT_INT" "$REMOTE/$INT_BRANCH"; int_how="new"
+  fi
   git show "$REMOTE/$METRICS_BRANCH:tools/deblock-reference/flicker_mc.py" > "$TOOLS/flicker_mc.py"
-  note "- worktrees: $(git -C "$WT" rev-parse --short HEAD) ($HR_BRANCH, local branch $LOCAL_BRANCH), $(git -C "$WT_INT" rev-parse --short HEAD) ($INT_BRANCH, detached)"
+  note "- worktrees: $(git -C "$WT" rev-parse --short HEAD) ($HR_BRANCH, $wt_how), $(git -C "$WT_INT" rev-parse --short HEAD) ($INT_BRANCH, detached, $int_how)"
 fi
-[ -d "$WT" ] || { echo "no worktree at $WT (run the setup step, or set OUT to an earlier run)" >&2; exit 1; }
-
-# ---- update: an earlier run's worktree moves to the newest $HR_BRANCH (fast-forward only) ------------------------
-if want update; then
-  say "update: fast-forward the worktree to $REMOTE/$HR_BRANCH"
-  git fetch "$REMOTE" "+refs/heads/$HR_BRANCH:refs/remotes/$REMOTE/$HR_BRANCH" \
-    "+refs/heads/$METRICS_BRANCH:refs/remotes/$REMOTE/$METRICS_BRANCH"
-  if git -C "$WT" merge -q --ff-only "$REMOTE/$HR_BRANCH"; then
-    note "- worktree updated to $(git -C "$WT" rev-parse --short HEAD) (rebuild with the build step)"
-  else note "- update: the worktree has its own changes, left as is"; fi
-  git show "$REMOTE/$METRICS_BRANCH:tools/deblock-reference/flicker_mc.py" > "$TOOLS/flicker_mc.py"
-fi
-CAMINANDES=$WT/data_video/virgin_candidates/dvb_live_linear_caminandes_hevc_uhd_sdr_hlg/DVB_LiveLinear_03_HEVC_UHD_SDR.mp4
-FLICKER_VIDEOS=${FLICKER_VIDEOS:-$CAMINANDES}
-SAMPLE=$WT/.build/release/HDRSample
-BENCH=$WT/.build/release/HDRBenchmark
-SAMPLE_INT=$WT_INT/.build/release/HDRSample
-HR=$WT/tools/highlight-recovery
-export FLICKER_MC=$TOOLS/flicker_mc.py
-swiftpm() { local dir=$1; shift; (cd "$dir" && TMPDIR="$dir/.build/tmp/" CLANG_MODULE_CACHE_PATH="$dir/.build/clang-module-cache" \
-  swift "$@" --cache-path .swiftpm/cache --config-path .swiftpm/config --security-path .swiftpm/security); }
-mkdir -p "$WT/.build/tmp"
-[ -d "$WT_INT" ] && mkdir -p "$WT_INT/.build/tmp"
+[ -d "$WT" ] || { echo "no worktree at $WT (run the setup step)" >&2; exit 1; }
 
 # ---- build ---------------------------------------------------------------------------------------------------------
 if want build; then
