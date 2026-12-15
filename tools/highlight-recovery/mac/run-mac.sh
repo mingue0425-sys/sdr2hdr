@@ -175,6 +175,7 @@ fi
 if want default; then
   say "default: $PRESET with recovery off, frames against $INT_BRANCH"
   if [ ! -x "$SAMPLE_INT" ]; then note "- default: skipped (no integration HDRSample; run the build step)"; else
+    mkdir -p "$OUT/default"
     for spec in "832,928,1024,576 11" "2816,32,1024,576 29"; do
       set -- $spec; crop=$1; from=$2; name=${crop//,/-}
       for side in new int; do
@@ -184,7 +185,7 @@ if want default; then
            --from "$from" --seconds 1 --preset "$PRESET" --dump-dir "$OUT/default/$name-$side" --dump-frames 25) \
            > "$LOGS/default-$name-$side.log" 2>&1 || true
       done
-      n=$(ls "$OUT/default/$name-new"/off-*.f32 2>/dev/null | wc -l | tr -d ' ')
+      n=$( (find "$OUT/default/$name-new" -name 'off-*.f32' 2>/dev/null || true) | wc -l | tr -d ' ')
       if [ "$n" -gt 0 ] && diff -rq "$OUT/default/$name-new" "$OUT/default/$name-int" > "$LOGS/default-$name-diff.log" 2>&1; then
         note "- default $crop: $n frames byte-identical to $INT_BRANCH (recovery off changes nothing)"
       else
