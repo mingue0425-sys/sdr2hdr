@@ -1,0 +1,211 @@
+diff --git a/Sources/HDRPlayer/HDRPresentationRenderer.swift b/Sources/HDRPlayer/HDRPresentationRenderer.swift
+index 074f7ee..f5fd5b1 100644
+--- a/Sources/HDRPlayer/HDRPresentationRenderer.swift
++++ b/Sources/HDRPlayer/HDRPresentationRenderer.swift
+@@ -18,8 +18,44 @@ public struct PresentationUniforms {
+     var diagnosticROIHeight: Float
+     var diagnosticEnabled: UInt32
+     var antiRingingClamp: UInt32 = 0
++    /// Colour-preserving top strength (0 = off, today's presentation).
++    var topColourAlpha: Float = 0
+ }
+ 
++/// Colour-preserving top (experiment). Chosen with the environment variable SDR2HDR_TOPCOLOUR:
++/// off, 0.5 or 1 (any number 0...1 works); unset or unknown = off, which is byte-for-byte today's presentation.
++/// Reference model and measurements: tools/itm-research/candidates.py and docs/ITM_RESEARCH.md.
++public enum TopColourLook {
++    /// nil when SDR2HDR_TOPCOLOUR is not set (no log lines).
++    public static let environmentSetting: Float? = {
++        guard let value = ProcessInfo.processInfo.environment["SDR2HDR_TOPCOLOUR"] else { return nil }
++        return alpha(named: value)
++    }()
++
++    public static func alpha(named value: String) -> Float {
++        let name = value.trimmingCharacters(in: .whitespaces).lowercased()
++        if name == "off" || name == "v10" { return 0 }
++        guard let number = Float(name), number.isFinite else { return 0 }
++        return min(max(number, 0), 1)
++    }
++
++    private final class LogState: @unchecked Sendable {
++        let lock = NSLock()
++        var frames = 0
++    }
++    private static let logState = LogState()
++
++    /// One line every 120 frames while SDR2HDR_TOPCOLOUR is set (the Mac run script reads display= from it).
++    static func logIfDue(alpha: Float, displayHeadroom: Float, masteringHeadroom: Float) {
++        guard environmentSetting != nil else { return }
++        let due: Bool = logState.lock.withLock {
++            defer { logState.frames += 1 }
++            return logState.frames % 120 == 0
++        }
++        guard due else { return }
++        print(String(format: "topcolour alpha=%.2f display=%.3f mastering=%.3f", alpha, displayHeadroom, masteringHeadroom))
++    }
++
+ public struct HDRPresentationDiagnosticSnapshot: Equatable, Sendable {
+     public let frameIndex: UInt64
+     public let fullFrame: HDRPresentationDiagnostic
+@@ -58,6 +94,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+     public let pipelineState: MTLRenderPipelineState
+ 
+     private let samplerState: MTLSamplerState
++    /// Colour-preserving top for this renderer (defaults to SDR2HDR_TOPCOLOUR; 0 = off when unset).
++    public var topColourAlpha: Float = TopColourLook.environmentSetting ?? 0
+     /// MetalFX upscale of the processed frame before presentation.
+     public var upscaleMode: HDRUpscaleMode = .off
+     private lazy var upscaler = PresentationUpscaler(device: device)
+@@ -276,6 +314,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+             presented = upscaler.upscale(texture, mode: upscaleMode, targetPixelSize: target, commandBuffer: commandBuffer) ?? texture
+         }
+ 
++        let topAlpha = (testPattern || fallbackToSDR) ? 0 : min(max(topColourAlpha, 0), 1)
++        if !testPattern {
++            TopColourLook.logIfDue(alpha: topAlpha, displayHeadroom: displayHeadroom, masteringHeadroom: masteringHeadroom)
++        }
++
+         let pass = MTLRenderPassDescriptor()
+         pass.colorAttachments[0].texture = targetTexture
+         pass.colorAttachments[0].loadAction = .clear
+@@ -332,7 +375,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+             diagnosticROIWidth: shaderROI?.width ?? 0,
+             diagnosticROIHeight: shaderROI?.height ?? 0,
+             diagnosticEnabled: diagnosticsEnabled ? 1 : 0,
+-            antiRingingClamp: presented !== texture ? 1 : 0
++            antiRingingClamp: presented !== texture ? 1 : 0,
++            topColourAlpha: topAlpha
+         )
+         encoder.setRenderPipelineState(pipelineState)
+         encoder.setVertexBytes(&uniforms, length: MemoryLayout<PresentationUniforms>.stride, index: 0)
+diff --git a/Sources/HDRPlayer/Shaders/Presentation.metal b/Sources/HDRPlayer/Shaders/Presentation.metal
+index b3564cf..ab936cf 100644
+--- a/Sources/HDRPlayer/Shaders/Presentation.metal
++++ b/Sources/HDRPlayer/Shaders/Presentation.metal
+@@ -18,6 +18,11 @@ struct PresentationUniforms {
+     /// each sample to the 2x2 original texels around it (anti-ringing), so
+     /// sharpening adds no halo brighter or darker than the source.
+     uint antiRingingClamp;
++    /// Colour-preserving top (experiment, SDR2HDR_TOPCOLOUR). 0 = today's
++    /// presentation. Where the brightest channel would pass the ceiling, scale
++    /// the whole pixel down by (ceiling / maxChannel)^alpha before the chroma
++    /// pull, so saturated highlights keep more of their colour and hue.
++    float topColourAlpha;
+ };
+ 
+ struct PresentationDebugStats {
+@@ -85,7 +90,7 @@ inline float mapEDRLuminance(float luminance, float masteringHeadroom, float dis
+     return min(1.0f + x / max(1.0f + curvature * x, 1e-6f), display);
+ }
+ 
+-inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHeadroom) {
++inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHeadroom, float topColourAlpha = 0.0f) {
+     constexpr float3 kBT2020Luma = float3(0.2627f, 0.6780f, 0.0593f);
+     float sourceLuminance = max(dot(rgb, kBT2020Luma), 0.0f);
+     float mappedLuminance = mapEDRLuminance(sourceLuminance, masteringHeadroom, displayHeadroom);
+@@ -97,6 +102,16 @@ inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHea
+     // The final clamp is a numerical safety guard; normal mapped samples reach
+     // the bound through this luminance/chroma-preserving shoulder.
+     float ceiling = min(max(displayHeadroom, 1.0f), max(masteringHeadroom, 1.0f));
++    if (topColourAlpha > 0.0f) {
++        // maxRGB step (as in SMPTE ST 2094-40): only pixels whose brightest
++        // channel passes the ceiling change; everything else is untouched.
++        float top = max(mapped.x, max(mapped.y, mapped.z));
++        if (top > ceiling) {
++            float scale = pow(ceiling / top, topColourAlpha);
++            mapped *= scale;
++            mappedLuminance *= scale;
++        }
++    }
+     float3 neutral = float3(mappedLuminance);
+     float3 chroma = mapped - neutral;
+     float positiveChroma = max(chroma.x, max(chroma.y, chroma.z));
+@@ -170,7 +185,7 @@ fragment float4 presentationFragment(
+         // values above 1.0 all the way to the RGBA16Float drawable.
+         color = clamp(kBT2020ToBT709 * color, 0.0f, 1.0f);
+     } else {
+-        color = mapDirectEDR(color, uniforms.masteringHeadroom, uniforms.displayHeadroom);
++        color = mapDirectEDR(color, uniforms.masteringHeadroom, uniforms.displayHeadroom, uniforms.topColourAlpha);
+     }
+     if (uniforms.diagnosticEnabled != 0) {
+         accumulatePresentationDebug(color, in.uv, uniforms, debugStats);
+diff --git a/Tests/HDRPlayerTests/TopColourLookTests.swift b/Tests/HDRPlayerTests/TopColourLookTests.swift
+new file mode 100644
+index 0000000..2550d5b
+--- /dev/null
++++ b/Tests/HDRPlayerTests/TopColourLookTests.swift
+@@ -0,0 +1,74 @@
++import Metal
++import XCTest
++@testable import HDRPlayerKit
++
++/// Colour-preserving top (SDR2HDR_TOPCOLOUR): midtones and anything under the ceiling stay exactly as today,
++/// a saturated highlight past the ceiling keeps more of its colour. Expected numbers come from
++/// tools/itm-research/candidates.py (present(..., 'v10' | 'huesafe' | 'huesafe1', display=2)).
++final class TopColourLookTests: XCTestCase {
++    func testUniformLayoutAndNames() {
++        // Metal has the same fields in the same order; one more float still fits an 80-byte stride.
++        XCTAssertEqual(MemoryLayout<PresentationUniforms>.stride, 80)
++        XCTAssertEqual(TopColourLook.alpha(named: "off"), 0)
++        XCTAssertEqual(TopColourLook.alpha(named: "0.5"), 0.5)
++        XCTAssertEqual(TopColourLook.alpha(named: "1"), 1)
++        XCTAssertEqual(TopColourLook.alpha(named: "7"), 1)
++        XCTAssertEqual(TopColourLook.alpha(named: "brighter"), 0)
++    }
++
++    func testOnlySaturatedTopChanges() throws {
++        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
++        let renderer = try HDRPresentationRenderer(device: device)
++        let width = 64, height = 32
++        let source = try texture(device, width: width, height: height, usage: [.shaderRead, .shaderWrite])
++        var pixels = [Float16](repeating: 1, count: width * height * 4)
++        for y in 0..<height {
++            for x in 0..<width {
++                // Left half mid grey; right half a bright orange whose red channel passes the 2.0 ceiling.
++                let rgb: (Float16, Float16, Float16) = x < width / 2 ? (0.3, 0.3, 0.3) : (5.0, 2.0, 0.3)
++                let index = (y * width + x) * 4
++                pixels[index] = rgb.0; pixels[index + 1] = rgb.1; pixels[index + 2] = rgb.2
++            }
++        }
++        source.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
++                       withBytes: &pixels, bytesPerRow: width * 8)
++        let queue = try XCTUnwrap(device.makeCommandQueue())
++        var results: [Float: (grey: [Float], orange: [Float])] = [:]
++        for alpha: Float in [0, 0.5, 1] {
++            renderer.topColourAlpha = alpha
++            let target = try texture(device, width: width, height: height, usage: [.renderTarget, .shaderRead])
++            let command = try XCTUnwrap(queue.makeCommandBuffer())
++            XCTAssertTrue(renderer.encodeOffscreen(
++                texture: source, to: target, commandBuffer: command,
++                sourceSize: CGSize(width: width, height: height), drawableSize: CGSize(width: width, height: height),
++                orientation: .identity, fallbackToSDR: false, masteringHeadroom: 5.382, displayHeadroom: 2))
++            command.commit()
++            command.waitUntilCompleted()
++            XCTAssertEqual(command.status, .completed)
++            results[alpha] = (read(target, x: 8, y: 16), read(target, x: 48, y: 16))
++        }
++        let expected: [Float: [Float]] = [0: [2.0, 1.654, 1.457], 0.5: [2.0, 1.176, 0.709], 1: [2.0, 0.8, 0.12]]
++        for (alpha, result) in results {
++            for channel in 0..<3 {
++                XCTAssertEqual(result.grey[channel], 0.3, accuracy: 0.002, "alpha \(alpha) moved the midtone")
++                XCTAssertEqual(result.orange[channel], expected[alpha]![channel], accuracy: 0.01, "alpha \(alpha)")
++            }
++        }
++        print("topcolour orange: " + results.sorted { $0.key < $1.key }
++            .map { "\($0.key) \($0.value.orange)" }.joined(separator: ", "))
++    }
++
++    private func read(_ texture: MTLTexture, x: Int, y: Int) -> [Float] {
++        var output = [Float16](repeating: 0, count: 4)
++        texture.getBytes(&output, bytesPerRow: 8, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
++        return output.prefix(3).map(Float.init)
++    }
++
++    private func texture(_ device: MTLDevice, width: Int, height: Int, usage: MTLTextureUsage) throws -> MTLTexture {
++        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
++            pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
++        descriptor.storageMode = .shared
++        descriptor.usage = usage
++        return try XCTUnwrap(device.makeTexture(descriptor: descriptor))
++    }
++}
