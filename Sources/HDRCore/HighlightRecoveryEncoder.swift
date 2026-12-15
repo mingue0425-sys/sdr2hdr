@@ -67,8 +67,15 @@ struct HighlightRecoveryGeometry: Equatable {
         lhs.frameWidth == rhs.frameWidth && lhs.frameHeight == rhs.frameHeight
     }
 
+    /// Map cells across: 960 unless `SDR2HDR_HR_MAP_CELLS` (120...3840) asks for
+    /// another, for cost measurements only (480 gives 1/8 maps at 4K).
+    static let targetCells: Int = {
+        guard let raw = ProcessInfo.processInfo.environment["SDR2HDR_HR_MAP_CELLS"], let value = Int(raw) else { return 960 }
+        return min(max(value, 120), 3840)
+    }()
+
     init?(frameWidth: Int, frameHeight: Int) {
-        let scale = max(1, frameWidth / 960)
+        let scale = max(1, frameWidth / Self.targetCells)
         let width = frameWidth / scale, height = frameHeight / scale
         guard width > 0, height > 0 else { return nil }
         var sizes = [(width: width, height: height)]

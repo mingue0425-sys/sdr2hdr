@@ -1,9 +1,10 @@
 #!/bin/bash
 # sdr2hdr: Mac checks for merge step 16 (highlight recovery in Metal), branch highlight-recovery-merge.
 #
-# Steps (default: all, in this order):
-#   check     tools are there (nothing is installed)
+# Steps (default: all but update, in this order):
+#   check     tools are there (nothing is installed), and enough free space (MIN_FREE_GB, default 25)
 #   setup     fetch the branches, new worktree on a NEW local branch; a second, detached worktree of integration
+#   update    (reruns only) fast-forward an earlier run's worktree to the newest branch
 #   build     HDRSample, HDRBenchmark and HDRPlayer (release) on the new branch; HDRSample on integration
 #   test      the step-16 Swift tests, then all Swift tests; the Python port and flicker-tool tests; port check
 #   default   v10 (calibrated-v10-youtube) with recovery off: frames byte-identical to integration
@@ -22,7 +23,7 @@
 #   git fetch origin highlight-recovery-merge
 #   bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
 # Some steps again on an earlier run (same worktrees):
-#   OUT=.build/mac-run/<time> STEPS="flicker clip" bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
+#   OUT=.build/mac-run/<time> STEPS="check update build test default bench flicker clip" bash <(git show origin/highlight-recovery-merge:tools/highlight-recovery/mac/run-mac.sh)
 # Your own video with moving reflections (sunlit water, chrome, car paint, night lights) is the best test:
 #   FLICKER_VIDEOS="/path/a.mp4 /path/b.mkv" bash <(...)
 set -euo pipefail
@@ -42,8 +43,10 @@ FLICKER_VIDEOS=${FLICKER_VIDEOS:-}                      # empty = Caminandes fro
 CROPS_PER_VIDEO=${CROPS_PER_VIDEO:-2}
 FLICKER_SECONDS=${FLICKER_SECONDS:-2}                   # measured seconds per crop
 CROP_SIZE=${CROP_SIZE:-1024x576}
-CLIP_SECONDS=${CLIP_SECONDS:-6}
+CLIP_SECONDS=${CLIP_SECONDS:-3}
+FLICKER_FRAMES=${FLICKER_FRAMES:-100}                   # at most this many frames per crop (each is about 5 MB of dumps)
 KEEP_DUMPS=${KEEP_DUMPS:-0}
+MIN_FREE_GB=${MIN_FREE_GB:-25}                          # stop before starting when the volume has less free space
 
 WT=$OUT/worktree
 WT_INT=$OUT/worktree-integration
@@ -57,8 +60,18 @@ note() { printf '%s\n' "$*" | tee -a "$SUMMARY"; }
 want() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 fail_step() { note "- $1: FAILED (see $2)"; }
 
-mkdir -p "$OUT" "$LOGS" "$TOOLS"
+mkdir -p "$OUT/logs" "$OUT/tools"
+OUT=$(cd "$OUT" && pwd)   # absolute, so a relative OUT=... still works inside the worktrees
+WT=$OUT/worktree; WT_INT=$OUT/worktree-integration; TOOLS=$OUT/tools; LOGS=$OUT/logs; SUMMARY=$OUT/SUMMARY.md
 cd "$REPO"
+# Builds, tests and frame dumps need room; a full volume makes them fail half way with confusing errors.
+free_gb() { df -k "$OUT" | awk 'NR == 2 {print int($4 / 1048576)}'; }
+if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then
+  echo "Only $(free_gb) GB free on the volume holding $OUT; need about $MIN_FREE_GB GB (builds, tests and frame dumps)." >&2
+  echo "Free some space, or set MIN_FREE_GB lower to try anyway. Nothing was run." >&2
+  exit 1
+fi
+tail_log() { tail -n "${2:-6}" "$1" 2>/dev/null | sed 's/^/    /' | tee -a "$SUMMARY"; }
 # Nothing here reads the keyboard: every step reads /dev/null, so ffmpeg can never switch the terminal to raw
 # mode or eat typed keys. fd 3 keeps the terminal; stty sane puts it back if an earlier tool left it raw.
 exec 3<&0 < /dev/null
@@ -69,7 +82,7 @@ stty sane <&3 2>/dev/null || true
   echo
   echo "- checkout: $REPO (current branch $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown), left as is)"
   echo "- worktree: $WT ($REMOTE/$HR_BRANCH); integration: $WT_INT"
-  echo "- steps: $STEPS; preset $PRESET; recovery $RECOVERY"
+  echo "- steps: $STEPS; preset $PRESET; recovery $RECOVERY; free space at start: $(free_gb) GB"
   echo
 } >> "$SUMMARY"
 
@@ -109,6 +122,17 @@ if want setup; then
   note "- worktrees: $(git -C "$WT" rev-parse --short HEAD) ($HR_BRANCH, local branch $LOCAL_BRANCH), $(git -C "$WT_INT" rev-parse --short HEAD) ($INT_BRANCH, detached)"
 fi
 [ -d "$WT" ] || { echo "no worktree at $WT (run the setup step, or set OUT to an earlier run)" >&2; exit 1; }
+
+# ---- update: an earlier run's worktree moves to the newest $HR_BRANCH (fast-forward only) ------------------------
+if want update; then
+  say "update: fast-forward the worktree to $REMOTE/$HR_BRANCH"
+  git fetch "$REMOTE" "+refs/heads/$HR_BRANCH:refs/remotes/$REMOTE/$HR_BRANCH" \
+    "+refs/heads/$METRICS_BRANCH:refs/remotes/$REMOTE/$METRICS_BRANCH"
+  if git -C "$WT" merge -q --ff-only "$REMOTE/$HR_BRANCH"; then
+    note "- worktree updated to $(git -C "$WT" rev-parse --short HEAD) (rebuild with the build step)"
+  else note "- update: the worktree has its own changes, left as is"; fi
+  git show "$REMOTE/$METRICS_BRANCH:tools/deblock-reference/flicker_mc.py" > "$TOOLS/flicker_mc.py"
+fi
 CAMINANDES=$WT/data_video/virgin_candidates/dvb_live_linear_caminandes_hevc_uhd_sdr_hlg/DVB_LiveLinear_03_HEVC_UHD_SDR.mp4
 FLICKER_VIDEOS=${FLICKER_VIDEOS:-$CAMINANDES}
 SAMPLE=$WT/.build/release/HDRSample
@@ -162,6 +186,7 @@ if want test; then
     fail_step "swift test (all)" "$LOGS/swift-test.log"
     { grep -E "error:|failed" "$LOGS/swift-test.log" || true; } | head -15 | sed 's/^/    /' | tee -a "$SUMMARY"
   fi
+  note "- free space after the Swift tests: $(free_gb) GB"
   for t in test_metal_port.py test_hr.py test_temporal.py test_clip_flicker.py; do
     if (cd "$HR" && python3 -I "$t") > "$LOGS/python-$t.log" 2>&1; then note "- python $t: passed"
     else fail_step "python $t" "$LOGS/python-$t.log"; fi
@@ -188,8 +213,11 @@ if want default; then
       n=$( (find "$OUT/default/$name-new" -name 'off-*.f32' 2>/dev/null || true) | wc -l | tr -d ' ')
       if [ "$n" -gt 0 ] && diff -rq "$OUT/default/$name-new" "$OUT/default/$name-int" > "$LOGS/default-$name-diff.log" 2>&1; then
         note "- default $crop: $n frames byte-identical to $INT_BRANCH (recovery off changes nothing)"
+        [ "$KEEP_DUMPS" = 1 ] || rm -rf "$OUT/default/$name-new" "$OUT/default/$name-int"
       else
         fail_step "default $crop ($n frames; differences or a failed run)" "$LOGS/default-$name-*.log"
+        for side in new int; do tail_log "$LOGS/default-$name-$side.log" 3; done
+        head -3 "$LOGS/default-$name-diff.log" 2>/dev/null | sed 's/^/    /' | tee -a "$SUMMARY" || true
       fi
     done
   fi
@@ -198,12 +226,14 @@ fi
 # ---- bench ---------------------------------------------------------------------------------------------------------
 if want bench; then
   say "bench: HDRBenchmark 3840x2160, recovery 0 / 1 / 1 without max pool"
-  for spec in "0 1" "1 1" "1 0"; do
-    set -- $spec; r=$1; pool=$2
-    if env SDR2HDR_HR_MAXPOOL=$pool "$BENCH" --width 3840 --height 2160 --preset "$PRESET" --highlight-recovery "$r" \
-         > "$LOGS/bench-$r-$pool.log" 2>&1; then
-      note "- bench recovery $r (max pool $pool): $(grep -E 'GPU p50' "$LOGS/bench-$r-$pool.log" | head -1), $(grep -E 'GPU p95' "$LOGS/bench-$r-$pool.log" | head -1)"
-    else fail_step "bench recovery $r (max pool $pool)" "$LOGS/bench-$r-$pool.log"; fi
+  # cells = map width (960 = 1/4 maps at 4K, the default; 480 = 1/8, for the cost only)
+  for spec in "0 1 960" "1 1 960" "1 0 960" "1 1 480"; do
+    set -- $spec; r=$1; pool=$2; cells=$3
+    log=$LOGS/bench-$r-$pool-$cells.log
+    if env SDR2HDR_HR_MAXPOOL=$pool SDR2HDR_HR_MAP_CELLS=$cells "$BENCH" --width 3840 --height 2160 --preset "$PRESET" \
+         --highlight-recovery "$r" > "$log" 2>&1; then
+      note "- bench recovery $r (max pool $pool, map $cells wide): $(grep -E 'GPU p50' "$log" | head -1), $(grep -E 'GPU p95' "$log" | head -1)"
+    else fail_step "bench recovery $r (max pool $pool, map $cells wide)" "$log"; tail_log "$log" 3; fi
   done
 fi
 
@@ -227,16 +257,20 @@ if want flicker; then
       echo "$video $crop $from" >> "$CROPS_FILE"
       name=$vname-${crop//,/-}-$from
       fps=$(ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$video" | head -1)
-      frames=$(python3 -c "import sys; n, d = (sys.argv[1] + '/1').split('/')[:2]; print(int(round(float(n) / float(d) * float(sys.argv[2]))))" "$fps" "$FLICKER_SECONDS")
+      # frames and seconds: FLICKER_SECONDS, but at most FLICKER_FRAMES frames (high frame rates fill the disk)
+      read -r frames seconds < <(python3 -c "import sys; n, d = (sys.argv[1] + '/1').split('/')[:2]; r = float(n) / float(d); f = min(int(round(r * float(sys.argv[2]))), int(sys.argv[3])); print(f, round(f / r, 3))" "$fps" "$FLICKER_SECONDS" "$FLICKER_FRAMES")
       dirs=""
       for pool in 1 0; do
         d=$OUT/flicker/$name-maxpool$pool
         rm -rf "$d"   # only this script's own folder
         echo "  $name: rendering $FLICKER_SECONDS s, max pool $pool"
         if (cd "$WT" && SDR2HDR_HR_MAXPOOL=$pool "$SAMPLE" --source-study "$d.json" --input "$video" --crop "$crop" \
-              --from "$from" --seconds "$FLICKER_SECONDS" --preset "$PRESET" --on-recovery "$RECOVERY" \
+              --from "$from" --seconds "$seconds" --preset "$PRESET" --on-recovery "$RECOVERY" \
               --dump-dir "$d" --dump-frames "$frames") > "$LOGS/flicker-$name-$pool.log" 2>&1; then dirs="$dirs $d"
-        else fail_step "flicker render $name max pool $pool" "$LOGS/flicker-$name-$pool.log"; fi
+        else
+          fail_step "flicker render $name max pool $pool" "$LOGS/flicker-$name-$pool.log"; tail_log "$LOGS/flicker-$name-$pool.log" 4
+          [ "$KEEP_DUMPS" = 1 ] || rm -rf "$d"
+        fi
       done
       [ -n "$dirs" ] || continue
       if python3 -I "$HR/clip_flicker.py" --size "$CROP_SIZE" --mc "$FLICKER_MC" --json "$OUT/flicker/$name.json" $dirs \
@@ -244,7 +278,7 @@ if want flicker; then
         note "- flicker $vname crop $crop from $from s:"
         sed 's/^/    /' "$LOGS/flicker-$name-measure.log" | tee -a "$SUMMARY"
         if [ "$KEEP_DUMPS" != 1 ]; then for d in $dirs; do rm -f "$d"/src-*.u8 "$d"/off-*.f32 "$d"/on-*.f32; rmdir "$d" 2>/dev/null || true; done; fi
-      else fail_step "flicker measure $name" "$LOGS/flicker-$name-measure.log"; fi
+      else fail_step "flicker measure $name" "$LOGS/flicker-$name-measure.log"; tail_log "$LOGS/flicker-$name-measure.log" 4; fi
     done 4< "$OUT/flicker/$vname-crops.txt"
   done
 fi
@@ -263,7 +297,7 @@ if want clip; then
   if (cd "$WT" && "$SAMPLE" --source-study "${c%.mov}.json" --input "$video" --crop "$crop" --from "$from" \
         --seconds "$CLIP_SECONDS" --preset "$PRESET" --on-recovery "$RECOVERY" --clip "$c") > "$LOGS/clip.log" 2>&1; then
     note "- clip (left off, right recovery $RECOVERY): $c"
-  else fail_step clip "$LOGS/clip.log"; fi
+  else fail_step clip "$LOGS/clip.log"; tail_log "$LOGS/clip.log" 4; fi
 fi
 
 {
