@@ -2,7 +2,7 @@
 # sdr2hdr: Mac checks for merge step 16 (highlight recovery in Metal), branch highlight-recovery-merge.
 #
 # Steps (default: all but update, in this order):
-#   check     tools are there (nothing is installed), and enough free space (MIN_FREE_GB, default 25)
+#   check     tools are there (nothing is installed), and enough free space (MIN_FREE_GB, default 10)
 #   setup     fetch the branches, new worktree on a NEW local branch; a second, detached worktree of integration
 #   update    (reruns only) fast-forward an earlier run's worktree to the newest branch
 #   build     HDRSample, HDRBenchmark and HDRPlayer (release) on the new branch; HDRSample on integration
@@ -46,7 +46,7 @@ CROP_SIZE=${CROP_SIZE:-1024x576}
 CLIP_SECONDS=${CLIP_SECONDS:-3}
 FLICKER_FRAMES=${FLICKER_FRAMES:-100}                   # at most this many frames per crop (each is about 5 MB of dumps)
 KEEP_DUMPS=${KEEP_DUMPS:-0}
-MIN_FREE_GB=${MIN_FREE_GB:-25}                          # stop before starting when the volume has less free space
+MIN_FREE_GB=${MIN_FREE_GB:-10}                          # stop before starting when the volume has less free space
 
 WT=$OUT/worktree
 WT_INT=$OUT/worktree-integration
