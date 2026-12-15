@@ -113,3 +113,60 @@ gain at 4K.
    pixels, no halos).
 6. **Watch real clips** with lamps, sun and speculars, including motion, to
    judge flicker before any preset turns it on.
+
+## Merge step 16 and the max-pool inside test (2026-12-15)
+
+Branch `highlight-recovery-merge`, from `integration` (f6fd751, steps 1 to 15):
+
+- `highlight-recovery-metal` merged with the step-16 resolution of
+  `docs/merge-plan/step16-highlight-recovery-metal.patch` (the three
+  resolved files hash as in the plan table); `highlight-temporal` merged on
+  top (Python only: `hr_temporal.py`, `temporal_study.py`,
+  `TEMPORAL_RESULTS.md`).
+- **Max-pool inside test.** At 1/2 and 1/4 maps a specular smaller than a
+  cell drops in and out of the map as it crosses the cell grid, the main
+  cause of the moving-specular flicker in `TEMPORAL_RESULTS.md` (finding 4).
+  The coverage pass now also keeps each cell's max c_all (`cellsB` is
+  RG32Float), and a cell is inside when its mean c_all is above 0.5 **or**
+  any of its pixels is fully clipped. At map scale 1 nothing changes. It is
+  stateless and only runs when `highlightRecovery > 0`, so the off path and
+  every preset (v10 included) are untouched. `SDR2HDR_HR_MAXPOOL=0` turns
+  it off for A/B runs. `HighlightRecoveryDispatchParameters` gains
+  `insideMaxPool` at offset 152 (stride 160). The expanded shader is now
+  1,280,254 bytes, sha256 6277b967... (the plan's step-16 hash was taken
+  before this change).
+- The port mirrors it (`metal_port.recover(..., max_pool=True)`) and matches
+  `hr_temporal.frame_stats(inside_pool='max')` to 3.6e-06 stops
+  (`PORT_MATCH.md`).
+
+Flicker of the port at 1/4 maps, motion-followed roughness of the error
+(`temporal_study.py`, results in `port_flicker_results.json`):
+
+| sequence | engine | off | mean test | max pool | peak flicker mean → max |
+|---|---|---|---|---|---|
+| moving speculars | pq-1000 | 0.0141 | 0.0232 (+65%) | 0.0196 (+39%) | 0.0270 → 0.0055 |
+| moving speculars | edr-4x | 0.0135 | 0.0199 (+47%) | 0.0166 (+23%) | 0.0194 → 0.0033 |
+| moving lights | pq-1000 | 0.0154 | 0.0210 (+36%) | 0.0209 (+36%) | 0.0042 → 0.0033 |
+| static | pq-1000 | 0.0104 | 0.0108 | 0.0110 | 0.0010 → 0.0017 |
+
+Accuracy on moving speculars also improves (0.202 → 0.175 stops, pq-1000).
+What is left on moving speculars and lights is the per-pixel band of partly
+clipped pixels changing from frame to frame; carrying the map statistics
+across frames halves it in `TEMPORAL_RESULTS.md` but needs history textures
+and a GPU scene-cut test, so it is not in this branch.
+
+Real video: `HDRSample --source-study ... --on-recovery K` adds a recovery
+panel; `tools/highlight-recovery/find_crops.py` picks crops where highlights
+clip and move; `clip_flicker.py` measures the on/off roughness of the
+highlight region following the picture's motion (`flicker_mc.MotionField`).
+All of it runs from `tools/highlight-recovery/mac/run-mac.sh`: build, the
+step-16 and full Swift tests, Python tests, v10 frames byte-identical to
+integration with recovery off, the 4K benchmark at 0 / 1 / 1 without max
+pool, real-video flicker with and without the max pool, and one off | on clip.
+
+Cloud check on real frames (the port on 2048x1152 regions of the Caminandes
+SDR clip with 1/4 maps, as at 4K; 30 to 40 frames each): snow at 11 s, on/off
+roughness 1.018 with either inside test; sky at 35 s and the region at 46 s,
+1.000 (recovery hardly acts there). Caminandes has no moving speculars, so it
+cannot show the max pool's effect; a clip with sunlit water, chrome or night
+lights (`FLICKER_VIDEOS=...`) is the real test.
