@@ -105,6 +105,8 @@ private final class OutputTexturePool: @unchecked Sendable {
         var broadMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
         /// SDR luma deblock atlas and corners, sized to the input Y plane.
         var deblockTextures: DeblockTextures? = nil
+        /// Highlight-recovery map and its working textures (DRAFT).
+        var highlightRecoveryResources: HighlightRecoveryResources? = nil
     }
 
     private let device: MTLDevice
@@ -199,6 +201,22 @@ private final class OutputTexturePool: @unchecked Sendable {
             }
             entries[index].deblockTextures = textures
             return textures
+        }
+    }
+
+    /// The lease's highlight-recovery textures, created on first use, with
+    /// the same lifetime rules as `areaMaskTextures`. nil when the frame is
+    /// too small or too large for the maps (the step is then skipped).
+    func highlightRecoveryResources(for leaseID: Int, width: Int, height: Int) throws -> HighlightRecoveryResources? {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let resources = entries[index].highlightRecoveryResources { return resources }
+            guard let geometry = HighlightRecoveryGeometry(frameWidth: width, frameHeight: height) else { return nil }
+            let resources = try HighlightRecoveryResources(device: device, geometry: geometry)
+            entries[index].highlightRecoveryResources = resources
+            return resources
         }
     }
 
@@ -1522,6 +1540,25 @@ public final class HDRProcessor {
         default:
             deblock = nil
         }
+        // Highlight recovery (DRAFT): the map passes need every kernel; with
+        // one missing the step is skipped and the parameter is zeroed, so
+        // the main kernel neither samples the placeholder nor recovers.
+        let recoveryCoverage: MTLComputePipelineState?
+        switch inputTextures.pixelFormat {
+        case .nv12VideoRange, .nv12FullRange: recoveryCoverage = kernels.nv12RecoveryCoveragePipeline
+        case .p010VideoRange, .p010FullRange: recoveryCoverage = kernels.p010RecoveryCoveragePipeline
+        case .bgra8: recoveryCoverage = kernels.bgraRecoveryCoveragePipeline
+        }
+        let recovery: (resources: HighlightRecoveryResources, pipelines: HighlightRecoveryPipelines,
+                       coverage: MTLComputePipelineState)?
+        if configuration.highlightRecovery > 0, let pipelines = context.highlightRecoveryPipelines,
+           let coverage = recoveryCoverage,
+           let resources = try outputPool.highlightRecoveryResources(for: lease.id, width: width, height: height) {
+            recovery = (resources, pipelines, coverage)
+        } else {
+            recovery = nil
+            parameters.highlightRecovery = 0
+        }
 
         writeHDRMultiFlightDeepProgress("compute-encoder-start frame=\(progressFrame)")
         let timer = passTimer
@@ -1577,6 +1614,24 @@ public final class HDRProcessor {
             try DeblockLayout.encode(encoder, context: context, kernels: kernels, y: deblock.y,
                                      textures: deblock.textures, configuration: configuration)
         }
+        if let recovery {
+            HighlightRecoveryEncoder.encode(
+                encoder: encoder,
+                context: context,
+                pipelines: recovery.pipelines,
+                coverage: recovery.coverage,
+                resources: recovery.resources,
+                shaderParameters: &parameters
+            ) { encoder in
+                if isYUV {
+                    encoder.setTexture(inputTextures.y, index: 0)
+                    encoder.setTexture(inputTextures.uv, index: 1)
+                    return 2
+                }
+                encoder.setTexture(inputTextures.bgra, index: 0)
+                return 1
+            }
+        }
         let mainPipeline = sampledTarget?.pipeline ?? pipeline
         let mainOutputTexture = sampledTarget?.texture ?? lease.texture
         encoder.setComputePipelineState(mainPipeline)
@@ -1594,11 +1649,14 @@ public final class HDRProcessor {
             encoder.setTexture(temporalDeblockFrame?.held ?? context.temporalPlaceholderTexture, index: 9)
             encoder.setBuffer(temporalDeblockFrame?.record ?? context.temporalPlaceholderBuffer, offset: 0, index: 4)
             encoder.setBuffer(temporalDeblockFrame?.confidence ?? context.temporalPlaceholderBuffer, offset: 0, index: 5)
+            // Highlight recovery map (DRAFT): 7, after the deblock slots 5 and 6.
+            encoder.setTexture(recovery?.resources.map ?? context.areaPlaceholderTexture, index: 7)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
             encoder.setTexture(mainOutputTexture, index: 1)
             encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 2)
             encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 3)
+            encoder.setTexture(recovery?.resources.map ?? context.areaPlaceholderTexture, index: 4)
         }
         encoder.setBytes(&parameters, length: MemoryLayout<HDRShaderParameters>.stride, index: 0)
         if let debugBuffers {
@@ -1904,6 +1962,7 @@ public final class HDRProcessor {
                 for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).chroma,
             broadSurfaceSDR: configuration.broadSurfaceSDR,
             perceptualImpact: configuration.perceptualImpact,
+            highlightRecovery: configuration.highlightRecovery,
             sdrDequantizeStrength: configuration.sdrDequantizeStrength,
             sdrDeblockStrength: configuration.sdrDeblockStrength,
             sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),

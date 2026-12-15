@@ -76,6 +76,9 @@ internal struct HDRShaderParameters {
     var broadSurfaceSDR: Float
     /// `HDRConfiguration.perceptualImpact`; 0 leaves every value bit-identical.
     var perceptualImpact: Float
+    /// `HDRConfiguration.highlightRecovery`; 0 skips the recovery map and step
+    /// and leaves every value bit-identical. DRAFT.
+    var highlightRecovery: Float
     /// `HDRConfiguration.sdrDequantizeStrength`; 0 leaves every value bit-identical.
     var sdrDequantizeStrength: Float
     /// `HDRConfiguration.sdrDeblockStrength`; 0 leaves every value bit-identical.
@@ -152,6 +155,12 @@ internal final class MetalContext {
         let deblockReducePipeline: MTLComputePipelineState?
         let deblockCornersPipeline: MTLComputePipelineState?
         let deblockProbePipeline: MTLComputePipelineState?
+        /// Coverage pass of the highlight-recovery map (DRAFT). Optional so a
+        /// library without it still serves playback; the setting then has no
+        /// effect.
+        let nv12RecoveryCoveragePipeline: MTLComputePipelineState?
+        let p010RecoveryCoveragePipeline: MTLComputePipelineState?
+        let bgraRecoveryCoveragePipeline: MTLComputePipelineState?
     }
 
     /// Index of `kYouTubeTrimConstant` in SDRToHDR.metal.
@@ -173,6 +182,9 @@ internal final class MetalContext {
     /// 1x1 r32Uint and a zero buffer bound in the temporal deblock's main-kernel slots when it is off (not read).
     let temporalPlaceholderTexture: MTLTexture
     let temporalPlaceholderBuffer: MTLBuffer
+    /// The source-independent highlight-recovery passes (DRAFT); nil when the
+    /// library lacks them.
+    let highlightRecoveryPipelines: HighlightRecoveryPipelines?
 
     init(device: MTLDevice, commandQueue suppliedQueue: MTLCommandQueue? = nil) throws {
         self.device = device
@@ -239,6 +251,7 @@ internal final class MetalContext {
         memset(temporalBuffer.contents(), 0, 256)
         self.temporalPlaceholderTexture = temporalTexture
         self.temporalPlaceholderBuffer = temporalBuffer
+        self.highlightRecoveryPipelines = HighlightRecoveryPipelines(library: library, device: device)
     }
 
     /// The kernels for a frame. The build with the trim reading `table` is
@@ -333,7 +346,10 @@ internal final class MetalContext {
             deblockCellStatsPipeline: try? pipeline("sdrDeblockCellStats"),
             deblockReducePipeline: try? pipeline("sdrDeblockReduce"),
             deblockCornersPipeline: try? pipeline("sdrDeblockCorners"),
-            deblockProbePipeline: try? pipeline("sdrDeblockLumaProbe")
+            deblockProbePipeline: try? pipeline("sdrDeblockLumaProbe"),
+            nv12RecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageNV12"),
+            p010RecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageP010"),
+            bgraRecoveryCoveragePipeline: try? pipeline("highlightRecoveryCoverageBGRA")
         )
     }
 
