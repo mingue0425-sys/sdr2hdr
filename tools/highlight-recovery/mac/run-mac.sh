@@ -143,6 +143,17 @@ if want setup || want update; then
   note "- worktrees: $(git -C "$WT" rev-parse --short HEAD) ($HR_BRANCH, $wt_how), $(git -C "$WT_INT" rev-parse --short HEAD) ($INT_BRANCH, detached, $int_how)"
 fi
 [ -d "$WT" ] || { echo "no worktree at $WT (run the setup step)" >&2; exit 1; }
+CAMINANDES=$WT/data_video/virgin_candidates/dvb_live_linear_caminandes_hevc_uhd_sdr_hlg/DVB_LiveLinear_03_HEVC_UHD_SDR.mp4
+FLICKER_VIDEOS=${FLICKER_VIDEOS:-$CAMINANDES}
+SAMPLE=$WT/.build/release/HDRSample
+BENCH=$WT/.build/release/HDRBenchmark
+SAMPLE_INT=$WT_INT/.build/release/HDRSample
+HR=$WT/tools/highlight-recovery
+export FLICKER_MC=$TOOLS/flicker_mc.py
+swiftpm() { local dir=$1; shift; (cd "$dir" && TMPDIR="$dir/.build/tmp/" CLANG_MODULE_CACHE_PATH="$dir/.build/clang-module-cache" \
+  swift "$@" --cache-path .swiftpm/cache --config-path .swiftpm/config --security-path .swiftpm/security); }
+mkdir -p "$WT/.build/tmp"
+[ -d "$WT_INT" ] && mkdir -p "$WT_INT/.build/tmp"
 
 # ---- build ---------------------------------------------------------------------------------------------------------
 if want build; then
