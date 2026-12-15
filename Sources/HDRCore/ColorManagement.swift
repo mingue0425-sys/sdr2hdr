@@ -464,7 +464,13 @@ public enum HDRColorMath {
         let stride = [n * n, n, 1]
         let base = (i.x * n + i.y) * n + i.z
         let first = base + stride[a], second = first + stride[b], top = base + n * n + n + 1
-        return table[base] * (1 - f[a]) + table[first] * (f[a] - f[b]) + table[second] * (f[b] - f[c]) + table[top] * f[c]
+        // Split so older Swift toolchains (6.3.x on CI) type-check in time;
+        // same terms, same left-to-right summation order.
+        let w0: SIMD2<Float> = table[base] * (1 - f[a])
+        let w1: SIMD2<Float> = table[first] * (f[a] - f[b])
+        let w2: SIMD2<Float> = table[second] * (f[b] - f[c])
+        let w3: SIMD2<Float> = table[top] * f[c]
+        return w0 + w1 + w2 + w3
     }
 
     /// Linear BT.2020 -> Display P3 and back (D65 both), and Display P3
