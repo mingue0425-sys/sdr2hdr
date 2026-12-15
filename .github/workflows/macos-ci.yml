@@ -2,8 +2,12 @@ name: macOS CI
 
 on:
   push:
-    branches: [main]
+    # Cloud work lands on integration and feature branches without a PR.
+    # Running here gives those branches a real Swift build and the Metal
+    # tests on a GitHub macOS runner (free for public repositories).
+    branches: [main, integration, 'upgrade-*', 'improve-*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
