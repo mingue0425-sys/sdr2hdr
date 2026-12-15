@@ -845,15 +845,55 @@ public final class HDRProcessor {
         }
     }
 
-    /// GPU memory the temporal deblock holds (0 until it first runs).
+    /// GPU memory the temporal deblock holds (0 until it first runs): the engine, the backward pass's own engine and
+    /// the backward states still waiting.
     public var temporalDeblockAllocatedBytes: Int {
-        temporalDeblockLock.withLock { temporalDeblockEngine?.allocatedBytes ?? 0 }
+        temporalDeblockLock.withLock {
+            (temporalDeblockEngine?.allocatedBytes ?? 0) + (temporalDeblockBackward?.allocatedBytes ?? 0)
+                + temporalDeblockFutures.map { $0.future.average.allocatedSize + $0.future.state.allocatedSize }.reduce(0, +)
+        }
     }
+
+    private var temporalDeblockBackward: TemporalDeblockBackwardPass?
+    /// Backward states waiting for their frame, in time order, each with the pixel buffer it was made from.
+    private var temporalDeblockFutures: [(pixelBuffer: CVPixelBuffer, future: TemporalDeblockEngine.Future)] = []
+
+    /// Offline conversion only (`sdrDeblockTemporalFuture`): runs the temporal deblock's backward pass over
+    /// `pixelBuffers`, consecutive frames in time order of which the first is the next frame this processor will
+    /// process, and keeps the backward states of the first `keep` of them. Each of the next `keep` calls of `process`
+    /// with those same pixel buffers, in order, then gives the bidirectional deblock. The frames after the first `keep`
+    /// are the look-ahead (8 or more give the last kept frames a full backward history); pass them again, as the
+    /// first frames, in the next call. A frame that does not match the next waiting state drops all waiting states and
+    /// takes the forward deblock alone. Waits for the GPU. NV12 8-bit only, like the temporal deblock.
+    public func prepareTemporalDeblockFuture(_ pixelBuffers: [CVPixelBuffer], keep: Int) throws {
+        let configuration = self.configuration
+        guard sdrDeblockAllowed, configuration.sdrDeblockTemporalFuture, configuration.sdrDeblockTemporal,
+              configuration.sdrDeblockStrength > 0, !pixelBuffers.isEmpty, keep > 0 else { return }
+        var textures: [CVMetalInputTextures] = []
+        for pixelBuffer in pixelBuffers {
+            let input = try context.textureCache.makeTextures(for: pixelBuffer)
+            guard input.pixelFormat == .nv12VideoRange || input.pixelFormat == .nv12FullRange, input.y != nil else { return }
+            textures.append(input)
+        }
+        try temporalDeblockLock.withLock {
+            if temporalDeblockBackward == nil {
+                temporalDeblockBackward = try TemporalDeblockBackwardPass(context: context, kernels: try context.kernels(youtubeTrim: false))
+            }
+            let futures = try temporalDeblockBackward!.run(ys: textures.map { $0.y! }, keep: keep,
+                                                           configuration: configuration, queue: context.commandQueue)
+            temporalDeblockFutures = zip(pixelBuffers, futures).map { (pixelBuffer: $0, future: $1) }
+        }
+        withExtendedLifetime(textures) {}
+    }
+
+    /// Backward states still waiting for their frame (offline bidirectional deblock).
+    public var temporalDeblockFutureCount: Int { temporalDeblockLock.withLock { temporalDeblockFutures.count } }
 
     /// Encodes the temporal deblock of this frame's Y plane into the frame's command buffer (no GPU wait).
     /// Restarts at the first frame, a size change, and a timestamp that goes back or jumps by more than 1.5 of the
     /// last frame interval (a seek).
-    private func encodeTemporalDeblock(y: MTLTexture, timestamp: CMTime?, configuration: HDRConfiguration,
+    private func encodeTemporalDeblock(y: MTLTexture, pixelBuffer: CVPixelBuffer, timestamp: CMTime?,
+                                       configuration: HDRConfiguration,
                                        commandBuffer: MTLCommandBuffer) throws -> TemporalDeblockEngine.Frame {
         try temporalDeblockLock.withLock {
             if temporalDeblockEngine == nil {
@@ -872,8 +912,19 @@ public final class HDRProcessor {
             }
             temporalDeblockLastTimestamp = seconds
             temporalDeblockEngine!.passTimer = passTimerStorage
+            // Offline bidirectional mode: this frame's backward state, if it is the one waiting.
+            var future: TemporalDeblockEngine.Future?
+            if let next = temporalDeblockFutures.first {
+                if configuration.sdrDeblockTemporalFuture, next.pixelBuffer === pixelBuffer, !restart {
+                    future = next.future
+                    temporalDeblockFutures.removeFirst()
+                } else {
+                    temporalDeblockFutures.removeAll()
+                }
+            }
             let frame = try temporalDeblockEngine!.encode(y: y, restart: restart, configuration: configuration,
-                                                          commandBuffer: commandBuffer, writeOutput: temporalDeblockRecordsOutput)
+                                                          commandBuffer: commandBuffer, writeOutput: temporalDeblockRecordsOutput,
+                                                          future: future)
             temporalDeblockLast = (frame, y.width, y.height)
             return frame
         }
@@ -1510,7 +1561,8 @@ public final class HDRProcessor {
         case .nv12VideoRange, .nv12FullRange:
             if configuration.sdrDeblockStrength > 0, configuration.sdrDeblockTemporal, let y = inputTextures.y {
                 // The temporal deblock is encoded ahead of the main encoder in the same command buffer.
-                temporalDeblockFrame = try encodeTemporalDeblock(y: y, timestamp: timestamp, configuration: configuration,
+                temporalDeblockFrame = try encodeTemporalDeblock(y: y, pixelBuffer: pixelBuffer, timestamp: timestamp,
+                                                                  configuration: configuration,
                                                                   commandBuffer: metalCommandBuffer)
                 parameters.sdrDeblockTemporal = 1
                 deblock = nil

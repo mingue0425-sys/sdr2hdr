@@ -37,21 +37,26 @@ enum SourceStudy {
     }
 
     /// One deblock setting compared against off: `128`, `64` or `0` (block
-    /// estimate), or `64t` / `128t` for the temporal deblock.
+    /// estimate), `64t` / `128t` for the temporal deblock, or `64b` / `128b`
+    /// for the offline bidirectional temporal deblock (past and future frames).
     struct DeblockVariant: Codable {
         var name: String
         var maxLevel: Int
         var gradientGate: Bool
         var temporal: Bool
+        /// Bidirectional (sdrDeblockTemporalFuture); nil in reports written before it existed.
+        var future: Bool?
 
         init?(_ spec: String, gradientGate: Bool) {
-            let temporal = spec.hasSuffix("t")
+            let future = spec.hasSuffix("b")
+            let temporal = future || spec.hasSuffix("t")
             guard let level = Int(temporal ? String(spec.dropLast()) : spec),
                   (temporal ? [64, 128] : [0, 64, 128]).contains(level) else { return nil }
             name = "deblock-" + spec
             maxLevel = level
             self.gradientGate = gradientGate
             self.temporal = temporal
+            self.future = future
         }
 
         func apply(to configuration: inout HDRConfiguration) {
@@ -61,6 +66,7 @@ enum SourceStudy {
             configuration.sdrDeblockClampCodes = 1
             configuration.sdrDeblockGradientGate = gradientGate
             configuration.sdrDeblockTemporal = temporal
+            configuration.sdrDeblockTemporalFuture = future ?? false
         }
     }
 
@@ -75,6 +81,9 @@ enum SourceStudy {
         var preset: String
         var on: Overrides?
         var deblock: [DeblockVariant]?
+        /// Bidirectional variants: frames converted per backward pass, and the frames after them it also reads.
+        var futureChunk: Int?
+        var futureLookahead: Int?
         /// Temporal variants: every frame's path and cut decisions and timings (lead-in included).
         var temporal: [String: [HDRTemporalDeblockFrame]]?
         /// Per panel, every frame's GPU time of its command buffer (the conversion, and the temporal deblock when on).
@@ -87,7 +96,7 @@ enum SourceStudy {
 
     static func run(input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int), from: Double,
                     seconds: Double, leadIn: Double, options: PlayerOptions, on overrides: Overrides,
-                    deblock: [DeblockVariant] = [],
+                    deblock: [DeblockVariant] = [], futureChunk: Int = 16, futureLookahead: Int = 16,
                     dumpDirectory: URL?, dumpFrames: Int, clip: URL? = nil) async throws -> Report {
         guard crop.x % FlatAreaMetrics.group == 0, crop.y % FlatAreaMetrics.group == 0, crop.width > 2, crop.height > 2 else {
             throw NSError(domain: "HDRSample", code: 20, userInfo: [NSLocalizedDescriptionKey:
@@ -117,6 +126,7 @@ enum SourceStudy {
 
         return try measure(reader: reader, input: input, output: output, crop: crop, from: from, seconds: seconds,
                            start: start, fps: fps, options: options, overrides: overrides, deblock: deblock,
+                           futureChunk: max(futureChunk, 1), futureLookahead: max(futureLookahead, 0),
                            offConfiguration: offConfiguration, onConfiguration: onConfiguration,
                            device: device, queue: queue, dumpDirectory: dumpDirectory, dumpFrames: dumpFrames, clip: clip)
     }
@@ -125,7 +135,8 @@ enum SourceStudy {
     private static func measure(
         reader: SourceFrameReader, input: URL, output: URL, crop: (x: Int, y: Int, width: Int, height: Int),
         from: Double, seconds: Double, start: Double, fps: Double, options: PlayerOptions, overrides: Overrides,
-        deblock: [DeblockVariant], offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
+        deblock: [DeblockVariant], futureChunk: Int, futureLookahead: Int,
+        offConfiguration: HDRConfiguration, onConfiguration: HDRConfiguration,
         device: MTLDevice, queue: MTLCommandQueue, dumpDirectory: URL?, dumpFrames: Int, clip clipURL: URL?
     ) throws -> Report {
         var panels: [(name: String, processor: HDRProcessor, configuration: HDRConfiguration)] = [
@@ -174,8 +185,33 @@ enum SourceStudy {
         if clipURL == nil { for name in temporalNames { accumulators[name + ".stored"] = FlatAreaAccumulator() } }
         if let dumpDirectory { try FileManager.default.createDirectory(at: dumpDirectory, withIntermediateDirectories: true) }
 
+        // Bidirectional panels: frames are read ahead in chunks. Each chunk's backward pass runs over the chunk and
+        // the next `futureLookahead` frames (read but not yet converted), so each converted frame sees up to that many
+        // frames ahead of the chunk's end. The reader makes a new pixel buffer per frame, so holding them is safe.
+        let futureNames = Set(deblock.filter { $0.future == true }.map(\.name))
+        let futurePanels = panels.filter { futureNames.contains($0.name) }
+        var pending: [CVPixelBuffer] = []
+        var readerDone = false, preparedLeft = 0
+        func readAhead(_ count: Int) throws {
+            while !readerDone && pending.count < count {
+                if let next = try reader.next() { pending.append(next) } else { readerDone = true }
+            }
+        }
+
         var index = 0, measured = 0
-        while let pixelBuffer = try reader.next() {
+        while true {
+            if !futurePanels.isEmpty && preparedLeft == 0 {
+                try readAhead(futureChunk + futureLookahead)
+                preparedLeft = min(futureChunk, pending.count)
+                for panel in futurePanels {
+                    try panel.processor.prepareTemporalDeblockFuture(pending, keep: preparedLeft)
+                }
+            } else {
+                try readAhead(1)
+            }
+            guard !pending.isEmpty else { break }
+            let pixelBuffer = pending.removeFirst()
+            if preparedLeft > 0 { preparedLeft -= 1 }
             let frameSeconds = start + Double(index) / fps
             index += 1
             let timestamp = CMTime(seconds: frameSeconds, preferredTimescale: 60_000)
@@ -274,6 +310,8 @@ enum SourceStudy {
             input: input.path, crop: [crop.x, crop.y, crop.width, crop.height], fromSeconds: from, seconds: seconds,
             leadInSeconds: from - start, framesPerSecond: fps, frameSize: [reader.width, reader.height],
             preset: options.preset, on: overrides.isEmpty ? nil : overrides, deblock: deblock.isEmpty ? nil : deblock,
+            futureChunk: futurePanels.isEmpty ? nil : futureChunk,
+            futureLookahead: futurePanels.isEmpty ? nil : futureLookahead,
             temporal: temporalFrames.isEmpty ? nil : temporalFrames,
             commandGPUMilliseconds: commandGPU,
             decode: "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",

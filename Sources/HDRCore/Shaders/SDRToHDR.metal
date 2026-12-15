@@ -2995,6 +2995,67 @@ kernel void sdrTemporalOutput(
     output.write(float4(temporalDeblockedCode(code, gid, smooth, held, average, plane, confidence, f, clampCodes)), gid);
 }
 
+// Offline only: the bidirectional temporal deblock (tools/deblock-reference/bidir.py, combine). A second engine runs
+// the chunk backwards (updates only) and its state after each frame is kept; the forward engine then mixes, per 8x8
+// cell, its own state after this frame's update with the stored backward state of the same frame:
+//     p = (1 / Vf) / (1 / Vf + 1 / Vb),  q = 1 - p
+//     V = (p af + q ab)^2 + p^2 (Vf - af^2) + q^2 (Vb - ab^2)    (af, ab = max(alpha, 1 / count): the frame's own share)
+//     noise = sqrt(p nf^2 + q nb^2),  count = kf + kb - 1,  noise count = max
+// The mixed state feeds only this frame's output (noise median, gate, fade-in); the forward state stays as it was for
+// the next frame's update. weight = p per cell for sdrTemporalBidirAverage. The noise count's frame maximum takes the
+// backward side too (the forward side was added by sdrTemporalCellState).
+kernel void sdrTemporalBidirCells(
+    device const float4* forward [[buffer(0)]],
+    device const float4* backward [[buffer(1)]],
+    device float4* mixed [[buffer(2)]],
+    device float* weight [[buffer(3)]],
+    device float2* gate [[buffer(4)]],
+    device float* confidence [[buffer(5)]],
+    device TemporalFrame& f [[buffer(6)]],
+    constant TemporalDims& d [[buffer(7)]],
+    uint2 cell [[thread_position_in_grid]]
+) {
+    if (cell.x >= d.cellsX || cell.y >= d.cellsY) {
+        return;
+    }
+    uint index = cell.y * d.cellsX + cell.x;
+    float4 a = forward[index];
+    float4 b = backward[index];
+    float vf = max(a.x, 1.0e-6f);
+    float vb = max(b.x, 1.0e-6f);
+    float p = (1.0f / vf) / (1.0f / vf + 1.0f / vb);
+    float q = 1.0f - p;
+    float af = max(0.125f, 1.0f / max(a.z, 1.0f));
+    float ab = max(0.125f, 1.0f / max(b.z, 1.0f));
+    float own = p * af + q * ab;
+    float4 next = float4(own * own + p * p * max(a.x - af * af, 0.0f) + q * q * max(b.x - ab * ab, 0.0f),
+                         sqrt(p * a.y * a.y + q * b.y * b.y),
+                         a.z + b.z - 1.0f,
+                         max(a.w, b.w));
+    mixed[index] = next;
+    weight[index] = p;
+    float sdev = sqrt(next.x);
+    gate[index] = float2(8.0f * next.y * sdev, 6.0f * (next.y / 8.0f * sdev) + 0.05f + 3.0f * next.y / 8.0f);
+    confidence[index] = clamp((next.z - 1.0f) / 8.0f, 0.0f, 1.0f);
+    atomic_fetch_max_explicit(&f.countMaxBits, as_type<uint>(max(b.w, 0.0f)), memory_order_relaxed);
+}
+
+// The mixed running average p Af + q Ab, p constant over the cell (temporal.expand), in the averages' own storage.
+kernel void sdrTemporalBidirAverage(
+    texture2d<float, access::read> forward [[texture(0)]],
+    texture2d<float, access::read> backward [[texture(1)]],
+    texture2d<float, access::write> mixed [[texture(2)]],
+    device const float* weight [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint width = forward.get_width();
+    if (gid.x >= width || gid.y >= forward.get_height()) {
+        return;
+    }
+    float p = weight[(gid.y / 8u) * deblockGroups(width, 8u) + gid.x / 8u];
+    mixed.write(float4(p * forward.read(gid).r + (1.0f - p) * backward.read(gid).r), gid);
+}
+
 // Realtime kernels: no gain-guidance code at all, so the unguided path keeps
 // its pre-guidance register footprint and speed. Guided variants follow.
 // 8-bit dequantisation before expansion (HDRConfiguration.sdrDequantizeStrength).

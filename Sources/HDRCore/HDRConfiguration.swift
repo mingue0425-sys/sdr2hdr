@@ -867,6 +867,14 @@ public struct HDRConfiguration: Sendable, Equatable {
     /// statistics carried across frames with motion, cut resets and a held
     /// smooth value. Needs `sdrDeblockMaxLevel` 64 or 128; the gate is its own.
     public var sdrDeblockTemporal: Bool
+    /// Offline conversion only: the temporal deblock also looks at future frames
+    /// (tools/deblock-reference/bidir.py, O2_BIDIR.md): a backward pass over the
+    /// next frames is mixed in per 8x8 cell, so a shot's first frames get the full
+    /// correction at once. Off by default and in every preset. Needs
+    /// `sdrDeblockTemporal`; it acts only on frames whose backward state the caller
+    /// prepared with `HDRProcessor.prepareTemporalDeblockFuture` (playback cannot
+    /// see future frames, so there it changes nothing).
+    public var sdrDeblockTemporalFuture: Bool = false
     /// Columns of the runtime scene-statistics grid (rows are 9/16 of it).
     /// 16 (every preset) keeps the production 16x9 estimator bit-identical.
     /// 32, 64, 128 or 256 use a denser point grid of the same layout, read in
@@ -1517,6 +1525,9 @@ public struct HDRConfiguration: Sendable, Equatable {
         }
         guard !sdrDeblockTemporal || sdrDeblockMaxLevel != 0 else {
             throw HDRConfigurationError.valueOutOfRange("sdrDeblockMaxLevel (64 or 128 with sdrDeblockTemporal)")
+        }
+        guard !sdrDeblockTemporalFuture || sdrDeblockTemporal else {
+            throw HDRConfigurationError.valueOutOfRange("sdrDeblockTemporalFuture (needs sdrDeblockTemporal)")
         }
         guard (0.5...2).contains(sdrDeblockRangeCodes) else {
             throw HDRConfigurationError.valueOutOfRange("sdrDeblockRangeCodes (0.5...2)")

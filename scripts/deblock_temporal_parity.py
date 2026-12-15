@@ -2,7 +2,10 @@
 input frames and every frame's output, running average and decisions, for HDRSample --temporal-probe to match.
 
 Usage: python3 -I scripts/deblock_temporal_parity.py REF_DIR OUT_DIR [SUNSET_SOURCE]
-Environment: SCENES=a,b to run only those scenes; VARIANT=128 for the 128 cap (default 64; HDRSample --level 128).
+Environment: SCENES=a,b to run only those scenes; VARIANT=128 for the 128 cap (default 64; HDRSample --level 128);
+MODE=both for the offline bidirectional deblock (bidir.py 'both' over the whole sequence; HDRSample --temporal-probe
+... --future), where ref- and refavg- are the output and the mixed average, path the output's, and cut, globalShift,
+tiles, movedShare and resetShare the forward pass's (Metal records the same). Default MODE=past (motion.py).
 odd-pan3-grain (1003 x 565: partial cells, tiles and levels at the right and bottom edges) and ramp-steps-l128 (the one
 input found where level 128 changes the output; always run with the 128 cap) are made here, not by synthetic.py.
 ref.json records the cap as "level"; HDRSample --temporal-probe uses it when --level is not given.
@@ -14,6 +17,10 @@ ref_dir, out_dir = sys.argv[1], sys.argv[2]
 sunset = sys.argv[3] if len(sys.argv) > 3 else None
 sys.path.insert(0, ref_dir)
 import motion, synthetic  # noqa: E402
+mode = os.environ.get('MODE', 'past')
+assert mode in ('past', 'both'), 'MODE is past or both'
+if mode == 'both':
+    import bidir  # noqa: E402
 
 log = {}
 _global, _tile = motion.global_motion_px, motion.tile_motion
@@ -45,6 +52,44 @@ def sky_frames(path, n=24, crop=(1408, 288, 1024, 576), start=2.0):
                           '-pix_fmt', 'gray', '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
     return list(np.frombuffer(raw, np.uint8).reshape(n, h, w).astype(np.float64))
 
+def run_both(frames, variant, d):
+    """bidir.BidirectionalDeblock('both').run step by step, so that each frame's forward decisions and output path
+    can be logged. Writes in-, ref- (output) and refavg- (mixed average); returns the decisions."""
+    frames = [np.rint(np.clip(f, 0, 255)) for f in frames]
+    for i, f in enumerate(frames):
+        f.astype(np.uint8).tofile(os.path.join(d, f'in-{i:03d}.u8'))
+    kw = dict(variant=variant)
+    fwd = bidir._Recorder(**kw)
+    f_states, forward = [], []
+    for f in frames:
+        log.clear()
+        cuts = len(fwd.cuts)
+        f_states.append(fwd.step(f))
+        forward.append(dict(cut=len(fwd.cuts) > cuts, globalShift=log.get('global'), tiles=log.get('tiles'),
+                            movedShare=fwd.moved_share[-1], resetShare=fwd.reset_share[-1]))
+    bwd = bidir._Recorder(**kw)
+    b_states = [None] * len(frames)
+    for t in range(len(frames) - 1, -1, -1):
+        b_states[t] = bwd.step(frames[t])
+    out_filter = motion.MotionDeblock(**kw)
+    out_filter._candidates = [None]
+    decisions = []
+    for i, (y, fs, bs) in enumerate(zip(frames, f_states, b_states)):
+        s = bidir.combine(fs, bs, fwd.alpha)
+        for k in bidir.STATE:
+            setattr(out_filter, k, s[k])
+        pick = None if s['restarted'] else np.zeros(y.shape, dtype=np.int8)
+        if s['restarted']:
+            out_filter.held = None
+        singles = out_filter.single_frames
+        out = out_filter._output(y, pick)
+        out.astype(np.float32).tofile(os.path.join(d, f'ref-{i:03d}.f32'))
+        s['average'].astype(np.float32).tofile(os.path.join(d, f'refavg-{i:03d}.f32'))
+        decisions.append(dict(frame=i, path='clean' if out_filter.single_frames > singles else 'grain',
+                              noiseMedian=float(np.median(s['noise'])), noiseCountMax=float(s['noise_count'].max()),
+                              **forward[i]))
+    return decisions
+
 scenes = {
     'still-clean': dict(),
     'still-grain': dict(grain_std=0.2),
@@ -64,6 +109,14 @@ for name, scene in items:
     elif isinstance(scene, tuple): frames = scene[0](); variant = scene[1] or variant
     else: frames = synthetic.make_sequence(frames=16, **scene)[0]
     d = os.path.join(out_dir, name); os.makedirs(d, exist_ok=True)
+    if mode == 'both':
+        decisions = run_both(frames, variant, d)
+        json.dump(dict(width=int(frames[0].shape[1]), height=int(frames[0].shape[0]), frames=len(frames), level=int(variant),
+                       mode=mode, decisions=decisions),
+                  open(os.path.join(d, 'ref.json'), 'w'), indent=1)
+        summary[name] = [x['path'][0] + ('C' if x['cut'] else '') for x in decisions]
+        print(name, ' '.join(summary[name]), flush=True)
+        continue
     t = motion.MotionDeblock(variant=variant)
     decisions = []
     for i, f in enumerate(frames):

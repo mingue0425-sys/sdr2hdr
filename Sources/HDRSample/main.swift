@@ -359,8 +359,16 @@ private func run(arguments: [String]) async throws {
         configuration.sdrDeblockMaxLevel = argumentValue("--level", in: arguments).flatMap { Int($0) } ?? meta["level"] as? Int ?? 64
         configuration.sdrDeblockRangeCodes = 1
         configuration.sdrDeblockClampCodes = 1
+        configuration.sdrDeblockTemporal = true
         let probe = try HDRTemporalDeblockProbe(device: device)
         if arguments.contains("--passes") { probe.passTimer = GPUPassTimer(device: device) }
+        // --future: the offline bidirectional deblock (tools/deblock-reference/bidir.py). The backward pass runs once
+        // over the whole sequence first, so every frame sees all the frames after it, like the reference.
+        if arguments.contains("--future") {
+            configuration.sdrDeblockTemporalFuture = true
+            let all = try (0..<frames).map { [UInt8](try Data(contentsOf: input.appendingPathComponent(String(format: "in-%03d.u8", $0)))) }
+            try probe.prepareFuture(frames: all, width: width, height: height, configuration: configuration)
+        }
         var decisions: [[String: Any]] = []
         for i in 0..<frames {
             let name = String(format: "%03d", i)
@@ -410,7 +418,7 @@ private func run(arguments: [String]) async throws {
         return
     }
     guard let inputPath = argumentValue("--input", in: arguments) else {
-        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3] | --input /path/to/video --source-study out.json --crop x,y,w,h [--from seconds] [--seconds N] [--lead-in seconds] [--preset NAME] [--on-dequantize K] [--on-grid N] [--on-chroma K] [--on-deblock 64,128,0] [--deblock-gate gradient|union] [--dump-dir DIR --dump-frames N] [--clip OUT.mov]"])
+        throw NSError(domain: "HDRSample", code: 1, userInfo: [NSLocalizedDescriptionKey: "Usage: HDRSample --input /path/to/video [--frames N] [--mode EDR|PQ] [--preset calibrated-v4] [--precision automatic|8bit|10bit] [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--gain-guidance off|noise-gated] | --input /path/to/video --area-sheet out.png [--at seconds] [--preset NAME] [--sdr-transfer NAME] [--compare-sdr-transfer NAME] [--compare-preset NAME] [--off-chroma K] [--on-chroma K] [--off-dequantize K] [--on-dequantize K] [--off-grid N] [--on-grid N] [--crop x,y,w,h] [--sheet-colour srgb|p3] | --input /path/to/video --source-study out.json --crop x,y,w,h [--from seconds] [--seconds N] [--lead-in seconds] [--preset NAME] [--on-dequantize K] [--on-grid N] [--on-chroma K] [--on-deblock 64,128,0,64t,128t,64b,128b] [--future-chunk N] [--future-lookahead N] [--deblock-gate gradient|union] [--dump-dir DIR --dump-frames N] [--clip OUT.mov]"])
     }
     // Flat-area and texture yardsticks of the deblocking design on a crop at
     // source resolution (ffmpeg decode, no scaling, no re-encode), as JSON.
@@ -430,7 +438,7 @@ private func run(arguments: [String]) async throws {
         let deblockSpecs = argumentValue("--on-deblock", in: arguments)?.split(separator: ",").map(String.init) ?? []
         let deblock = try deblockSpecs.map { spec -> SourceStudy.DeblockVariant in
             guard let variant = SourceStudy.DeblockVariant(spec, gradientGate: gradientGate) else {
-                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64, 0, 64t or 128t (temporal), comma-separated"])
+                throw NSError(domain: "HDRSample", code: 9, userInfo: [NSLocalizedDescriptionKey: "--on-deblock takes 128, 64, 0, 64t or 128t (temporal), 64b or 128b (temporal with future frames, offline), comma-separated"])
             }
             return variant
         }
@@ -441,6 +449,8 @@ private func run(arguments: [String]) async throws {
             seconds: Double(argumentValue("--seconds", in: arguments) ?? "20") ?? 20,
             leadIn: Double(argumentValue("--lead-in", in: arguments) ?? "0.5") ?? 0.5,
             options: options, on: overrides, deblock: deblock,
+            futureChunk: argumentValue("--future-chunk", in: arguments).flatMap { Int($0) } ?? 16,
+            futureLookahead: argumentValue("--future-lookahead", in: arguments).flatMap { Int($0) } ?? 16,
             dumpDirectory: argumentValue("--dump-dir", in: arguments).map { URL(fileURLWithPath: $0) },
             dumpFrames: Int(argumentValue("--dump-frames", in: arguments) ?? "0") ?? 0,
             clip: argumentValue("--clip", in: arguments).map { URL(fileURLWithPath: $0) }

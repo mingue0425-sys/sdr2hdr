@@ -37,8 +37,12 @@ final class TemporalDeblockEngine {
 
     /// One encoded frame: what the main kernel reads to compute the deblocked luma (nv12LumaSignal), the decision
     /// record, and the deblocked luma itself (r32Float, codes, -1 where it does not act) only when asked for.
+    /// average is what the output read: the forward running average, or with a future state the mixed one.
+    /// forwardAverage and state are the engine's own after this frame (what the backward pass keeps).
     struct Frame {
         let average: MTLTexture
+        let forwardAverage: MTLTexture
+        let state: MTLBuffer
         let plane: MTLTexture
         let smooth: MTLTexture
         let held: MTLTexture
@@ -49,11 +53,28 @@ final class TemporalDeblockEngine {
         let encodeMilliseconds: Double
     }
 
+    /// Offline only: the backward pass's state of one frame (its running average after the frame, r16Unorm, and its
+    /// cell state, float4 (variance, noise, count, noise count) per 8x8 cell), mixed in by encode(future:).
+    struct Future {
+        let average: MTLTexture
+        let state: MTLBuffer
+    }
+
     private struct Pipelines {
         let begin, sums, profiles, globalShift, tileMatch, candidates, cutTest: MTLComputePipelineState
         let medianClear, medianHistHigh, medianFindHigh, medianHistLow, medianFindLow, cellState, flags: MTLComputePipelineState
         let update, cellStats, reduce, corners, smoothHold, holdFinal, output: MTLComputePipelineState
         let cleanCellStats, cleanReduce, cleanCorners: MTLComputePipelineState
+        let bidirCells, bidirAverage: MTLComputePipelineState
+    }
+
+    /// The mixed state and average of the bidirectional (offline) mode, made on first use.
+    private struct Bidirectional {
+        let mixedState: MTLBuffer
+        let weight: MTLBuffer
+        /// A ring of three like the records: the main kernel of frame n reads its mixed average after frame n + 1
+        /// may have been encoded.
+        let averages: [MTLTexture]
     }
 
     /// One indirect dispatch of a branch: 0 clean pyramid, 1 grain pyramid, 2 hold.
@@ -85,6 +106,7 @@ final class TemporalDeblockEngine {
     private let kernels: MetalContext.Kernels
     private let pipelines: Pipelines
     private var resources: Resources?
+    private var bidirectional: Bidirectional?
     private var branchTables: [Int: (entries: [Branch], buffer: MTLBuffer)] = [:]
     private var current = 0
     private var stateCurrent = 0
@@ -115,7 +137,8 @@ final class TemporalDeblockEngine {
             reduce: try make("sdrTemporalReduce"), corners: try make("sdrTemporalCorners"),
             smoothHold: try make("sdrTemporalSmoothHold"),
             holdFinal: try make("sdrTemporalHoldFinal"), output: try make("sdrTemporalOutput"),
-            cleanCellStats: cleanCellStats, cleanReduce: cleanReduce, cleanCorners: cleanCorners)
+            cleanCellStats: cleanCellStats, cleanReduce: cleanReduce, cleanCorners: cleanCorners,
+            bidirCells: try make("sdrTemporalBidirCells"), bidirAverage: try make("sdrTemporalBidirAverage"))
         // The smooth-and-hold pass reduces over 16x16 threadgroups.
         guard pipelines.smoothHold.maxTotalThreadsPerThreadgroup >= 256 else {
             throw HDRProcessorError.pipelineCreationFailed("sdrTemporalSmoothHold allows only \(pipelines.smoothHold.maxTotalThreadsPerThreadgroup) threads per threadgroup")
@@ -139,20 +162,32 @@ final class TemporalDeblockEngine {
         let buffers: [MTLBuffer] = r.records + r.states + [r.columnSums, r.rowSums, r.profiles, r.tileShifts, r.stats, r.choice, r.cellUpdate,
                                                            r.gate, r.confidence, r.histogram, r.select, r.arguments, r.partials]
             + branchTables.values.map(\.buffer)
-        return textures.map(\.allocatedSize).reduce(0, +) + buffers.map(\.allocatedSize).reduce(0, +)
+            + (bidirectional.map { [$0.mixedState, $0.weight] } ?? [])
+        let bidirectionalTextures = bidirectional?.averages ?? []
+        return bidirectionalTextures.map(\.allocatedSize).reduce(0, +) + textures.map(\.allocatedSize).reduce(0, +) + buffers.map(\.allocatedSize).reduce(0, +)
     }
 
     /// Encodes one frame into commandBuffer. y: the 8-bit luma plane (r8Unorm). restart: a cut forced by the caller
     /// (first frame, seek). writeOutput: also write the deblocked luma to a texture (probe, source study). Returns at
     /// once; read the record and the output only after the command buffer completes.
+    /// Offline only: future, the backward pass's state of this same frame, makes the output that of the bidirectional
+    /// deblock (bidir.py 'both'); updateOnly runs the decisions and the update and nothing of the output (the backward
+    /// pass itself; Frame.average is then the forward average and smooth, held and the record's path are not written).
     func encode(y: MTLTexture, restart forced: Bool, configuration: HDRConfiguration, commandBuffer: MTLCommandBuffer,
-                writeOutput: Bool = false) throws -> Frame {
+                writeOutput: Bool = false, future: Future? = nil, updateOnly: Bool = false) throws -> Frame {
         let start = DispatchTime.now().uptimeNanoseconds
         if resources?.width != y.width || resources?.height != y.height {
             try allocate(width: y.width, height: y.height)
             started = false
         }
         let r = resources!
+        let mix: Bidirectional? = try future.map { future in
+            guard future.average.width == r.width, future.average.height == r.height,
+                  future.state.length >= r.cellsX * r.cellsY * 16 else {
+                throw HDRProcessorError.pipelineCreationFailed("temporal deblock future state of another frame size")
+            }
+            return try bidirectionalResources(r)
+        }
         let restart = forced || !started
         started = true
         frameIndex += 1
@@ -287,8 +322,37 @@ final class TemporalDeblockEngine {
         encoder.setBytes(&dims, length: dimsLength, index: 8)
         threads(cellGrid, pipelines.cellState)
         encoder.memoryBarrier(scope: .buffers)
+        if updateOnly {
+            encoder.endEncoding()
+            let update = try makeEncoder(commandBuffer, pass: "A update")
+            update.label = "temporal deblock update (backward pass)"
+            encodeUpdate(update, r: r, y: y, average: average, next: next, record: record, pixels: pixels)
+            update.endEncoding()
+            current = 1 - current
+            stateCurrent = 1 - stateCurrent
+            return Frame(average: next, forwardAverage: next, state: stateOut, plane: r.plane, smooth: r.smooth, held: r.held,
+                         confidence: r.confidence, record: record, output: nil, index: frameIndex - 1,
+                         encodeMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+        }
+        var medianState = stateOut
+        if let mix, let future {
+            // The backward state of this frame mixed with the forward one just updated: the state the output reads.
+            try pass("bidirectional cells")
+            encoder.setComputePipelineState(pipelines.bidirCells)
+            encoder.setBuffer(stateOut, offset: 0, index: 0)
+            encoder.setBuffer(future.state, offset: 0, index: 1)
+            encoder.setBuffer(mix.mixedState, offset: 0, index: 2)
+            encoder.setBuffer(mix.weight, offset: 0, index: 3)
+            encoder.setBuffer(r.gate, offset: 0, index: 4)
+            encoder.setBuffer(r.confidence, offset: 0, index: 5)
+            encoder.setBuffer(record, offset: 0, index: 6)
+            encoder.setBytes(&dims, length: dimsLength, index: 7)
+            encoder.dispatchThreads(cellGrid, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.bidirCells))
+            encoder.memoryBarrier(scope: .buffers)
+            medianState = mix.mixedState
+        }
         try pass("median of the new noise")
-        median(of: stateOut, slot: 1)
+        median(of: medianState, slot: 1)
         var entryCount = UInt32(table.entries.count)
         try pass("flags")
         encoder.setComputePipelineState(pipelines.flags)
@@ -307,16 +371,21 @@ final class TemporalDeblockEngine {
             filter.endEncoding()
             filter = try makeEncoder(commandBuffer, pass: name)
         }
-        filter.setComputePipelineState(pipelines.update)
-        filter.setTexture(y, index: 0)
-        filter.setTexture(average, index: 1)
-        filter.setTexture(next, index: 2)
-        filter.setBuffer(record, offset: 0, index: 0)
-        filter.setBuffer(r.stats, offset: 0, index: 1)
-        filter.setBuffer(r.choice, offset: 0, index: 2)
-        filter.setBuffer(r.cellUpdate, offset: 0, index: 3)
-        filter.dispatchThreads(pixels, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.update))
-        filter.memoryBarrier(scope: [.textures, .buffers])
+        encodeUpdate(filter, r: r, y: y, average: average, next: next, record: record, pixels: pixels)
+        // What the output reads: the forward average, or the mixed one.
+        var outputAverage = next
+        if let mix, let future {
+            try filterPass("bidirectional average")
+            let mixed = mix.averages[recordIndex]
+            filter.setComputePipelineState(pipelines.bidirAverage)
+            filter.setTexture(next, index: 0)
+            filter.setTexture(future.average, index: 1)
+            filter.setTexture(mixed, index: 2)
+            filter.setBuffer(mix.weight, offset: 0, index: 0)
+            filter.dispatchThreads(pixels, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.bidirAverage))
+            filter.memoryBarrier(scope: [.textures, .buffers])
+            outputAverage = mixed
+        }
         var frameSize = SIMD2<UInt32>(UInt32(r.width), UInt32(r.height))
         let cellRows = UInt32(r.cellsY)
         var partialCount = UInt32(((r.width + 15) / 16) * ((r.height + 15) / 16))
@@ -327,7 +396,7 @@ final class TemporalDeblockEngine {
             case .cellStats:
                 if grain {
                     filter.setComputePipelineState(pipelines.cellStats)
-                    filter.setTexture(next, index: 0)
+                    filter.setTexture(outputAverage, index: 0)
                     filter.setTexture(r.deblock.atlas, index: 1)
                     filter.setTexture(r.atlas2, index: 2)
                     filter.setTexture(r.plane, index: 3)
@@ -356,7 +425,7 @@ final class TemporalDeblockEngine {
             case .smoothHold:
                 // S and W (both branches done by now) with the hold mean's first stage: always runs, so a direct
                 // dispatch; its partial sums are written only when the frame holds.
-                encodeSmoothHold(filter, r: r, y: y, average: next, record: record, lastRecord: lastRecord,
+                encodeSmoothHold(filter, r: r, y: y, average: outputAverage, record: record, lastRecord: lastRecord,
                                  configuration: configuration, threadgroups: entry.threadgroups)
                 continue
             case .holdFinal:
@@ -384,7 +453,7 @@ final class TemporalDeblockEngine {
             try filterPass("output texture")
             filter.setComputePipelineState(pipelines.output)
             filter.setTexture(y, index: 0)
-            filter.setTexture(next, index: 1)
+            filter.setTexture(outputAverage, index: 1)
             filter.setTexture(r.smooth, index: 2)
             filter.setTexture(r.held, index: 3)
             filter.setTexture(r.plane, index: 5)
@@ -400,13 +469,48 @@ final class TemporalDeblockEngine {
 
         current = 1 - current
         stateCurrent = 1 - stateCurrent
-        return Frame(average: next, plane: r.plane, smooth: r.smooth, held: r.held, confidence: r.confidence, record: record,
-                     output: output, index: frameIndex - 1,
+        return Frame(average: outputAverage, forwardAverage: next, state: stateOut, plane: r.plane, smooth: r.smooth,
+                     held: r.held, confidence: r.confidence, record: record, output: output, index: frameIndex - 1,
                      encodeMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
     }
 
     /// Probe only: when set, every pass is its own compute encoder with GPU timestamps (GPUPassTimer).
     var passTimer: GPUPassTimer?
+
+    /// The running average's update (MotionDeblock._update's A) into next.
+    private func encodeUpdate(_ encoder: MTLComputeCommandEncoder, r: Resources, y: MTLTexture, average: MTLTexture,
+                              next: MTLTexture, record: MTLBuffer, pixels: MTLSize) {
+        encoder.setComputePipelineState(pipelines.update)
+        encoder.setTexture(y, index: 0)
+        encoder.setTexture(average, index: 1)
+        encoder.setTexture(next, index: 2)
+        encoder.setBuffer(record, offset: 0, index: 0)
+        encoder.setBuffer(r.stats, offset: 0, index: 1)
+        encoder.setBuffer(r.choice, offset: 0, index: 2)
+        encoder.setBuffer(r.cellUpdate, offset: 0, index: 3)
+        encoder.dispatchThreads(pixels, threadsPerThreadgroup: context.threadgroupSize(for: pipelines.update))
+        encoder.memoryBarrier(scope: [.textures, .buffers])
+    }
+
+    private func bidirectionalResources(_ r: Resources) throws -> Bidirectional {
+        if let b = bidirectional, b.averages[0].width == r.width, b.averages[0].height == r.height { return b }
+        let device = context.device
+        let cells = r.cellsX * r.cellsY
+        guard let mixedState = device.makeBuffer(length: cells * 16, options: .storageModePrivate),
+              let weight = device.makeBuffer(length: cells * 4, options: .storageModePrivate) else {
+            throw HDRProcessorError.outputTextureCreationFailed
+        }
+        let averages = try (0..<3).map { _ -> MTLTexture in
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Unorm, width: r.width, height: r.height, mipmapped: false)
+            d.usage = [.shaderRead, .shaderWrite]
+            d.storageMode = .shared
+            guard let t = device.makeTexture(descriptor: d) else { throw HDRProcessorError.outputTextureCreationFailed }
+            return t
+        }
+        let made = Bidirectional(mixedState: mixedState, weight: weight, averages: averages)
+        bidirectional = made
+        return made
+    }
 
     private func makeEncoder(_ commandBuffer: MTLCommandBuffer, pass name: String) throws -> MTLComputeCommandEncoder {
         let encoder = passTimer.map { commandBuffer.makeComputeCommandEncoder(descriptor: $0.descriptor(name)) }
@@ -582,6 +686,69 @@ struct TemporalFrameRecord {
 }
 
 
+/// Offline only: the backward half of the bidirectional temporal deblock (tools/deblock-reference/bidir.py). A second
+/// engine runs a stretch of consecutive frames in reverse, updates only, starting afresh at the stretch's last frame
+/// (as at a cut), and per frame keeps its running average and cell state for TemporalDeblockEngine.encode(future:).
+/// The frames after the kept ones only give the kept ones their backward history (a chunk's overlap).
+final class TemporalDeblockBackwardPass {
+    private let context: MetalContext
+    private let engine: TemporalDeblockEngine
+
+    init(context: MetalContext, kernels: MetalContext.Kernels) throws {
+        self.context = context
+        engine = try TemporalDeblockEngine(context: context, kernels: kernels)
+    }
+
+    /// Bytes of GPU memory the backward engine holds (the kept states are the caller's).
+    var allocatedBytes: Int { engine.allocatedBytes }
+
+    /// ys: the 8-bit luma planes (r8Unorm) of consecutive frames in time order. Returns the backward states of the
+    /// first `keep` frames, in time order. Waits for the GPU.
+    func run(ys: [MTLTexture], keep requested: Int, configuration: HDRConfiguration,
+             queue: MTLCommandQueue) throws -> [TemporalDeblockEngine.Future] {
+        let keep = min(max(requested, 0), ys.count)
+        guard keep > 0 else { return [] }
+        var futures = [TemporalDeblockEngine.Future?](repeating: nil, count: keep)
+        var commands: [MTLCommandBuffer] = []
+        for t in stride(from: ys.count - 1, through: 0, by: -1) {
+            guard let command = queue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+            command.label = "temporal deblock backward pass"
+            let frame = try engine.encode(y: ys[t], restart: t == ys.count - 1, configuration: configuration,
+                                          commandBuffer: command, updateOnly: true)
+            if t < keep {
+                let future = try makeFuture(width: ys[t].width, height: ys[t].height)
+                guard let blit = command.makeBlitCommandEncoder() else { throw HDRProcessorError.commandEncoderCreationFailed }
+                blit.copy(from: frame.forwardAverage, to: future.average)
+                blit.copy(from: frame.state, sourceOffset: 0, to: future.state, destinationOffset: 0, size: future.state.length)
+                blit.endEncoding()
+                futures[t] = future
+            }
+            command.commit()
+            commands.append(command)
+        }
+        commands.last?.waitUntilCompleted()
+        for command in commands where command.status != .completed {
+            command.waitUntilCompleted()
+            if command.status != .completed {
+                throw HDRProcessorError.pipelineCreationFailed("temporal deblock backward pass: \(String(describing: command.error))")
+            }
+        }
+        return futures.map { $0! }
+    }
+
+    private func makeFuture(width: Int, height: Int) throws -> TemporalDeblockEngine.Future {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Unorm, width: width, height: height, mipmapped: false)
+        d.usage = [.shaderRead]
+        d.storageMode = .private
+        let cells = DeblockLayout.groups(width, 8) * DeblockLayout.groups(height, 8)
+        guard let average = context.device.makeTexture(descriptor: d),
+              let state = context.device.makeBuffer(length: cells * 16, options: .storageModePrivate) else {
+            throw HDRProcessorError.outputTextureCreationFailed
+        }
+        return TemporalDeblockEngine.Future(average: average, state: state)
+    }
+}
+
 /// Runs the temporal deblock alone on a sequence of 8-bit luma planes (one
 /// call per frame, in order) and returns the deblocked stored luma in codes
 /// (the source code where it does not act). For tools/deblock-reference parity
@@ -590,10 +757,29 @@ public final class HDRTemporalDeblockProbe {
     private let context: MetalContext
     private let engine: TemporalDeblockEngine
     private var y: MTLTexture?
+    private var futures: [TemporalDeblockEngine.Future] = []
 
     public init(device: MTLDevice) throws {
         context = try MetalContext(device: device)
         engine = try TemporalDeblockEngine(context: context, kernels: try context.kernels(youtubeTrim: false))
+    }
+
+    /// Offline (bidirectional) mode: runs the backward pass over `frames` (8-bit luma planes, time order, starting with
+    /// the next frame given to frame()) and keeps the states of the first `keep` (all by default); the next calls of
+    /// frame() mix them in, one per frame. tools/deblock-reference/bidir.py mode 'both' runs the whole sequence.
+    public func prepareFuture(frames: [[UInt8]], width: Int, height: Int, configuration: HDRConfiguration,
+                              keep: Int? = nil) throws {
+        let ys = try frames.map { codes -> MTLTexture in
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: width, height: height, mipmapped: false)
+            d.usage = [.shaderRead]
+            d.storageMode = .shared
+            guard let t = context.device.makeTexture(descriptor: d) else { throw HDRProcessorError.outputTextureCreationFailed }
+            codes.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width) }
+            return t
+        }
+        let backward = try TemporalDeblockBackwardPass(context: context, kernels: try context.kernels(youtubeTrim: false))
+        futures = try backward.run(ys: ys, keep: keep ?? frames.count, configuration: try configuration.validated(),
+                                   queue: context.commandQueue)
     }
 
     public var allocatedBytes: Int { engine.allocatedBytes }
@@ -616,8 +802,9 @@ public final class HDRTemporalDeblockProbe {
         guard let y else { throw HDRProcessorError.outputTextureCreationFailed }
         codes.withUnsafeBytes { y.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width) }
         guard let command = context.commandQueue.makeCommandBuffer() else { throw HDRProcessorError.commandBufferCreationFailed }
+        let future = futures.isEmpty ? nil : futures.removeFirst()
         let frame = try engine.encode(y: y, restart: restart, configuration: try configuration.validated(), commandBuffer: command,
-                                      writeOutput: true)
+                                      writeOutput: true, future: future)
         command.commit()
         command.waitUntilCompleted()
         if let error = command.error { throw HDRProcessorError.pipelineCreationFailed(String(describing: error)) }
@@ -628,7 +815,8 @@ public final class HDRTemporalDeblockProbe {
         frame.output!.getBytes(&luma, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         for i in luma.indices where luma[i] < 0 { luma[i] = Float(codes[i]) }
         var stored = [UInt16](repeating: 0, count: width * height)
-        engine.average!.getBytes(&stored, bytesPerRow: width * 2, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        // The average the output read: the forward one, or with a future state the mixed one.
+        frame.average.getBytes(&stored, bytesPerRow: width * 2, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         let average = stored.map { Float($0) / 257 }
         let data = try JSONEncoder().encode(decisions)
         let json = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
