@@ -177,9 +177,16 @@ fi
 # ---- test ----------------------------------------------------------------------------------------------------------
 if want test; then
   say "test: step-16 Swift tests, all Swift tests, Python tests, port check"
+  # Count the test cases themselves: with a build that makes one .xctest bundle per test target, the last
+  # "Executed N tests" line is only the last bundle's (0 for a bundle the filter does not touch).
+  ran() { grep -cE "^Test Case '.*' passed" "$1" || true; }
   filter='HighlightRecoveryTests|SDRDeblockTests|MetalLibraryLoaderTests|YouTubeTrimLUTTablesTests'
   if swiftpm "$WT" test --filter "$filter" > "$LOGS/swift-test-step16.log" 2>&1; then
-    note "- swift test (step 16: $filter): passed ($(grep -Eo 'Executed [0-9]+ tests?' "$LOGS/swift-test-step16.log" | tail -1))"
+    n=$(ran "$LOGS/swift-test-step16.log")
+    if [ "$n" -gt 0 ]; then
+      per=$(for c in ${filter//|/ }; do printf '%s %s, ' "$c" "$(grep -cE "^Test Case '(.*[^A-Za-z])?$c[ ./].*' passed" "$LOGS/swift-test-step16.log" || true)"; done)
+      note "- swift test (step 16): passed, $n tests (${per%, })"
+    else note "- swift test (step 16): no test ran (see $LOGS/swift-test-step16.log); the run of all tests below covers them"; fi
   else
     fail_step "swift test (step 16)" "$LOGS/swift-test-step16.log"
     { grep -E "error:|failed" "$LOGS/swift-test-step16.log" || true; } | head -15 | sed 's/^/    /' | tee -a "$SUMMARY"
@@ -191,7 +198,7 @@ if want test; then
     cp -R "$REPO/.build/tmp/broad-surface-golden" "$WT/.build/tmp/"
   else skip="testHoldOffMatchesPreChangeGolden"; note "- swift test: skipping $skip (no golden files in $REPO/.build/tmp)"; fi
   if swiftpm "$WT" test ${skip:+--skip "$skip"} > "$LOGS/swift-test.log" 2>&1; then
-    note "- swift test (all): passed ($(grep -Eo 'Executed [0-9]+ tests?' "$LOGS/swift-test.log" | tail -1))"
+    note "- swift test (all): passed, $(ran "$LOGS/swift-test.log") tests"
   else
     fail_step "swift test (all)" "$LOGS/swift-test.log"
     { grep -E "error:|failed" "$LOGS/swift-test.log" || true; } | head -15 | sed 's/^/    /' | tee -a "$SUMMARY"
