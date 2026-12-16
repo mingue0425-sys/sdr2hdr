@@ -170,3 +170,14 @@ roughness 1.018 with either inside test; sky at 35 s and the region at 46 s,
 1.000 (recovery hardly acts there). Caminandes has no moving speculars, so it
 cannot show the max pool's effect; a clip with sunlit water, chrome or night
 lights (`FLICKER_VIDEOS=...`) is the real test.
+
+### Mac run 2026-12-16 (413be26, Apple GPU, swift 6.4.4)
+
+- Build ok; all Swift tests (349 counted) and the Python tests pass; shader check matches.
+- `calibrated-v10-youtube` with recovery off: 25 frames byte-identical to integration on both crops.
+- HDRBenchmark 3840x2160 GPU p50 (p95): recovery 0 3.36 ms (4.53); recovery 1 10.53 ms (11.92); max pool off
+  10.54 ms (11.96); recovery 1 with a 480-wide map (`SDR2HDR_HR_MAP_CELLS=480`) 6.74 ms (8.04).
+- Real video (Bosphorus709, two 1024x576 crops, 2 s, motion followed): on/off roughness 1.57 and 1.67 with the
+  max pool, 1.56 and 1.66 without. The max pool's synthetic gain does not show on this video; recovery adds
+  about 3.4-4.0 PQ codes of frame-to-frame roughness, and 41-48% of highlight pixels jump by more than 2 codes.
+- Decision: recovery stays off in every preset; the branch is not merged into integration.
