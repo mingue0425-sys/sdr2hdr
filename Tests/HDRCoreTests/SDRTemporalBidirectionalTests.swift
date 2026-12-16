@@ -25,24 +25,26 @@ final class SDRTemporalBidirectionalTests: XCTestCase {
         return configuration
     }
 
-    /// A still scene: a 32-row staircase (g(y) = 100 + 4 y / 256 quantized per block) with a little
-    /// deterministic per-frame noise of -1, 0 or +1 code.
-    private func frames(count: Int, width: Int = 512, height: Int = 256) -> (frames: [[UInt8]], truth: [Double]) {
+    /// A still scene with grain: a smooth ramp g(y) = 100 + 4 y / height plus new grain every frame (sum of three
+    /// uniform draws of a 32-bit LCG, std 0.3 codes), rounded to codes. The Python reference (bidir.py 'both', variant
+    /// 64) on these exact frames: frame 0 takes the grain path both ways, the bidirectional output differs from the
+    /// forward one by up to 0.76 codes and its mean error to g drops from 0.335 to 0.243 codes. (A per-pixel +-1
+    /// code noise, as in the first version of this test, makes every cell reset every frame in the reference as
+    /// well, so both ways give the same single-frame output.)
+    private func frames(count: Int, width: Int = 256, height: Int = 128) -> (frames: [[UInt8]], truth: [Double]) {
         var truth = [Double](repeating: 0, count: width * height)
-        var base = [Int](repeating: 0, count: width * height)
         for y in 0..<height {
-            let top = y / 32 * 32
-            let mean = (top..<(top + 32)).map { 100 + 4 * Double($0) / Double(height) }.reduce(0, +) / 32
-            for x in 0..<width {
-                base[y * width + x] = Int(mean.rounded(.toNearestOrEven))
-                truth[y * width + x] = 100 + 4 * Double(y) / Double(height)
-            }
+            for x in 0..<width { truth[y * width + x] = 100 + 4 * Double(y) / Double(height) }
         }
         var state: UInt32 = 12345
+        func next() -> Double {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return Double(state) / 4_294_967_296
+        }
         let frames = (0..<count).map { _ in
-            base.map { code -> UInt8 in
-                state = state &* 1_664_525 &+ 1_013_904_223
-                return UInt8(code + Int(state >> 30) % 3 - 1)
+            truth.map { t -> UInt8 in
+                let grain = (next() + next() + next() - 1.5) * 0.6
+                return UInt8((t + grain).rounded(.toNearestOrEven))
             }
         }
         return (frames, truth)
@@ -66,8 +68,8 @@ final class SDRTemporalBidirectionalTests: XCTestCase {
         let forward = try HDRTemporalDeblockProbe(device: device)
         let flagged = try HDRTemporalDeblockProbe(device: device)
         for codes in frames {
-            let a = try forward.frame(codes: codes, width: 512, height: 256, configuration: configuration(future: false))
-            let b = try flagged.frame(codes: codes, width: 512, height: 256, configuration: configuration(future: true))
+            let a = try forward.frame(codes: codes, width: 256, height: 128, configuration: configuration(future: false))
+            let b = try flagged.frame(codes: codes, width: 256, height: 128, configuration: configuration(future: true))
             XCTAssertEqual(a.luma, b.luma)
             XCTAssertEqual(a.average, b.average)
         }
@@ -75,17 +77,18 @@ final class SDRTemporalBidirectionalTests: XCTestCase {
 
     /// A shot's first frame: the forward deblock has seen nothing yet, the bidirectional one has the frames after it.
     func testTheFirstFrameUsesTheFramesAfterIt() throws {
-        let (frames, truth) = frames(count: 24)
+        let (frames, truth) = frames(count: 16)
         let forward = try HDRTemporalDeblockProbe(device: device)
-        let first = try forward.frame(codes: frames[0], width: 512, height: 256, configuration: configuration(future: false))
+        let first = try forward.frame(codes: frames[0], width: 256, height: 128, configuration: configuration(future: false))
         let bidirectional = try HDRTemporalDeblockProbe(device: device)
-        try bidirectional.prepareFuture(frames: frames, width: 512, height: 256, configuration: configuration(future: true))
-        let mixed = try bidirectional.frame(codes: frames[0], width: 512, height: 256, configuration: configuration(future: true))
+        try bidirectional.prepareFuture(frames: frames, width: 256, height: 128, configuration: configuration(future: true))
+        let mixed = try bidirectional.frame(codes: frames[0], width: 256, height: 128, configuration: configuration(future: true))
         XCTAssertGreaterThan(zip(first.luma, mixed.luma).map { abs($0 - $1) }.max()!, 0.01)
-        XCTAssertLessThanOrEqual(meanError(mixed.luma, truth), meanError(first.luma, truth) + 1e-3)
+        // Reference: 0.335 forward, 0.243 both ways.
+        XCTAssertLessThan(meanError(mixed.luma, truth), meanError(first.luma, truth) - 0.03)
         // Every later frame takes its own backward state; none is left over.
         for codes in frames.dropFirst() {
-            let result = try bidirectional.frame(codes: codes, width: 512, height: 256, configuration: configuration(future: true))
+            let result = try bidirectional.frame(codes: codes, width: 256, height: 128, configuration: configuration(future: true))
             XCTAssertTrue(result.luma.allSatisfy(\.isFinite))
             XCTAssertTrue(result.average.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 255.01 })
         }
@@ -135,22 +138,22 @@ final class SDRTemporalBidirectionalTests: XCTestCase {
     }
 
     func testProcessorTakesTheBackwardStatesInOrderAndDropsThemOnAMismatch() throws {
-        let (codes, _) = frames(count: 5)
-        let buffers = try codes.map { try makeNV12(width: 512, height: 256, codes: $0) }
+        let (codes, _) = frames(count: 9)
+        let buffers = try codes.map { try makeNV12(width: 256, height: 128, codes: $0) }
         let processor = try HDRProcessor(device: device, configuration: configuration(future: true))
-        try processor.prepareTemporalDeblockFuture(Array(buffers.prefix(4)), keep: 3)
+        try processor.prepareTemporalDeblockFuture(Array(buffers.prefix(8)), keep: 3)
         XCTAssertEqual(processor.temporalDeblockFutureCount, 3)
         let forward = try HDRProcessor(device: device, configuration: configuration(future: false))
         XCTAssertNotEqual(try render(processor, buffers[0]), try render(forward, buffers[0]))
         XCTAssertEqual(processor.temporalDeblockFutureCount, 2)
         // Not the next prepared frame: every waiting state is dropped.
-        _ = try render(processor, buffers[4])
+        _ = try render(processor, buffers[8])
         XCTAssertEqual(processor.temporalDeblockFutureCount, 0)
     }
 
     func testProcessorPreparesNothingWhenTheSettingIsOff() throws {
         let (codes, _) = frames(count: 3)
-        let buffers = try codes.map { try makeNV12(width: 512, height: 256, codes: $0) }
+        let buffers = try codes.map { try makeNV12(width: 256, height: 128, codes: $0) }
         let processor = try HDRProcessor(device: device, configuration: configuration(future: false))
         try processor.prepareTemporalDeblockFuture(buffers, keep: 3)
         XCTAssertEqual(processor.temporalDeblockFutureCount, 0)
