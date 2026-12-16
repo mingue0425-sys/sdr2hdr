@@ -1,15 +1,15 @@
 diff --git a/Sources/HDRPlayer/HDRPresentationRenderer.swift b/Sources/HDRPlayer/HDRPresentationRenderer.swift
-index 074f7ee..f5fd5b1 100644
+index 074f7ee..527a423 100644
 --- a/Sources/HDRPlayer/HDRPresentationRenderer.swift
 +++ b/Sources/HDRPlayer/HDRPresentationRenderer.swift
-@@ -18,8 +18,44 @@ public struct PresentationUniforms {
+@@ -18,6 +18,43 @@ public struct PresentationUniforms {
      var diagnosticROIHeight: Float
      var diagnosticEnabled: UInt32
      var antiRingingClamp: UInt32 = 0
 +    /// Colour-preserving top strength (0 = off, today's presentation).
 +    var topColourAlpha: Float = 0
- }
- 
++}
++
 +/// Colour-preserving top (experiment). Chosen with the environment variable SDR2HDR_TOPCOLOUR:
 +/// off, 0.5 or 1 (any number 0...1 works); unset or unknown = off, which is byte-for-byte today's presentation.
 +/// Reference model and measurements: tools/itm-research/candidates.py and docs/ITM_RESEARCH.md.
@@ -17,7 +17,7 @@ index 074f7ee..f5fd5b1 100644
 +    /// nil when SDR2HDR_TOPCOLOUR is not set (no log lines).
 +    public static let environmentSetting: Float? = {
 +        guard let value = ProcessInfo.processInfo.environment["SDR2HDR_TOPCOLOUR"] else { return nil }
-+        return alpha(named: value)
++        return TopColourLook.alpha(named: value)
 +    }()
 +
 +    public static func alpha(named value: String) -> Float {
@@ -43,11 +43,10 @@ index 074f7ee..f5fd5b1 100644
 +        guard due else { return }
 +        print(String(format: "topcolour alpha=%.2f display=%.3f mastering=%.3f", alpha, displayHeadroom, masteringHeadroom))
 +    }
-+
+ }
+ 
  public struct HDRPresentationDiagnosticSnapshot: Equatable, Sendable {
-     public let frameIndex: UInt64
-     public let fullFrame: HDRPresentationDiagnostic
-@@ -58,6 +94,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+@@ -58,6 +95,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
      public let pipelineState: MTLRenderPipelineState
  
      private let samplerState: MTLSamplerState
@@ -56,7 +55,7 @@ index 074f7ee..f5fd5b1 100644
      /// MetalFX upscale of the processed frame before presentation.
      public var upscaleMode: HDRUpscaleMode = .off
      private lazy var upscaler = PresentationUpscaler(device: device)
-@@ -276,6 +314,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+@@ -276,6 +315,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
              presented = upscaler.upscale(texture, mode: upscaleMode, targetPixelSize: target, commandBuffer: commandBuffer) ?? texture
          }
  
@@ -68,7 +67,7 @@ index 074f7ee..f5fd5b1 100644
          let pass = MTLRenderPassDescriptor()
          pass.colorAttachments[0].texture = targetTexture
          pass.colorAttachments[0].loadAction = .clear
-@@ -332,7 +375,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
+@@ -332,7 +376,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
              diagnosticROIWidth: shaderROI?.width ?? 0,
              diagnosticROIHeight: shaderROI?.height ?? 0,
              diagnosticEnabled: diagnosticsEnabled ? 1 : 0,
@@ -131,7 +130,7 @@ index b3564cf..ab936cf 100644
          accumulatePresentationDebug(color, in.uv, uniforms, debugStats);
 diff --git a/Tests/HDRPlayerTests/TopColourLookTests.swift b/Tests/HDRPlayerTests/TopColourLookTests.swift
 new file mode 100644
-index 0000000..2550d5b
+index 0000000..9fe8c5a
 --- /dev/null
 +++ b/Tests/HDRPlayerTests/TopColourLookTests.swift
 @@ -0,0 +1,74 @@
@@ -198,7 +197,7 @@ index 0000000..2550d5b
 +    private func read(_ texture: MTLTexture, x: Int, y: Int) -> [Float] {
 +        var output = [Float16](repeating: 0, count: 4)
 +        texture.getBytes(&output, bytesPerRow: 8, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
-+        return output.prefix(3).map(Float.init)
++        return output.prefix(3).map { Float($0) }
 +    }
 +
 +    private func texture(_ device: MTLDevice, width: Int, height: Int, usage: MTLTextureUsage) throws -> MTLTexture {
