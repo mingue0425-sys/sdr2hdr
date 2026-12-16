@@ -180,4 +180,4 @@ lights (`FLICKER_VIDEOS=...`) is the real test.
 - Real video (Bosphorus709, two 1024x576 crops, 2 s, motion followed): on/off roughness 1.57 and 1.67 with the
   max pool, 1.56 and 1.66 without. The max pool's synthetic gain does not show on this video; recovery adds
   about 3.4-4.0 PQ codes of frame-to-frame roughness, and 41-48% of highlight pixels jump by more than 2 codes.
-- Recommendation (not yet decided): keep recovery off in every preset and leave the branch out of integration.
+- Decision (2026-12-16, after watching the off | on clip, where on showed white patches on waves): recovery stays off in every preset and the branch is not merged into integration.
