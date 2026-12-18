@@ -13,6 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  file-sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge commit; parent 1 is the base tip.
+          fetch-depth: 2
+      - name: No new file over 10 MiB
+        run: bash scripts/check-added-file-sizes.sh HEAD^1 HEAD
+
   test:
     runs-on: macos-15
     timeout-minutes: 30
