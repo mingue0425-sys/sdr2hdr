@@ -1,4 +1,5 @@
 import Foundation
+import HDRCore
 
 /// YouTube links: recognising them and the `hdrplayer://` hand-off.
 public enum YouTubeLink {
@@ -77,14 +78,18 @@ public struct YouTubeDownloader: Sendable {
     }
 
     public init?(cacheDirectory: URL, vp9Decodable: Bool = SupplementalVideoDecoders.vp9IsDecodable) {
-        let directories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
-        guard let ytDLP = directories.map({ $0 + "/yt-dlp" }).first(where: FileManager.default.isExecutableFile(atPath:)),
-              let ffmpegDirectory = directories.first(where: { FileManager.default.isExecutableFile(atPath: $0 + "/ffmpeg") })
+        guard let ytDLP = ToolLocator.path(of: "yt-dlp"),
+              let ffmpegDirectory = ToolLocator.directory(containing: ["ffmpeg"])
         else { return nil }
         self.cacheDirectory = cacheDirectory
         self.ytDLP = ytDLP
         self.ffmpegDirectory = ffmpegDirectory
         self.vp9Decodable = vp9Decodable
+    }
+
+    /// The error text when `init` finds no yt-dlp or ffmpeg (`ToolLocator`).
+    public static func toolsNotFoundMessage(korean: Bool = false) -> String {
+        ToolLocator.notFoundMessage(["yt-dlp", "ffmpeg"], korean: korean)
     }
 
     /// `youtube` next to the converted-file cache (`.build/youtube` in a checkout).
@@ -142,7 +147,7 @@ public struct YouTubeDownloader: Sendable {
         process.executableURL = URL(fileURLWithPath: ytDLP)
         process.arguments = arguments(id: id, workDirectory: work)
         var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = [ffmpegDirectory, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].joined(separator: ":")
+        environment["PATH"] = ToolLocator.childPATH(first: [ffmpegDirectory], environment: environment)
         process.environment = environment
         let output = Pipe(), errors = Pipe()
         process.standardOutput = output

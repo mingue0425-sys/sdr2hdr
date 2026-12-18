@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import Darwin
 import Foundation
+import HDRCore
 
 /// Makes an input AVFoundation can decode, preparing a copy once if needed.
 ///
@@ -22,10 +23,7 @@ public struct PlayableInputConverter: Sendable {
     public let vp9Decodable: Bool
 
     public init?(cacheDirectory: URL, vp9Decodable: Bool = SupplementalVideoDecoders.vp9IsDecodable) {
-        guard let directory = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].first(where: {
-            FileManager.default.isExecutableFile(atPath: $0 + "/ffmpeg") &&
-                FileManager.default.isExecutableFile(atPath: $0 + "/ffprobe")
-        }) else { return nil }
+        guard let directory = ToolLocator.directory(containing: ["ffmpeg", "ffprobe"]) else { return nil }
         self.cacheDirectory = cacheDirectory
         self.ffmpeg = directory + "/ffmpeg"
         self.ffprobe = directory + "/ffprobe"

@@ -185,7 +185,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     private func openYouTube(id: String) {
         closeCurrent()
         guard let downloader = YouTubeDownloader(cacheDirectory: YouTubeDownloader.defaultCacheDirectory()) else {
-            handleError(YouTubeDownloadError.failed("yt-dlp 또는 ffmpeg를 찾을 수 없습니다 (/opt/homebrew/bin, /usr/local/bin)"))
+            handleError(YouTubeDownloadError.failed(YouTubeDownloader.toolsNotFoundMessage(korean: true)))
             return
         }
         let panel = ConversionPanel(fileName: "유튜브 영상", verb: "받는 중")

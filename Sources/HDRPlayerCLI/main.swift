@@ -20,7 +20,7 @@ struct HDRPlayerMain {
             var options = try PlayerOptions.parse(arguments: CommandLine.arguments)
             if let link = options.inputURL, let id = YouTubeLink.videoID(from: link) {
                 guard let downloader = YouTubeDownloader(cacheDirectory: YouTubeDownloader.defaultCacheDirectory()) else {
-                    throw YouTubeDownloadError.failed("yt-dlp or ffmpeg not found in /opt/homebrew/bin or /usr/local/bin")
+                    throw YouTubeDownloadError.failed(YouTubeDownloader.toolsNotFoundMessage())
                 }
                 options.inputURL = try downloader.downloadForPlayback(id: id).url
             }
