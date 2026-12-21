@@ -42,7 +42,7 @@ static 17³ table, youtube-hlg-lut-v2, at tone 1 and output level 6.933975:
     as `calibrated-v10-youtube` (`HDRConfiguration.calibratedV10YouTube`). See "Owner's choice".
   - Between the Test and the choice, both were registered as opt-in presets for the sheets and the blind A/B. Those two
     names were removed when v10 was registered.
-  - The player default stays `calibrated-v6-youtube`.
+  - The player default stayed `calibrated-v6-youtube` in this plan; it became v10 on 2026-11-21 (see Next steps).
   - The eye could choose only between these two, because both passed. No other row of the search can be promoted.
 
 Per window, absolute yardstick:
@@ -485,9 +485,8 @@ was made at gate (d) without them.
 
 ## Next steps
 
-- **Make v10 the player's default (owner: yes, as a follow-up).** This plan does not change it. The follow-up changes
-  `PlayerOptions.defaultPreset` and the tests that pin v6 (`testPlayerDefaultIsStillV6` and the default checks in
-  `YouTubePresetTests`). The tools' default stays `calibrated-v5`.
+- **Make v10 the player's default: done 2026-11-21.** `PlayerOptions.defaultPreset` is `calibrated-v10-youtube`; the
+  pin is `YouTubePresetTests.testPlayerDefaultIsV10`. The tools' default stays `calibrated-v5`.
 - Add the blind A/B tallies to this report if the owner shares them.
 
 ## Cost
