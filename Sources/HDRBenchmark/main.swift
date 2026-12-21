@@ -32,6 +32,12 @@ private struct BenchmarkOptions {
     /// The table the YouTube decode trim reads (`--youtube-trim-table NAME`,
     /// `HDRYouTubeTrimTable(studyName:)`); nil keeps the preset's.
     var youtubeTrimTable: HDRYouTubeTrimTable?
+    /// `--pattern colour`: NV12 input with a hue sweep, varied luma and a
+    /// little per-pixel noise instead of the neutral grey ramp, so table reads
+    /// and colour steps see realistic, divergent inputs.
+    var colourPattern = false
+    /// `--perceptual-impact 0...1`: the player's HDR impact (vivid 0.65).
+    var perceptualImpact: Float?
 
     init(arguments: [String]) {
         var index = 1
@@ -112,6 +118,8 @@ private struct BenchmarkOptions {
                     case "10bit", "10-bit", "p010": precision = .tenBitPreferred
                     default: break
                     }
+                case "--pattern": colourPattern = ["colour", "color"].contains(arguments[index + 1].lowercased())
+                case "--perceptual-impact": perceptualImpact = Float(arguments[index + 1])
                 case "--chroma-reconstruction":
                     switch arguments[index + 1].lowercased() {
                     case "nearest": chromaReconstructionMode = .nearest
@@ -131,7 +139,7 @@ private struct BenchmarkOptions {
     }
 }
 
-private func makeSyntheticNV12(width: Int, height: Int) throws -> CVPixelBuffer {
+private func makeSyntheticNV12(width: Int, height: Int, colour: Bool = false) throws -> CVPixelBuffer {
     var pixelBuffer: CVPixelBuffer?
     let attributes: CFDictionary = [
         kCVPixelBufferMetalCompatibilityKey as String: true,
@@ -186,7 +194,15 @@ private func makeSyntheticNV12(width: Int, height: Int) throws -> CVPixelBuffer 
             let row = yBase.advanced(by: y * rowBytes)
             for x in 0..<CVPixelBufferGetWidthOfPlane(pixelBuffer, 0) {
                 let ramp = Float(x) / Float(max(width - 1, 1))
-                row[x] = UInt8(min(max(16 + Int(ramp * 219), 16), 235))
+                if colour {
+                    // Luma: a diagonal ramp plus vertical bands and +-12 code noise.
+                    let band = 0.5 + 0.5 * sinf(Float(y) / Float(max(height, 1)) * 18)
+                    let noise = Int((UInt32(truncatingIfNeeded: x &* 73_856_093 ^ y &* 19_349_663) >> 8) % 25) - 12
+                    let value = 16 + Int((0.55 * ramp + 0.45 * band) * 219) + noise
+                    row[x] = UInt8(min(max(value, 16), 235))
+                } else {
+                    row[x] = UInt8(min(max(16 + Int(ramp * 219), 16), 235))
+                }
             }
         }
     }
@@ -197,8 +213,15 @@ private func makeSyntheticNV12(width: Int, height: Int) throws -> CVPixelBuffer 
         for y in 0..<uvHeight {
             let row = uvBase.advanced(by: y * rowBytes)
             for x in 0..<uvWidth {
-                row[2 * x] = 128
-                row[2 * x + 1] = 128
+                if colour {
+                    let hue = (Float(x) / Float(max(uvWidth, 1)) * 3 + Float(y) / Float(max(uvHeight, 1))) * 2 * Float.pi
+                    let radius = 40 + 70 * (0.5 + 0.5 * sinf(Float(y) / Float(max(uvHeight, 1)) * 7))
+                    row[2 * x] = UInt8(min(max(128 + Int(radius * cosf(hue)), 16), 240))
+                    row[2 * x + 1] = UInt8(min(max(128 + Int(radius * sinf(hue)), 16), 240))
+                } else {
+                    row[2 * x] = 128
+                    row[2 * x + 1] = 128
+                }
             }
         }
     }
@@ -441,7 +464,7 @@ private func run(options: BenchmarkOptions) throws {
     }
     let pixelBuffer = try options.precision == .tenBitPreferred
         ? makeSyntheticP010(width: options.width, height: options.height)
-        : makeSyntheticNV12(width: options.width, height: options.height)
+        : makeSyntheticNV12(width: options.width, height: options.height, colour: options.colourPattern)
     var configuration = resolvedConfiguration
     configuration.outputMode = options.mode
     configuration.chromaReconstructionMode = options.chromaReconstructionMode
@@ -456,6 +479,7 @@ private func run(options: BenchmarkOptions) throws {
         configuration.youtubeChromaTrim = trim
     }
     if let table = options.youtubeTrimTable { configuration.youtubeTrimTable = table }
+    if let impact = options.perceptualImpact { configuration.perceptualImpact = min(max(impact, 0), 1) }
     let processor = try HDRProcessor(device: device, configuration: configuration)
     try processor.prepare(width: options.width, height: options.height)
     guard let queue = device.makeCommandQueue() else {

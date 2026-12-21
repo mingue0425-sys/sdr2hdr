@@ -75,6 +75,27 @@ public struct YouTubeDownloader: Sendable {
     public struct Download: Equatable, Sendable {
         public let url: URL
         public let title: String
+        /// True when yt-dlp's format list reported an HLG/HDR/DV stream on
+        /// YouTube, false when formats were listed and all were SDR, nil when
+        /// unknown (for example an older cached download without `<id>.ranges.json`).
+        public let sourceHasHDR: Bool?
+
+        public init(url: URL, title: String, sourceHasHDR: Bool? = nil) {
+            self.url = url
+            self.title = title
+            self.sourceHasHDR = sourceHasHDR
+        }
+    }
+
+    /// Parses yt-dlp's `%(formats.:.dynamic_range)j` JSON array (e.g.
+    /// `["SDR", null, "HLG"]`) without network calls or HDR stream downloads.
+    public static func parseSourceHasHDR(_ data: Data) -> Bool? {
+        guard let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return nil }
+        let ranges = array
+            .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .filter { !$0.isEmpty && $0 != "NONE" }
+        guard !ranges.isEmpty else { return nil }
+        return ranges.contains { $0 != "SDR" }
     }
 
     public init?(cacheDirectory: URL, vp9Decodable: Bool = SupplementalVideoDecoders.vp9IsDecodable) {
@@ -119,7 +140,12 @@ public struct YouTubeDownloader: Sendable {
         guard FileManager.default.fileExists(atPath: video.path) else { return nil }
         let title = (try? String(contentsOf: cacheDirectory.appendingPathComponent("\(id).title.txt"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return Download(url: video, title: title?.isEmpty == false ? title! : id)
+        let rangesData = try? Data(contentsOf: cacheDirectory.appendingPathComponent("\(id).ranges.json"))
+        return Download(
+            url: video,
+            title: title?.isEmpty == false ? title! : id,
+            sourceHasHDR: rangesData.flatMap(Self.parseSourceHasHDR)
+        )
     }
 
     func arguments(id: String, workDirectory: URL) -> [String] {
@@ -129,6 +155,7 @@ public struct YouTubeDownloader: Sendable {
          "--merge-output-format", "mp4",
          "-o", workDirectory.appendingPathComponent("%(id)s.%(ext)s").path,
          "--print-to-file", "%(title)s", workDirectory.appendingPathComponent("%(id)s.title.txt").path,
+         "--print-to-file", "%(formats.:.dynamic_range)j", workDirectory.appendingPathComponent("%(id)s.ranges.json").path,
          "--progress-template", "download:HDRPROGRESS %(progress._percent_str)s %(info.format_id)s",
          "--", "https://www.youtube.com/watch?v=\(id)"]
     }
@@ -184,6 +211,12 @@ public struct YouTubeDownloader: Sendable {
         try? FileManager.default.removeItem(at: finalTitle)
         if FileManager.default.fileExists(atPath: titleFile.path) {
             try FileManager.default.moveItem(at: titleFile, to: finalTitle)
+        }
+        let rangesFile = work.appendingPathComponent("\(id).ranges.json")
+        let finalRanges = cacheDirectory.appendingPathComponent("\(id).ranges.json")
+        try? FileManager.default.removeItem(at: finalRanges)
+        if FileManager.default.fileExists(atPath: rangesFile.path) {
+            try FileManager.default.moveItem(at: rangesFile, to: finalRanges)
         }
         // The video moves last: its presence marks a complete download.
         try FileManager.default.moveItem(at: downloaded, to: cacheDirectory.appendingPathComponent(Self.videoFileName(id: id)))

@@ -60,31 +60,39 @@ public final class UserDefaultsSettingsStore: SharedSettingsStore {
     }
 }
 
-/// The four settings HDRPlayer and HDRWindow share.
+/// The settings HDRPlayer and HDRWindow share.
 public struct SharedPlayerSettingsValues: Equatable, Sendable {
     public var preset: String
     public var sdrTransfer: HDRSDRTransferInterpretation
     public var skinProtection: HDRSkinProtection
     public var areaHighlights: HDRAreaHighlights
+    public var hdrImpact: HDRImpact
 
-    public init(preset: String, sdrTransfer: HDRSDRTransferInterpretation,
-                skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights) {
+    public init(
+        preset: String,
+        sdrTransfer: HDRSDRTransferInterpretation,
+        skinProtection: HDRSkinProtection,
+        areaHighlights: HDRAreaHighlights,
+        hdrImpact: HDRImpact = PlayerOptions().hdrImpact
+    ) {
         self.preset = preset
         self.sdrTransfer = sdrTransfer
         self.skinProtection = skinProtection
         self.areaHighlights = areaHighlights
+        self.hdrImpact = hdrImpact
     }
 }
 
-/// HDRPlayer's stored preset, SDR decode, skin protection and area-aware
-/// highlights, read with the player's own parsing. A missing or unknown
-/// value reads as the player's default for that key and is never written
-/// back.
+/// HDRPlayer's stored preset, SDR decode, skin protection, area-aware
+/// highlights and HDR impact, read with the player's own parsing. A missing or
+/// unknown value reads as the player's default for that key and is never
+/// written back.
 @MainActor
 public final class SharedPlayerSettings {
     public static let suiteName = "local.sdr2hdr.HDRPlayer"
     static let keys = [HDRPlayerApplication.presetDefaultsKey, HDRPlayerApplication.sdrTransferDefaultsKey,
-                       HDRPlayerApplication.skinDefaultsKey, HDRPlayerApplication.areaDefaultsKey]
+                       HDRPlayerApplication.skinDefaultsKey, HDRPlayerApplication.areaDefaultsKey,
+                       HDRPlayerApplication.impactDefaultsKey]
 
     private let store: SharedSettingsStore
     private var observation: AnyObject?
@@ -112,6 +120,9 @@ public final class SharedPlayerSettings {
         if newValues.areaHighlights != old.areaHighlights {
             store.set(newValues.areaHighlights.rawValue, forKey: HDRPlayerApplication.areaDefaultsKey)
         }
+        if newValues.hdrImpact != old.hdrImpact {
+            store.set(newValues.hdrImpact.rawValue, forKey: HDRPlayerApplication.impactDefaultsKey)
+        }
     }
 
     private func reload() {
@@ -123,8 +134,13 @@ public final class SharedPlayerSettings {
 
     static func read(_ store: SharedSettingsStore) -> SharedPlayerSettingsValues {
         let defaults = PlayerOptions()
-        var values = SharedPlayerSettingsValues(preset: defaults.preset, sdrTransfer: defaults.sdrTransferInterpretation,
-                                                skinProtection: defaults.skinProtection, areaHighlights: defaults.areaHighlights)
+        var values = SharedPlayerSettingsValues(
+            preset: defaults.preset,
+            sdrTransfer: defaults.sdrTransferInterpretation,
+            skinProtection: defaults.skinProtection,
+            areaHighlights: defaults.areaHighlights,
+            hdrImpact: defaults.hdrImpact
+        )
         if let preset = store.string(forKey: HDRPlayerApplication.presetDefaultsKey),
            HDRPresetResolver.configuration(for: preset) != nil {
             values.preset = preset
@@ -139,6 +155,9 @@ public final class SharedPlayerSettings {
         if let stored = store.string(forKey: HDRPlayerApplication.areaDefaultsKey), let level = HDRAreaHighlights(rawValue: stored) {
             values.areaHighlights = level
         }
+        if let stored = store.string(forKey: HDRPlayerApplication.impactDefaultsKey), let level = HDRImpact(rawValue: stored) {
+            values.hdrImpact = level
+        }
         return values
     }
 }
@@ -150,10 +169,16 @@ public enum OverlaySettingsResolver {
         "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.Browser", "com.naver.Whale"
     ]
 
-    /// Outside browsers the decode is plain BT.709, whatever is shared.
+    /// Outside browsers YouTube HLG renditions fall back to plain BT.709,
+    /// while native SDR decodes (plain BT.709 and film shadow-toe) remain active.
     public static func effectiveDecode(_ shared: HDRSDRTransferInterpretation, bundleID: String?) -> HDRSDRTransferInterpretation {
-        guard let bundleID, browserBundleIDs.contains(bundleID) else { return .bt709InverseOETFSceneLinear }
-        return shared
+        if let bundleID, browserBundleIDs.contains(bundleID) { return shared }
+        switch shared {
+        case .youtubeHLGDerivedInverse, .youtubeHLGDerivedInverseLuminanceGain:
+            return .bt709InverseOETFSceneLinear
+        default:
+            return shared
+        }
     }
 
     /// The shared settings resolved as the player resolves them, with the
@@ -165,6 +190,7 @@ public enum OverlaySettingsResolver {
         options.sdrTransferInterpretation = effectiveDecode(values.sdrTransfer, bundleID: bundleID)
         options.skinProtection = values.skinProtection
         options.areaHighlights = values.areaHighlights
+        options.hdrImpact = values.hdrImpact
         var configuration = try options.baseConfiguration()
         configuration.sdrMidtoneAnchor = true
         configuration.broadSurfaceSDR = broadSurfaceSDR

@@ -18,6 +18,10 @@ struct PresentationUniforms {
     /// each sample to the 2x2 original texels around it (anti-ringing), so
     /// sharpening adds no halo brighter or darker than the source.
     uint antiRingingClamp;
+    float perceptualImpact;
+    /// 0: the rational/log shoulder (mapEDRLuminance). 1: the BT.2390 EETF
+    /// on luminance (HDRShoulder.bt2390, EDRDisplayMapper.bt2390Luminance).
+    uint shoulderMode;
 };
 
 struct PresentationDebugStats {
@@ -70,10 +74,46 @@ inline float2 orientedSourceUV(float2 displayUV, uint orientation) {
     }
 }
 
-inline float mapEDRLuminance(float luminance, float masteringHeadroom, float displayHeadroom) {
+// SMPTE ST 2084 on nits (0...10000).
+inline float presentationPQ(float nits) {
+    float y = powr(clamp(nits / 10000.0f, 0.0f, 1.0f), 0.1593017578125f);
+    return powr((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f);
+}
+
+inline float presentationPQInverse(float e) {
+    float p = powr(clamp(e, 0.0f, 1.0f), 1.0f / 78.84375f);
+    return 10000.0f * powr(max(p - 0.8359375f, 0.0f) / (18.8515625f - 18.6875f * p), 1.0f / 0.1593017578125f);
+}
+
+// BT.2390 EETF on luminance, as dataset/analysis/v10_onscreen.py eetf():
+// source 0...mastering, target 0...display, both relative to SDR white =
+// 203.30556 nits, black 0, PQ domain, knee KS = 1.5 maxLum - 0.5 unclamped
+// (on a low headroom the knee falls below SDR white). Must equal
+// EDRDisplayMapper.bt2390Luminance.
+inline float bt2390Luminance(float y, float mastering, float display) {
+    constexpr float kWhiteNits = 203.30556f;
+    float bounded = min(y, mastering);
+    float sourceMax = presentationPQ(mastering * kWhiteNits);
+    float e1 = presentationPQ(bounded * kWhiteNits) / sourceMax;
+    float maxLum = presentationPQ(display * kWhiteNits) / sourceMax;
+    float ks = 1.5f * maxLum - 0.5f;
+    if (e1 < ks) return bounded;
+    float t = (e1 - ks) / max(1.0f - ks, 1e-6f);
+    float t2 = t * t;
+    float t3 = t2 * t;
+    float e2 = (2.0f * t3 - 3.0f * t2 + 1.0f) * ks + (t3 - 2.0f * t2 + t) * (1.0f - ks) + (-2.0f * t3 + 3.0f * t2) * maxLum;
+    return min(presentationPQInverse(e2 * sourceMax) / kWhiteNits, display);
+}
+
+inline float mapEDRLuminance(float luminance, float masteringHeadroom, float displayHeadroom, float perceptualImpact,
+                             uint shoulderMode) {
     float y = max(luminance, 0.0f);
     float mastering = max(masteringHeadroom, 1.0f);
     float display = min(max(displayHeadroom, 1.0f), mastering);
+    if (shoulderMode == 1u && display > 1.0f) {
+        if (display >= mastering - 1e-6f) return min(y, mastering);
+        return bt2390Luminance(y, mastering, display);
+    }
     if (y <= 1.0f) return y;
     if (display <= 1.0f) return 1.0f;
     float bounded = min(y, mastering);
@@ -82,27 +122,56 @@ inline float mapEDRLuminance(float luminance, float masteringHeadroom, float dis
     float destinationRange = display - 1.0f;
     float x = bounded - 1.0f;
     float curvature = 1.0f / destinationRange - 1.0f / sourceRange;
-    return min(1.0f + x / max(1.0f + curvature * x, 1e-6f), display);
+    float rational = 1.0f + x / max(1.0f + curvature * x, 1e-6f);
+    float impact = clamp(perceptualImpact, 0.0f, 1.0f);
+    if (impact <= 0.0f) {
+        return min(rational, display);
+    }
+    float k = min(0.85f, 2.0f * (sourceRange - destinationRange) / max(destinationRange * sourceRange, 1e-6f));
+    float normalizedLog = (k * sourceRange < 1e-4f)
+        ? (x / sourceRange)
+        : (log2(1.0f + k * x) / max(log2(1.0f + k * sourceRange), 1e-6f));
+    float logMapped = 1.0f + destinationRange * normalizedLog;
+    return min(mix(rational, logMapped, impact), display);
 }
 
-inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHeadroom) {
+inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHeadroom, float perceptualImpact,
+                           uint shoulderMode) {
     constexpr float3 kBT2020Luma = float3(0.2627f, 0.6780f, 0.0593f);
     float sourceLuminance = max(dot(rgb, kBT2020Luma), 0.0f);
-    float mappedLuminance = mapEDRLuminance(sourceLuminance, masteringHeadroom, displayHeadroom);
+    float mappedLuminance = mapEDRLuminance(sourceLuminance, masteringHeadroom, displayHeadroom, perceptualImpact, shoulderMode);
     // Positive half-float samples below 1e-6 are still representable. Only
     // exact black needs a division guard; an epsilon here crushes those samples.
     float3 mapped = sourceLuminance > 0.0f ? rgb * (mappedLuminance / sourceLuminance) : float3(0.0f);
 
     // Compress only chroma that would exceed the physical component range.
-    // The final clamp is a numerical safety guard; normal mapped samples reach
-    // the bound through this luminance/chroma-preserving shoulder.
+    // When perceptualImpact > 0, trade a bounded slice of highlight luminance
+    // headroom back to chroma so saturated flames/neon/gold stay vivid instead
+    // of bleaching to white at the display ceiling.
     float ceiling = min(max(displayHeadroom, 1.0f), max(masteringHeadroom, 1.0f));
     float3 neutral = float3(mappedLuminance);
     float3 chroma = mapped - neutral;
     float positiveChroma = max(chroma.x, max(chroma.y, chroma.z));
     if (positiveChroma > 0.0f && mappedLuminance + positiveChroma > ceiling) {
-        float scale = max(ceiling - mappedLuminance, 0.0f) / positiveChroma;
-        mapped = neutral + chroma * clamp(scale, 0.0f, 1.0f);
+        float impact = clamp(perceptualImpact, 0.0f, 1.0f);
+        if (impact > 0.0f && ceiling > 1.0f) {
+            float excessRatio = clamp((mappedLuminance + positiveChroma - ceiling) / max(positiveChroma, 1e-6f), 0.0f, 1.0f);
+            float chromaShare = clamp(positiveChroma / max(mappedLuminance + positiveChroma, 1e-6f), 0.0f, 1.0f);
+            float backoff = 0.34f * impact * chromaShare * excessRatio;
+            float targetLuminance = max(mappedLuminance * (1.0f - backoff), min(mappedLuminance, 1.0f));
+            if (mappedLuminance > 0.0f) {
+                chroma *= targetLuminance / mappedLuminance;
+                positiveChroma = max(chroma.x, max(chroma.y, chroma.z));
+            }
+            neutral = float3(targetLuminance);
+            mappedLuminance = targetLuminance;
+        }
+        if (positiveChroma > 0.0f && mappedLuminance + positiveChroma > ceiling) {
+            float scale = max(ceiling - mappedLuminance, 0.0f) / positiveChroma;
+            mapped = neutral + chroma * clamp(scale, 0.0f, 1.0f);
+        } else {
+            mapped = neutral + chroma;
+        }
     }
     return clamp(mapped, 0.0f, ceiling);
 }
@@ -170,7 +239,8 @@ fragment float4 presentationFragment(
         // values above 1.0 all the way to the RGBA16Float drawable.
         color = clamp(kBT2020ToBT709 * color, 0.0f, 1.0f);
     } else {
-        color = mapDirectEDR(color, uniforms.masteringHeadroom, uniforms.displayHeadroom);
+        color = mapDirectEDR(color, uniforms.masteringHeadroom, uniforms.displayHeadroom, uniforms.perceptualImpact,
+                             uniforms.shoulderMode);
     }
     if (uniforms.diagnosticEnabled != 0) {
         accumulatePresentationDebug(color, in.uv, uniforms, debugStats);

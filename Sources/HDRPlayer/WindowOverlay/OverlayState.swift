@@ -46,3 +46,42 @@ public enum OverlayStateDecider {
         return .showing
     }
 }
+
+/// Counts frames the engine could not process. A long run (`limit` in a
+/// row) reports an error, which turns the overlay off; after `cooldown`
+/// the error clears and frames are tried again, so a passing problem (every
+/// output texture briefly in flight) does not switch the overlay off for good.
+public struct ProcessingFailureGate: Sendable {
+    public let limit: Int
+    public let cooldown: Double
+    public private(set) var failures = 0
+    private var message: String?
+    private var trippedAt: Double?
+
+    public init(limit: Int = 60, cooldown: Double = 1) {
+        self.limit = limit
+        self.cooldown = cooldown
+    }
+
+    public mutating func succeeded() { failures = 0 }
+
+    public mutating func failed(_ message: String, at time: Double) {
+        failures += 1
+        if failures >= limit, trippedAt == nil {
+            self.message = message
+            trippedAt = time
+        }
+    }
+
+    /// The error to report now, or nil (also once the cooldown has passed).
+    public mutating func error(at time: Double) -> String? {
+        if let trippedAt, time - trippedAt >= cooldown { reset() }
+        return message
+    }
+
+    public mutating func reset() {
+        failures = 0
+        message = nil
+        trippedAt = nil
+    }
+}

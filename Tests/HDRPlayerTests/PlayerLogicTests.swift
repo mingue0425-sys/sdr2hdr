@@ -139,6 +139,16 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertNil(coordinator.complete(token: retry, succeeded: true))
     }
 
+    func testTheSeeksOwnOutputFlushKeepsTheResume() {
+        var coordinator = PlaybackSeekRedrawCoordinator()
+        let seek = coordinator.begin(wasPlaying: true)
+        coordinator.outputFlushed()
+        XCTAssertEqual(coordinator.complete(token: seek, succeeded: true)?.resumePlayback, true)
+        // With no seek pending, a flush is a discontinuity: nothing to complete.
+        coordinator.outputFlushed()
+        XCTAssertNil(coordinator.complete(token: seek, succeeded: true))
+    }
+
     func testTwentyFourFPSSourceIsNotProcessedAtOneHundTwentyHz() {
         var selector = FrameTimestampSelector()
         var processed = 0
@@ -544,14 +554,14 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(try configuration.validated(), configuration)
     }
 
-    func testPlayerOptionsDefaultsToCalibratedV6YouTube() throws {
+    func testPlayerOptionsDefaultsToCalibratedV10YouTube() throws {
         let options = PlayerOptions()
-        XCTAssertEqual(options.preset, "calibrated-v6-youtube")
-        XCTAssertEqual(PlayerOptions.defaultPreset, "calibrated-v6-youtube")
+        XCTAssertEqual(options.preset, "calibrated-v10-youtube")
+        XCTAssertEqual(PlayerOptions.defaultPreset, "calibrated-v10-youtube")
 
         let parsed = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4"])
-        XCTAssertEqual(parsed.preset, "calibrated-v6-youtube")
-        XCTAssertEqual(try parsed.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV6YouTube))
+        XCTAssertEqual(parsed.preset, "calibrated-v10-youtube")
+        XCTAssertEqual(try parsed.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV10YouTube))
         let v5 = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", "calibrated-v5"])
         XCTAssertEqual(try v5.baseConfiguration(), playerDecode(HDRConfiguration.calibratedV5))
         let previous = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--preset", "calibrated-v4"])
@@ -970,15 +980,121 @@ final class PlayerLogicTests: XCTestCase {
         ]))
         XCTAssertTrue(PlayerOptions.usage.contains("--gain-guidance off|noise-gated"))
     }
+
+    @MainActor
+    func testHDRImpactOptionReachesConfigurationAndSafeSDRFallbackDropsIt() throws {
+        let defaults = PlayerOptions()
+        XCTAssertEqual(defaults.hdrImpact, .vivid)
+        XCTAssertEqual(try defaults.baseConfiguration().perceptualImpact, HDRImpact.vivid.strength, accuracy: 1e-6)
+
+        let standard = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--hdr-impact", "standard"])
+        XCTAssertEqual(standard.hdrImpact, .standard)
+        XCTAssertEqual(try standard.baseConfiguration().perceptualImpact, 0, accuracy: 1e-6)
+
+        let extreme = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--hdr-impact", "extreme"])
+        XCTAssertEqual(extreme.hdrImpact, .extreme)
+        XCTAssertEqual(try extreme.baseConfiguration().perceptualImpact, 1, accuracy: 1e-6)
+
+        var sdrOriginal = extreme
+        sdrOriginal.showsSDROriginal = true
+        XCTAssertEqual(try sdrOriginal.baseConfiguration().perceptualImpact, 0, accuracy: 1e-6)
+
+        let sdrDisplay = DisplayCapabilities(
+            screenName: "SDR", potentialHeadroom: 1, currentHeadroom: 1, referenceHeadroom: 1, refreshRate: 60
+        )
+        XCTAssertEqual(sdrDisplay.configuration(for: try extreme.baseConfiguration()).perceptualImpact, 0, accuracy: 1e-6)
+
+        XCTAssertThrowsError(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/video.mp4", "--hdr-impact", "ultra"]))
+        XCTAssertTrue(PlayerOptions.usage.contains("--hdr-impact standard|vivid|extreme"))
+
+        let app = HDRPlayerApplication(options: PlayerOptions())
+        app.toggleYouTubeDecode(nil)
+        XCTAssertEqual(app.options.sdrTransferInterpretation, .bt709InverseOETFShadowToe)
+    }
+
+    func testPerceptualEDRMapperExpandsUpperHighlightContrastWhilePreservingBounds() {
+        let samples: [Float] = [0, 0.25, 0.5, 1, 1.1, 1.25, 1.5, 2, 2.5, 3.5, 4.5]
+        for mastering: Float in [4.8668838, 6.933975] {
+            let fullSamples = samples + [mastering]
+            for display: Float in [1.25, 1.5, 2.0, 3.5] {
+                for impact: Float in [HDRImpact.vivid.strength, HDRImpact.extreme.strength] {
+                    let mapped = fullSamples.map {
+                        EDRDisplayMapper.mapLuminance($0, masteringHeadroom: mastering, displayHeadroom: display, perceptualImpact: impact)
+                    }
+                    XCTAssertEqual(mapped[0], 0, accuracy: 1e-6)
+                    XCTAssertEqual(mapped[3], 1, accuracy: 1e-6)
+                    XCTAssertEqual(mapped.last!, display, accuracy: 1e-5)
+                    for i in 4..<mapped.count {
+                        XCTAssertGreaterThan(mapped[i], mapped[i - 1])
+                        XCTAssertLessThanOrEqual(mapped[i], fullSamples[i] + 1e-6)
+                        XCTAssertLessThanOrEqual(mapped[i], display + 1e-5)
+                    }
+                }
+            }
+        }
+        let standardSpan = EDRDisplayMapper.mapLuminance(6.0, masteringHeadroom: 6.933975, displayHeadroom: 2.0, perceptualImpact: 0) -
+            EDRDisplayMapper.mapLuminance(2.5, masteringHeadroom: 6.933975, displayHeadroom: 2.0, perceptualImpact: 0)
+        let vividSpan = EDRDisplayMapper.mapLuminance(6.0, masteringHeadroom: 6.933975, displayHeadroom: 2.0, perceptualImpact: HDRImpact.vivid.strength) -
+            EDRDisplayMapper.mapLuminance(2.5, masteringHeadroom: 6.933975, displayHeadroom: 2.0, perceptualImpact: HDRImpact.vivid.strength)
+        XCTAssertGreaterThan(vividSpan, standardSpan * 1.25)
+    }
+
+    func testPresentationDirectEDRPreservesSaturatedHighlightChroma() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
+        let renderer = try HDRPresentationRenderer(device: device)
+        let srcDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
+        srcDesc.usage = [.shaderRead]
+        srcDesc.storageMode = .shared
+        let dstDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
+        dstDesc.usage = [.renderTarget, .shaderRead]
+        dstDesc.storageMode = .shared
+        guard let source = device.makeTexture(descriptor: srcDesc),
+              let target = device.makeTexture(descriptor: dstDesc),
+              let queue = device.makeCommandQueue() else {
+            return XCTFail("Unable to create Metal resources")
+        }
+        var input: [Float16] = [Float16(4.8), Float16(3.6), Float16(0.2), Float16(1.0)]
+        source.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &input, bytesPerRow: 8)
+
+        func renderPixel(impact: Float) throws -> SIMD3<Float> {
+            let cmd = try XCTUnwrap(queue.makeCommandBuffer())
+            renderer.encodeOffscreen(
+                texture: source,
+                to: target,
+                commandBuffer: cmd,
+                sourceSize: CGSize(width: 1, height: 1),
+                drawableSize: CGSize(width: 1, height: 1),
+                orientation: .identity,
+                fallbackToSDR: false,
+                masteringHeadroom: 5.0,
+                displayHeadroom: 2.0,
+                perceptualImpact: impact
+            )
+            cmd.commit()
+            cmd.waitUntilCompleted()
+            var out = [Float16](repeating: 0, count: 4)
+            target.getBytes(&out, bytesPerRow: 8, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
+            return SIMD3(Float(out[0]), Float(out[1]), Float(out[2]))
+        }
+
+        let standardRGB = try renderPixel(impact: 0)
+        let vividRGB = try renderPixel(impact: HDRImpact.vivid.strength)
+        let lumaWeights = SIMD3<Float>(0.2627, 0.6780, 0.0593)
+        let standardChroma = max(standardRGB.x, max(standardRGB.y, standardRGB.z)) - simd_dot(standardRGB, lumaWeights)
+        let vividChroma = max(vividRGB.x, max(vividRGB.y, vividRGB.z)) - simd_dot(vividRGB, lumaWeights)
+        XCTAssertLessThanOrEqual(max(vividRGB.x, max(vividRGB.y, vividRGB.z)), 2.002)
+        XCTAssertGreaterThan(vividChroma, standardChroma * 1.8)
+    }
 }
 
 /// A preset as the player runs it: identical except for the player's SDR
-/// decode and its two on-by-default highlight protections.
+/// decode and its on-by-default highlight/impact settings.
 private func playerDecode(_ preset: HDRConfiguration) -> HDRConfiguration {
     var configuration = preset
     configuration.sdrTransferInterpretation = PlayerOptions.defaultSDRTransferInterpretation
     configuration.skinHighlightProtection = PlayerOptions().skinProtection.strength
     configuration.highlightAreaAwareness = HDRAreaHighlights.on.strength
+    configuration.perceptualImpact = PlayerOptions().hdrImpact.strength
     return configuration
 }
 

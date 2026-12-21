@@ -179,12 +179,11 @@ final class OverlayRenderer: NSObject {
     private var captureRetry = RetryGate(interval: 1)
     private var recheckRequested = false
     private var lastTrackerState: WindowTrackerState?
-    private var processingFailures = 0
+    /// Consecutive unprocessable frames (one second at 60 Hz) before the
+    /// overlay reports an error; it retries a second later.
+    private var processingFailures = ProcessingFailureGate(limit: 60, cooldown: 1)
     /// The format last asked of the capture (HDR check or 8-bit for showing).
     private var captureHDR = true
-    /// Consecutive unprocessable frames (one second at 60 Hz) before the
-    /// overlay reports an error.
-    static let processingFailureLimit = 60
     private var smoother = EDRHeadroomSmoother()
     private var capture: RegionCapture?
     private var regionTask: Task<Void, Never>?
@@ -231,6 +230,8 @@ final class OverlayRenderer: NSObject {
         presence = Self.makePresence()
         hdrShotGeneration += 1
         captureError = nil
+        captureRetry = RetryGate(interval: 1)
+        processingFailures.reset()
         displayLink?.isPaused = false
         if displayLink == nil, let screen = NSScreen.main ?? NSScreen.screens.first {
             let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
@@ -289,7 +290,8 @@ final class OverlayRenderer: NSObject {
         // The decision uses the potential headroom: macOS reports current
         // headroom 1 until EDR content is on screen, the overlay included.
         let decided = OverlayStateDecider.decide(
-            enabled: enabled, hasPermission: permission, error: captureError, tracker: trackerState,
+            enabled: enabled, hasPermission: permission, error: captureError ?? processingFailures.error(at: now),
+            tracker: trackerState,
             // A fade-out only finishes an overlay already on screen; a hidden
             // one is not brought back just to fade.
             videoActive: activity.wantsEffect || (overlay.isVisible && fade.opacity > 0),
@@ -420,7 +422,16 @@ final class OverlayRenderer: NSObject {
                                            probe: result.probe)
                         }
                     }
-                    capture.onError = { [weak self] message in self?.captureError = message }
+                    // The stream stopped for good: drop this capture so the
+                    // next settled tick makes a new one (after the retry wait).
+                    capture.onError = { [weak self, weak capture] message in
+                        guard let self, let capture, self.capture === capture else { return }
+                        self.capture = nil
+                        Task { await capture.stop() }
+                        self.captureError = message
+                        self.captureRetry.failed(at: CACurrentMediaTime())
+                        self.log?("frame \(self.frameIndex) capture stopped: \(message)")
+                    }
                     try await capture.start()
                     if Task.isCancelled { await capture.stop(); return }
                     self.capture = capture
@@ -432,6 +443,12 @@ final class OverlayRenderer: NSObject {
             } catch {
                 // A stream stopped on purpose (cancelled task) is not an error.
                 guard !Task.isCancelled else { return }
+                // An update that failed leaves a capture that may never send
+                // frames again; drop it so the retry makes a new one.
+                if let stale = self.capture {
+                    self.capture = nil
+                    Task { await stale.stop() }
+                }
                 self.captureError = error.localizedDescription
                 self.captureRetry.failed(at: CACurrentMediaTime())
             }
@@ -539,7 +556,8 @@ final class OverlayRenderer: NSObject {
                   let processed = try? processor.process(pixelBuffer: frame.buffer, commandBuffer: command) else { return nil }
             presentation.encodeOffscreen(texture: processed.texture, to: target, commandBuffer: command,
                                          sourceSize: frame.pixelSize, drawableSize: frame.pixelSize, orientation: .identity,
-                                         fallbackToSDR: false, masteringHeadroom: 2, displayHeadroom: 2)
+                                         fallbackToSDR: false, masteringHeadroom: 2, displayHeadroom: 2,
+                                         perceptualImpact: configuration.perceptualImpact)
             command.commit()
             commands.append(command)
         }
@@ -584,7 +602,8 @@ final class OverlayRenderer: NSObject {
             presentation.encode(texture: processed.texture, drawable: drawable, commandBuffer: command,
                                 sourceSize: frame.pixelSize, drawableSize: overlay.metalLayer.drawableSize,
                                 orientation: .identity, fallbackToSDR: false, testPattern: false,
-                                masteringHeadroom: mastering, displayHeadroom: headroom)
+                                masteringHeadroom: mastering, displayHeadroom: headroom,
+                                perceptualImpact: configuration.perceptualImpact)
             let captureSeconds = Double(frame.displayTime) * CaptureConverter.machSecondsPerTick
             let timing = TimingBox()
             command.addCompletedHandler { buffer in
@@ -601,15 +620,14 @@ final class OverlayRenderer: NSObject {
                 }
             }
             command.commit()
-            processingFailures = 0
+            processingFailures.succeeded()
             showOverlay()
         } catch {
             // A frame that cannot be processed (for example every output
             // texture still in flight) is skipped; only a long run of
             // failures turns the overlay off with the error.
-            processingFailures += 1
-            log?("frame \(frameIndex) processing failed (\(processingFailures)): \(error.localizedDescription)")
-            if processingFailures >= Self.processingFailureLimit { captureError = error.localizedDescription }
+            processingFailures.failed(error.localizedDescription, at: CACurrentMediaTime())
+            log?("frame \(frameIndex) processing failed (\(processingFailures.failures)): \(error.localizedDescription)")
         }
     }
 }

@@ -108,6 +108,41 @@ final class PresentationUpscalerTests: XCTestCase {
         XCTAssertLessThanOrEqual(metalFX, bilinear)
     }
 
+    /// A frame shown again (30 fps on a 60 Hz display, or a stalled decode)
+    /// reuses its upscale; a new frame, another texture, a size change or a
+    /// pass without upscaling encodes again.
+    func testUnchangedFrameReusesItsUpscale() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        guard PresentationUpscaler.isSupported(on: device) else { throw XCTSkip("MetalFX spatial scaling unsupported") }
+        let upscaler = PresentationUpscaler(device: device)
+        let queue = try XCTUnwrap(device.makeCommandQueue())
+        let first = try texture(device, width: 64, height: 36, usage: [.shaderRead, .shaderWrite])
+        let second = try texture(device, width: 64, height: 36, usage: [.shaderRead, .shaderWrite])
+        let target = CGSize(width: 128, height: 72)
+        func upscale(_ input: MTLTexture, unchanged: Bool, target: CGSize = target) throws -> MTLTexture? {
+            let command = try XCTUnwrap(queue.makeCommandBuffer())
+            let output = upscaler.upscale(input, mode: .x2, targetPixelSize: target, commandBuffer: command,
+                                          contentUnchanged: unchanged)
+            command.commit()
+            command.waitUntilCompleted()
+            XCTAssertEqual(command.status, .completed)
+            return output
+        }
+        let output = try XCTUnwrap(try upscale(first, unchanged: false))
+        XCTAssertEqual(upscaler.encodeCount, 1)
+        XCTAssertTrue(try upscale(first, unchanged: true) === output, "a repeated frame returns the same upscale")
+        XCTAssertEqual(upscaler.encodeCount, 1, "and does not encode the scaler again")
+        _ = try upscale(first, unchanged: false)
+        XCTAssertEqual(upscaler.encodeCount, 2, "a newly written frame is upscaled")
+        _ = try upscale(second, unchanged: true)
+        XCTAssertEqual(upscaler.encodeCount, 3, "another texture is upscaled")
+        _ = try upscale(second, unchanged: true, target: CGSize(width: 96, height: 54))
+        XCTAssertEqual(upscaler.encodeCount, 4, "a new output size is upscaled")
+        upscaler.forgetLastFrame()
+        _ = try upscale(second, unchanged: true, target: CGSize(width: 96, height: 54))
+        XCTAssertEqual(upscaler.encodeCount, 5, "after a pass without upscaling the frame is upscaled again")
+    }
+
     private func texture(_ device: MTLDevice, width: Int, height: Int, usage: MTLTextureUsage) throws -> MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)

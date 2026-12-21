@@ -228,3 +228,32 @@ final class WindowOverlayStateTests: XCTestCase {
         XCTAssertEqual(decide(hdr: true, video: true), .off(.hdrOnScreen))
     }
 }
+
+final class ProcessingFailureGateTests: XCTestCase {
+    func testALongRunOfFailuresReportsAnErrorThatClearsAfterTheCooldown() {
+        var gate = ProcessingFailureGate(limit: 3, cooldown: 1)
+        gate.failed("busy", at: 10.0)
+        gate.failed("busy", at: 10.1)
+        XCTAssertNil(gate.error(at: 10.1))
+        gate.failed("busy", at: 10.2)
+        XCTAssertEqual(gate.error(at: 10.5), "busy")
+        // Off for the cooldown, then frames are tried again.
+        XCTAssertNil(gate.error(at: 11.2))
+        XCTAssertEqual(gate.failures, 0)
+    }
+
+    func testASuccessBreaksTheRun() {
+        var gate = ProcessingFailureGate(limit: 2, cooldown: 1)
+        gate.failed("busy", at: 0)
+        gate.succeeded()
+        gate.failed("busy", at: 0.1)
+        XCTAssertNil(gate.error(at: 0.1))
+    }
+
+    func testTheErrorTimeIsTheFirstTrip() {
+        var gate = ProcessingFailureGate(limit: 1, cooldown: 1)
+        gate.failed("busy", at: 0)
+        gate.failed("busy", at: 0.9)
+        XCTAssertNil(gate.error(at: 1.0))
+    }
+}

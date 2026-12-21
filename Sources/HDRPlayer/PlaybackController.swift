@@ -134,6 +134,15 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     /// diagnostics then name only this label.
     public private(set) var blindLabel: String?
 
+    /// The presentation shoulder above SDR white (`--shoulder`); presentation only.
+    public var presentationShoulder: HDRShoulder = .standard {
+        didSet {
+            guard presentationShoulder != oldValue else { return }
+            needsFrameReprocessing = true
+            onNeedsDisplay?()
+        }
+    }
+
     public var activePresetName: String {
         if let blindLabel { return blindLabel }
         if controlledV6ComparisonEnabled || quickV6ModeActive {
@@ -241,9 +250,11 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         let current = displayCapabilities.displayState.usableHeadroom
         let compression = current < mastering ? "smooth direct-EDR compression" : "identity"
         let patchInputs: [Float] = [1, 1.1, 1.25, 1.5, 2, 3, 4]
+        let impact = activeDiagnosticProcessor.configuration.perceptualImpact
         let patches = patchInputs.map {
             String(format: "%.2f→%.2f", $0, EDRDisplayMapper.mapLuminance(
-                $0, masteringHeadroom: mastering, displayHeadroom: current
+                $0, masteringHeadroom: mastering, displayHeadroom: current, perceptualImpact: impact,
+                shoulder: presentationShoulder
             ))
         }.joined(separator: ", ")
         return String(
@@ -258,6 +269,14 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     public var onEnded: (() -> Void)?
     public var onNeedsDisplay: (() -> Void)?
     public var onPlaybackActivityChanged: ((Bool) -> Void)?
+    /// Volume (0...1) and mute changed (keys, the bar, the menu).
+    public var onVolumeChanged: ((Float, Bool) -> Void)?
+    /// The playback speed changed.
+    public var onPlaybackRateChanged: ((Float) -> Void)?
+    /// While paused, the display link runs until a freshly decoded frame is
+    /// shown (after a frame step or a paused seek), at most until this time.
+    private var freshFrameDeadline: TimeInterval?
+    public static let playbackRates: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
     public var diagnosticJSONDirectory: URL?
 
     private var baseConfiguration: HDRConfiguration
@@ -695,6 +714,13 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     /// Shows one preset of a blind comparison: `setBaseConfiguration` with
     /// the diagnostics labelled `label` ("A"/"B") from now on. The quick
     /// toggles (B, 6, 7) name their presets, so they stay off afterwards.
+    /// Shows one shoulder of a blind shoulder comparison, labelled `label`.
+    public func showBlindShoulder(_ shoulder: HDRShoulder, label: String) {
+        blindLabel = label
+        processor.diagnosticPresetLabel = label
+        presentationShoulder = shoulder
+    }
+
     @discardableResult
     public func showBlindPreset(_ configuration: HDRConfiguration, label: String) -> Bool {
         blindLabel = label
@@ -744,14 +770,76 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 if redrawAction.requestMediaDataChange {
                     self.videoOutput?.requestNotificationOfMediaDataChange(withAdvanceInterval: 0.01)
                 }
-                if redrawAction.requestRedraw { self.onNeedsDisplay?() }
-                if redrawAction.resumePlayback { self.play() }
+                self.didEnd = false
+                if redrawAction.resumePlayback {
+                    self.play()
+                } else if redrawAction.requestRedraw {
+                    // Paused: show the new position once its frame is decoded.
+                    self.showNextFrameWhilePaused()
+                }
             }
         }
     }
 
+    public var volume: Float { player.volume }
+    public var isMuted: Bool { player.isMuted }
+
+    /// Sets the volume (0...1); raising it from a mute unmutes.
+    public func setVolume(_ value: Float) {
+        let clamped = min(max(value, 0), 1)
+        player.volume = clamped
+        if clamped > 0 { player.isMuted = false }
+        onVolumeChanged?(player.volume, player.isMuted)
+    }
+
     public func setVolume(delta: Float) {
-        player.volume = min(max(player.volume + delta, 0), 1)
+        // From a mute, Up starts at the kept volume rather than jumping.
+        if player.isMuted, delta > 0 {
+            player.isMuted = false
+            onVolumeChanged?(player.volume, false)
+            return
+        }
+        setVolume(player.volume + delta)
+    }
+
+    public func toggleMute() {
+        player.isMuted.toggle()
+        onVolumeChanged?(player.volume, player.isMuted)
+    }
+
+    /// The speed playback runs at (also after a pause or a seek).
+    public var playbackRate: Float { player.defaultRate }
+
+    public func setPlaybackRate(_ rate: Float) {
+        guard !isStillImage else { return }
+        let clamped = min(max(rate, Self.playbackRates.first!), Self.playbackRates.last!)
+        player.defaultRate = clamped
+        if player.rate != 0 { player.rate = clamped }
+        onPlaybackRateChanged?(clamped)
+    }
+
+    /// One step along `playbackRates` (positive faster, negative slower).
+    public func changePlaybackRate(steps: Int) {
+        let rates = Self.playbackRates
+        let current = rates.firstIndex { $0 >= playbackRate - 0.001 } ?? rates.firstIndex(of: 1)!
+        setPlaybackRate(rates[min(max(current + steps, 0), rates.count - 1)])
+    }
+
+    /// Pauses and moves by whole frames (negative steps back).
+    public func step(frames: Int) {
+        guard !isStillImage, isReady, let item, frames != 0 else { return }
+        if player.rate != 0 { pause() }
+        guard frames > 0 ? item.canStepForward : item.canStepBackward else { return }
+        didEnd = false
+        item.step(byCount: frames)
+        showNextFrameWhilePaused()
+    }
+
+    /// Keeps the display link running until the newly decoded frame is on
+    /// screen: a single redraw can come before the decoder has the frame.
+    private func showNextFrameWhilePaused() {
+        freshFrameDeadline = ProcessInfo.processInfo.systemUptime + 1
+        onPlaybackActivityChanged?(true)
     }
 
     /// Quick A/B changes only the live configuration on the single processor.
@@ -907,6 +995,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         }
 
         var processedFrame: HDRFrame?
+        var freshlyDecoded = false
         var reused = false
         var sourceUnavailable = false
         var sourceUnavailableReason: PlayerSourceUnavailableReason?
@@ -919,6 +1008,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
             to: displayCapabilities.displayState
         )
         let displayROI = diagnosticROI
+        let activePerceptualImpact = activeDiagnosticProcessor.configuration.perceptualImpact
 
         if isTestPattern {
             didEncodePresentation = renderer.encode(
@@ -932,6 +1022,8 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 testPattern: true,
                 masteringHeadroom: activeMasteringHeadroom,
                 displayHeadroom: effectiveDisplayHeadroom,
+                perceptualImpact: activePerceptualImpact,
+                shoulder: presentationShoulder,
                 diagnosticFrameIndex: diagnosticFrameIndexStorage,
                 diagnosticROI: displayROI
             )
@@ -980,8 +1072,11 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 testPattern: false,
                 masteringHeadroom: activeMasteringHeadroom,
                 displayHeadroom: effectiveDisplayHeadroom,
+                perceptualImpact: activePerceptualImpact,
+                shoulder: presentationShoulder,
                 diagnosticFrameIndex: diagnosticFrameIndexStorage,
-                diagnosticROI: displayROI
+                diagnosticROI: displayROI,
+                reusesPreviousFrame: processedFrame == nil
             )
         } else if let output = videoOutput, let info = videoInfo {
             let hostTime = update.targetPresentationTimestamp > 0
@@ -1014,6 +1109,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                             lastFrame = frames.active
                             lastPixelBuffer = pixelBuffer
                             needsFrameReprocessing = false
+                            freshlyDecoded = true
                             metrics.recordProcessedFrame()
                         } catch let error as HDRProcessorError {
                             if case .outputTexturePoolExhausted = error {
@@ -1062,6 +1158,15 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 }
             }
 
+            if let deadline = freshFrameDeadline {
+                if player.rate != 0 {
+                    freshFrameDeadline = nil
+                } else if freshlyDecoded || ProcessInfo.processInfo.systemUptime > deadline {
+                    // The stepped (or sought) frame is in this presentation; idle again.
+                    freshFrameDeadline = nil
+                    onPlaybackActivityChanged?(false)
+                }
+            }
             if processedFrame == nil {
                 reused = lastFrame != nil
                 if lastFrame == nil,
@@ -1086,8 +1191,11 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 testPattern: false,
                 masteringHeadroom: activeMasteringHeadroom,
                 displayHeadroom: effectiveDisplayHeadroom,
+                perceptualImpact: activePerceptualImpact,
+                shoulder: presentationShoulder,
                 diagnosticFrameIndex: diagnosticFrameIndexStorage,
-                diagnosticROI: displayROI
+                diagnosticROI: displayROI,
+                reusesPreviousFrame: processedFrame == nil
             )
         } else {
             sourceUnavailable = true
@@ -1312,7 +1420,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     public func outputMediaDataWillChange(_ sender: AVPlayerItemOutput) {}
 
     public func outputSequenceWasFlushed(_ output: AVPlayerItemOutput) {
-        seekRedrawCoordinator.invalidate()
+        seekRedrawCoordinator.outputFlushed()
         selector.reset()
         lastFrame = nil
         lastFrameV2 = nil

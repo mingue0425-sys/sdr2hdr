@@ -85,6 +85,14 @@ public struct DisplayCapabilities: Equatable, Sendable {
             configuration.youtubeOutputLevel = 1
             configuration.youtubeToneTrim = 0
             configuration.youtubeChromaTrim = 0
+            configuration.perceptualImpact = 0
+            // The YouTube decodes put mid-tones at HLG scene level (code 0.5
+            // -> 0.09 linear against 0.26 for BT.709) and rely on
+            // youtubeOutputLevel to lift them; with the level at 1 the picture
+            // would be 2-3x too dark. Decode as plain SDR, like the
+            // SDR-original view (PlayerOptions.baseConfiguration).
+            configuration.sdrTransferInterpretation = .bt709InverseOETFSceneLinear
+            configuration.chromaExpansion = 1
         }
         return configuration
     }

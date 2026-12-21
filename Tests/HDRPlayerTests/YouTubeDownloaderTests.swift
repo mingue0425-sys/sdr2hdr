@@ -194,6 +194,29 @@ final class YouTubeDownloaderTests: XCTestCase {
         let decodable = try await PlayableInputConverter.isDecodable(download.url)
         XCTAssertEqual(decodable, true, "plays without conversion")
     }
+
+    func testParseSourceHasHDRDistinguishesNativeSDRFromHDRUploads() throws {
+        XCTAssertEqual(YouTubeDownloader.parseSourceHasHDR(Data("[\"SDR\", null, \"SDR\"]".utf8)), false)
+        XCTAssertEqual(YouTubeDownloader.parseSourceHasHDR(Data("[\"SDR\", null, \"HLG\", \"HDR10\"]".utf8)), true)
+        XCTAssertEqual(YouTubeDownloader.parseSourceHasHDR(Data("[\"DV\", \"SDR\"]".utf8)), true)
+        XCTAssertNil(YouTubeDownloader.parseSourceHasHDR(Data("[null, \"\", \"None\"]".utf8)))
+        XCTAssertNil(YouTubeDownloader.parseSourceHasHDR(Data("not-json".utf8)))
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hdr-yt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        guard let downloader = YouTubeDownloader(cacheDirectory: root) else {
+            throw XCTSkip("yt-dlp or ffmpeg is not installed")
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: root.appendingPathComponent("jNQXAC9IVRw-q2.mp4"))
+        XCTAssertNil(downloader.cachedDownload(id: "jNQXAC9IVRw")?.sourceHasHDR)
+
+        try Data("[\"SDR\", null]".utf8).write(to: root.appendingPathComponent("jNQXAC9IVRw.ranges.json"))
+        XCTAssertEqual(downloader.cachedDownload(id: "jNQXAC9IVRw")?.sourceHasHDR, false)
+
+        try Data("[\"SDR\", \"HLG\"]".utf8).write(to: root.appendingPathComponent("jNQXAC9IVRw.ranges.json"))
+        XCTAssertEqual(downloader.cachedDownload(id: "jNQXAC9IVRw")?.sourceHasHDR, true)
+    }
 }
 
 private final class FractionLog: @unchecked Sendable {

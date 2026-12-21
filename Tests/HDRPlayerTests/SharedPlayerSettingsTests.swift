@@ -112,4 +112,51 @@ final class SharedPlayerSettingsTests: XCTestCase {
         XCTAssertTrue(UserDefaultsSettingsStore.defaults(forSuite: "local.sdr2hdr.HDRPlayer", mainBundleID: "local.sdr2hdr.HDRPlayer") === UserDefaults.standard)
         XCTAssertFalse(UserDefaultsSettingsStore.defaults(forSuite: "local.sdr2hdr.HDRPlayer", mainBundleID: "local.sdr2hdr.HDRWindow") === UserDefaults.standard)
     }
+
+    func testHDRImpactRoundTripsAndNotifies() throws {
+        let impactKey = HDRPlayerApplication.impactDefaultsKey
+        let store = InMemorySettingsStore([impactKey: "extreme"])
+        let settings = SharedPlayerSettings(store: store)
+        XCTAssertEqual(settings.values.hdrImpact, .extreme)
+
+        var received: [HDRImpact] = []
+        settings.onOutsideChange = { received.append($0.hdrImpact) }
+        store.values[impactKey] = "standard"
+        store.fireObservers()
+        XCTAssertEqual(received, [.standard])
+
+        var updated = settings.values
+        updated.hdrImpact = .vivid
+        settings.write(updated)
+        XCTAssertEqual(store.values[impactKey], "vivid")
+        let config = try OverlaySettingsResolver.configuration(updated, bundleID: "com.apple.Safari", broadSurfaceSDR: 1)
+        XCTAssertEqual(config.perceptualImpact, HDRImpact.vivid.strength, accuracy: 1e-6)
+    }
+
+    func testNonBrowserKeepsFilmShadowToeDecodeWhileDroppingYouTubeHLG() throws {
+        XCTAssertEqual(
+            OverlaySettingsResolver.effectiveDecode(.bt709InverseOETFShadowToe, bundleID: "com.apple.QuickTimePlayerX"),
+            .bt709InverseOETFShadowToe
+        )
+        XCTAssertEqual(
+            OverlaySettingsResolver.effectiveDecode(.bt709InverseOETFShadowToe, bundleID: nil),
+            .bt709InverseOETFShadowToe
+        )
+        XCTAssertEqual(
+            OverlaySettingsResolver.effectiveDecode(.youtubeHLGDerivedInverseLuminanceGain, bundleID: "com.apple.QuickTimePlayerX"),
+            .bt709InverseOETFSceneLinear
+        )
+        let values = SharedPlayerSettingsValues(
+            preset: "calibrated-v10-youtube",
+            sdrTransfer: .bt709InverseOETFShadowToe,
+            skinProtection: .off,
+            areaHighlights: .on,
+            hdrImpact: .vivid
+        )
+        let quickTime = try OverlaySettingsResolver.configuration(values, bundleID: "com.apple.QuickTimePlayerX", broadSurfaceSDR: 1)
+        XCTAssertEqual(quickTime.sdrTransferInterpretation, .bt709InverseOETFShadowToe)
+        XCTAssertEqual(quickTime.chromaExpansion, PlayerOptions.filmChromaExpansion)
+        XCTAssertEqual(quickTime.youtubeOutputLevel, 1)
+        XCTAssertEqual(quickTime.perceptualImpact, HDRImpact.vivid.strength, accuracy: 1e-6)
+    }
 }

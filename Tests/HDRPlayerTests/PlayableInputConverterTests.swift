@@ -180,7 +180,7 @@ final class PlayableInputConverterTests: XCTestCase {
         XCTAssertEqual(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--upscale", "off"]).upscale, .off)
         XCTAssertThrowsError(try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--upscale", "4x"]))
         let defaults = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov"])
-        // Off by default since calibrated-v6-youtube became the player default.
+        // Off by default since calibrated-v6-youtube became the player default (still so under v10).
         XCTAssertEqual(defaults.skinProtection, .off)
         XCTAssertEqual(try defaults.baseConfiguration().skinHighlightProtection, 0)
         let on = try PlayerOptions.parse(arguments: ["HDRPlayer", "/tmp/a.mov", "--skin-protection", "on"])

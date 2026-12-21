@@ -117,12 +117,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let decodeItem = submenu("SDR 디코드", Self.sdrChoices.map { ($0.1, $0.0.cliName as Any, $0.0 == effective) },
                                  #selector(chooseDecode(_:)))
         if !inBrowser {
-            // Outside browsers the plain decode is used and nothing else applies.
-            for entry in decodeItem.submenu?.items ?? [] where (entry.representedObject as? String) != HDRSDRTransferInterpretation.bt709InverseOETFSceneLinear.cliName {
+            // Outside browsers only the YouTube HLG rendition decode is disabled;
+            // plain SDR and film shadow-toe remain available.
+            for entry in decodeItem.submenu?.items ?? []
+                where (entry.representedObject as? String) == HDRSDRTransferInterpretation.youtubeHLGDerivedInverseLuminanceGain.cliName {
                 entry.isEnabled = false
             }
         }
         menu.addItem(decodeItem)
+        menu.addItem(submenu("HDR 임팩트", HDRImpact.allCases.map { ($0.displayName, $0.rawValue as Any, $0 == values.hdrImpact) },
+                             #selector(chooseImpact(_:))))
         menu.addItem(submenu("피부 보호", HDRSkinProtection.allCases.map { ($0.displayName, $0.rawValue as Any, $0 == values.skinProtection) },
                              #selector(chooseSkin(_:))))
         menu.addItem(submenu("넓은 밝은 영역 억제", HDRAreaHighlights.allCases.map { ($0.displayName, $0.rawValue as Any, $0 == values.areaHighlights) },
@@ -237,6 +241,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         guard let raw = sender.representedObject as? String, let level = HDRAreaHighlights(rawValue: raw) else { return }
         var values = app.settings.values
         values.areaHighlights = level
+        app.write(values)
+    }
+
+    @objc private func chooseImpact(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let level = HDRImpact(rawValue: raw) else { return }
+        var values = app.settings.values
+        values.hdrImpact = level
         app.write(values)
     }
 

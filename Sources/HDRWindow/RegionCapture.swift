@@ -27,6 +27,13 @@ final class RegionCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     private let queue = DispatchQueue(label: "local.sdr2hdr.HDRWindow.capture", qos: .userInteractive)
     private var stream: SCStream?
     private var restarted = false
+    /// Set by `stop()`: a stopped capture never restarts and reports nothing.
+    private var stopped = false
+
+    enum CaptureError: LocalizedError {
+        case notRunning
+        var errorDescription: String? { "화면 캡처가 멈췄습니다" }
+    }
 
     init(display: SCDisplay, sourceRect: CGRect, pixelSize: CGSize, hdr: Bool) {
         self.display = display
@@ -63,23 +70,32 @@ final class RegionCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
                               configuration: Self.configuration(sourceRect: sourceRect, pixelSize: pixelSize, hdr: hdr), delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         try await stream.startCapture()
+        if stopped {
+            try? await stream.stopCapture()
+            return
+        }
         self.stream = stream
     }
 
     func update(sourceRect: CGRect, pixelSize: CGSize) async throws {
         self.sourceRect = sourceRect
         self.pixelSize = pixelSize
-        try await stream?.updateConfiguration(Self.configuration(sourceRect: sourceRect, pixelSize: pixelSize, hdr: hdr))
+        // A stream that stopped has nothing to update: say so, so the
+        // renderer replaces this capture instead of waiting for frames.
+        guard let stream else { throw CaptureError.notRunning }
+        try await stream.updateConfiguration(Self.configuration(sourceRect: sourceRect, pixelSize: pixelSize, hdr: hdr))
     }
 
     /// Switches between the HDR (check) and the 8-bit (overlay showing) format.
     func setHDR(_ value: Bool) async throws {
         guard value != hdr else { return }
         hdr = value
-        try await stream?.updateConfiguration(Self.configuration(sourceRect: sourceRect, pixelSize: pixelSize, hdr: value))
+        guard let stream else { throw CaptureError.notRunning }
+        try await stream.updateConfiguration(Self.configuration(sourceRect: sourceRect, pixelSize: pixelSize, hdr: value))
     }
 
     func stop() async {
+        stopped = true
         let stream = self.stream
         self.stream = nil
         try? await stream?.stopCapture()
@@ -96,8 +112,10 @@ final class RegionCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        guard stream === self.stream else { return }
+        guard stream === self.stream, !stopped else { return }
         self.stream = nil
+        // One quick restart per capture; after that the renderer gets the
+        // error, drops this capture and makes a new one (retrying each second).
         if !restarted {
             restarted = true
             Task { [weak self] in

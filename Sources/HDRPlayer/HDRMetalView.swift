@@ -228,6 +228,18 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         case 26: // 7
             leaveSDROriginal()
             _ = playbackController.toggleV62Preset()
+        case 46: // M: mute (the 재생 menu usually takes these keys first)
+            NSApp.sendAction(#selector(HDRPlayerApplication.toggleMute(_:)), to: nil, from: self)
+        case 30: // ]: faster
+            NSApp.sendAction(#selector(HDRPlayerApplication.faster(_:)), to: nil, from: self)
+        case 33: // [: slower
+            NSApp.sendAction(#selector(HDRPlayerApplication.slower(_:)), to: nil, from: self)
+        case 42: // \: normal speed
+            NSApp.sendAction(#selector(HDRPlayerApplication.normalSpeed(_:)), to: nil, from: self)
+        case 47: // .: next frame
+            NSApp.sendAction(#selector(HDRPlayerApplication.nextFrame(_:)), to: nil, from: self)
+        case 43: // ,: previous frame
+            NSApp.sendAction(#selector(HDRPlayerApplication.previousFrame(_:)), to: nil, from: self)
         case 31: // O: SDR original on/off (handled by the app delegate)
             NSApp.sendAction(#selector(HDRPlayerApplication.toggleSDROriginal(_:)), to: nil, from: self)
         case 16: // Y: YouTube HDR decode on/off (handled by the app delegate)

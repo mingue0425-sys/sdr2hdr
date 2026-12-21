@@ -77,8 +77,13 @@ public final class PlaybackBarView: NSVisualEffectView {
     /// Fraction of the duration, and whether this is the final position of a drag.
     public var onSeek: ((Double, Bool) -> Void)?
     public var onSettings: (() -> Void)?
+    /// The volume slider moved (0...1).
+    public var onVolume: ((Float) -> Void)?
+    public var onToggleMute: (() -> Void)?
 
     private let playButton = NSButton()
+    private let muteButton = NSButton()
+    private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let settingsButton = NSButton()
     private let slider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let timeLabel = NSTextField(labelWithString: "0:00")
@@ -93,7 +98,7 @@ public final class PlaybackBarView: NSVisualEffectView {
     /// the bar hides like during playback.
     public var isStillImage = false {
         didSet {
-            for view in [playButton, timeLabel, slider, durationLabel] as [NSView] { view.isHidden = isStillImage }
+            for view in [playButton, timeLabel, slider, durationLabel, muteButton, volumeSlider] as [NSView] { view.isHidden = isStillImage }
             superview?.needsLayout = true
         }
     }
@@ -109,6 +114,13 @@ public final class PlaybackBarView: NSVisualEffectView {
 
         configure(playButton, symbol: "play.fill", label: "재생/일시정지", action: #selector(togglePlay))
         configure(settingsButton, symbol: "gearshape", label: "재생 설정", action: #selector(openSettings))
+        configure(muteButton, symbol: "speaker.wave.3.fill", label: "음소거 (M)", action: #selector(toggleMute))
+        volumeSlider.target = self
+        volumeSlider.action = #selector(volumeMoved(_:))
+        volumeSlider.isContinuous = true
+        volumeSlider.refusesFirstResponder = true
+        volumeSlider.toolTip = "소리 크기 (↑/↓)"
+        volumeSlider.controlSize = .small
         slider.target = self
         slider.action = #selector(sliderMoved(_:))
         slider.isContinuous = true
@@ -118,7 +130,7 @@ public final class PlaybackBarView: NSVisualEffectView {
             label.textColor = .white
             label.alignment = .center
         }
-        let stack = NSStackView(views: [playButton, timeLabel, slider, durationLabel, settingsButton])
+        let stack = NSStackView(views: [playButton, timeLabel, slider, durationLabel, muteButton, volumeSlider, settingsButton])
         stack.orientation = .horizontal
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
@@ -130,7 +142,9 @@ public final class PlaybackBarView: NSVisualEffectView {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             timeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 52),
-            durationLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 52)
+            durationLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 52),
+            volumeSlider.widthAnchor.constraint(equalToConstant: 80),
+            muteButton.widthAnchor.constraint(equalToConstant: 22)
         ])
         slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
     }
@@ -161,6 +175,23 @@ public final class PlaybackBarView: NSVisualEffectView {
         slider.isEnabled = duration > 0
     }
 
+    /// Shows the volume: the slider position and a speaker symbol for its level.
+    public func updateVolume(_ volume: Float, muted: Bool) {
+        volumeSlider.doubleValue = Double(volume)
+        muteButton.image = NSImage(systemSymbolName: Self.speakerSymbol(volume: volume, muted: muted),
+                                   accessibilityDescription: "음소거 (M)")
+    }
+
+    public nonisolated static func speakerSymbol(volume: Float, muted: Bool) -> String {
+        if muted || volume <= 0 { return "speaker.slash.fill" }
+        if volume < 0.34 { return "speaker.wave.1.fill" }
+        if volume < 0.67 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
+    }
+
+    @objc private func toggleMute() { onToggleMute?() }
+    @objc private func volumeMoved(_ sender: NSSlider) { onVolume?(Float(sender.doubleValue)) }
+
     @objc private func togglePlay() { onTogglePlay?() }
     @objc private func openSettings() { onSettings?() }
 
@@ -187,10 +218,12 @@ public final class PlayerSettingsPanel: NSObject {
     public var onUpscale: ((HDRUpscaleMode) -> Void)?
     public var onSkinProtection: ((HDRSkinProtection) -> Void)?
     public var onAreaHighlights: ((HDRAreaHighlights) -> Void)?
+    public var onHDRImpact: ((HDRImpact) -> Void)?
 
     private let panel: NSPanel
     private let presetPopup = NSPopUpButton()
     private let sdrPopup = NSPopUpButton()
+    private let impactPopup = NSPopUpButton()
     private let upscalePopup = NSPopUpButton()
     private let skinPopup = NSPopUpButton()
     private let areaPopup = NSPopUpButton()
@@ -213,6 +246,7 @@ public final class PlayerSettingsPanel: NSObject {
             presetPopup.lastItem?.representedObject = name
         }
         for (_, title) in Self.sdrChoices { sdrPopup.addItem(withTitle: title) }
+        for level in HDRImpact.allCases { impactPopup.addItem(withTitle: level.displayName) }
         for mode in HDRUpscaleMode.allCases {
             upscalePopup.addItem(withTitle: mode.displayName)
             upscalePopup.lastItem?.representedObject = mode.rawValue
@@ -220,19 +254,20 @@ public final class PlayerSettingsPanel: NSObject {
         upscalePopup.isEnabled = upscaleSupported
         for level in HDRSkinProtection.allCases { skinPopup.addItem(withTitle: level.displayName) }
         for level in HDRAreaHighlights.allCases { areaPopup.addItem(withTitle: level.displayName) }
-        for popup in [presetPopup, sdrPopup, upscalePopup, skinPopup, areaPopup] {
+        for popup in [presetPopup, sdrPopup, impactPopup, upscalePopup, skinPopup, areaPopup] {
             popup.target = self
             popup.action = #selector(changed(_:))
         }
 
         let note = NSTextField(wrappingLabelWithString: upscaleSupported
-            ? "YouTube 모드는 YouTube에 HDR로 올라온 영상의 SDR 버전용입니다. 처음부터 SDR인 영상(MMD 등)은 \"일반 SDR\"을 고르세요 (단축키 Y). 피부 보호는 밝은 피부가 하이라이트처럼 하얗게 빛나는 것을 막습니다 (기본은 끔: 기본 프리셋에서는 얼굴과 밝은 옷감이 칙칙해집니다. MMD처럼 피부가 빛나 보이면 켜세요). 넓은 밝은 면 억제는 하늘·흰 벽 같은 넓은 면은 SDR 밝기 근처에 두고 조명·반사 같은 작은 빛만 밝혀 HDR 대비를 살립니다 (O 키: SDR 원본과 비교). 업스케일은 MetalFX로 화면 크기까지 키웁니다."
+            ? "YouTube 모드는 YouTube에 HDR로 올라온 영상의 SDR 버전용입니다. 처음부터 SDR인 영상(영화·드라마·애니·일반 유튜브 등)은 \"영화·드라마 SDR\" 또는 \"일반 SDR\"을 고르세요 (단축키 Y). HDR 임팩트는 불꽃·네온·금속 반사 같은 발광 하이라이트와 암부 깊이·채도를 강화합니다. 피부 보호는 밝은 피부가 하이라이트처럼 하얗게 빛나는 것을 막으며, 넓은 밝은 면 억제는 하늘·흰 벽을 SDR 근처에 두고 작은 빛만 밝혀 대비를 살립니다 (O 키: SDR 원본과 비교)."
             : "이 Mac은 MetalFX 업스케일을 지원하지 않습니다.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "프리셋"), presetPopup],
             [NSTextField(labelWithString: "SDR 해석"), sdrPopup],
+            [NSTextField(labelWithString: "HDR 임팩트"), impactPopup],
             [NSTextField(labelWithString: "업스케일"), upscalePopup],
             [NSTextField(labelWithString: "피부 보호"), skinPopup],
             [NSTextField(labelWithString: "넓은 밝은 면 억제"), areaPopup]
@@ -241,7 +276,7 @@ public final class PlayerSettingsPanel: NSObject {
         grid.rowAlignment = .firstBaseline
         grid.rowSpacing = 10
         grid.columnSpacing = 12
-        for popup in [presetPopup, sdrPopup, upscalePopup, skinPopup, areaPopup] {
+        for popup in [presetPopup, sdrPopup, impactPopup, upscalePopup, skinPopup, areaPopup] {
             popup.widthAnchor.constraint(equalToConstant: 280).isActive = true
         }
         let stack = NSStackView(views: [grid, note])
@@ -262,9 +297,11 @@ public final class PlayerSettingsPanel: NSObject {
     /// `blindPresetTitle` and is disabled instead of showing the preset, and
     /// the SDR decode popup is disabled.
     public func show(preset: String, sdrTransfer: HDRSDRTransferInterpretation, upscale: HDRUpscaleMode,
-                     skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights, isStillImage: Bool = false,
+                     skinProtection: HDRSkinProtection, areaHighlights: HDRAreaHighlights,
+                     hdrImpact: HDRImpact = .vivid, isStillImage: Bool = false,
                      blind: Bool = false) {
         if let index = HDRAreaHighlights.allCases.firstIndex(of: areaHighlights) { areaPopup.selectItem(at: index) }
+        if let index = HDRImpact.allCases.firstIndex(of: hdrImpact) { impactPopup.selectItem(at: index) }
         // Images are sRGB: the SDR decode choice applies to video only. A
         // blind comparison keeps its decode (both presets could resolve to
         // the same one under another).
@@ -296,6 +333,8 @@ public final class PlayerSettingsPanel: NSObject {
             if let name = sender.selectedItem?.representedObject as? String { onPreset?(name) }
         case sdrPopup:
             onSDRTransfer?(Self.sdrChoices[max(sender.indexOfSelectedItem, 0)].0)
+        case impactPopup:
+            onHDRImpact?(HDRImpact.allCases[max(sender.indexOfSelectedItem, 0)])
         case skinPopup:
             onSkinProtection?(HDRSkinProtection.allCases[max(sender.indexOfSelectedItem, 0)])
         case areaPopup:

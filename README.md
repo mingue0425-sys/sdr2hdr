@@ -159,7 +159,7 @@ equivalent ffmpeg command instead.
 - `--sdr-transfer bt709-oetf` starts in that mode.
 - The calibration presets and `HDRSample` keep the historical inverse OETF.
 
-**Preset `calibrated-v6-youtube` (the player's default since 2026-11-11; `--preset calibrated-v5` or the settings window for the previous one).**
+**Preset `calibrated-v6-youtube` (the player's default from 2026-11-11 to 2026-11-21, now `calibrated-v10-youtube`; `--preset calibrated-v5` or the settings window for the earlier one).**
 - The YouTube decode returns light relative to the HLG peak, so with `calibrated-v5` HLG reference white lands near 0.2× SDR white and only highlights rise above it.
 - The new preset adds an output level of 4.26 (`HDRConfiguration.youtubeOutputLevel`) and an almost flat curve. Reference white lands near SDR white and the on-screen peak is 5.02× SDR white, like the HDR rendition.
 - One-shot Test, 7 4K K-Choreo uploads seen by no calibration, error against the HDR rendition (`docs/KCHOREO_4K_PRESET_REPORT.md`):
@@ -175,7 +175,7 @@ equivalent ffmpeg command instead.
 - Skin protection is therefore off by default. With it on, faces are held near the 0.65 ceiling, and cream fabric (it passes the skin colour test) is flattened into grey patches.
 - A preset or skin setting chosen earlier in the settings window is remembered and still wins over these defaults.
 
-**Preset `calibrated-v7-youtube` (opt-in: `--preset calibrated-v7-youtube` or the settings window; the default stays v6).**
+**Preset `calibrated-v7-youtube` (opt-in: `--preset calibrated-v7-youtube` or the settings window).**
 - It is v6 plus a correction of the YouTube decode itself (`HDRConfiguration.youtubeToneTrim`, `youtubeChromaTrim`: two fitted 13 × 3 grids over code luma and saturation), with all nine values searched together.
 - One-shot Test, 13 4K uploads (10 K-Choreo, 3 fancams) seen by no calibration and no fit (`docs/YOUTUBE_4K_V7_PRESET_REPORT.md`):
 
@@ -188,7 +188,7 @@ equivalent ffmpeg command instead.
 - It costs GPU time: +0.25 ms per frame at 2560 × 1440 and +0.59 ms at 3840 × 2160 on an M2 (v6: 1.17 ms and 2.57 ms). Presets without the trim are unaffected.
 - It is fitted for `youtube-hlg-v2` only. Under `youtube-hlg` the player uses v6, under any other decode v5.
 
-**Preset `calibrated-v8-youtube` (opt-in: `--preset calibrated-v8-youtube` or the settings window; the default stays v6).**
+**Preset `calibrated-v8-youtube` (opt-in: `--preset calibrated-v8-youtube` or the settings window).**
 - v6 with the same decode correction at tone 0.9 and chroma 1 and the level raised by 15%, chosen by a tone × level search under a new dark gate that measures dark detail against the HDR master.
 - One-shot Test, 18 new 4K uploads (12 K-Choreo, 6 fancams) seen by no calibration, fit or search (`docs/YOUTUBE_4K_V8_PRESET_REPORT.md`):
 
@@ -201,7 +201,7 @@ equivalent ffmpeg command instead.
 - Most of the gain is tone: shadows and dark backgrounds are darker, as in the HDR rendition (shadow error −43% against v6). 94% of Test windows improve on v6; the three that get worse are one dim K-Choreo stage (up to +11%).
 - Same decode rules and GPU cost as v7.
 
-**Preset `calibrated-v9-youtube` (opt-in: `--preset calibrated-v9-youtube` or the settings window; the default stays v6).**
+**Preset `calibrated-v9-youtube` (opt-in: `--preset calibrated-v9-youtube` or the settings window).**
 - v6 with the decode correction read from a static 17³ table over the SDR R'G'B' codes (youtube-hlg-lut-v1) instead of v8's 13×3 grid, at tone 0.95 and chroma 1, chosen by v8's tone × level search and gates.
 - One-shot Test, 18 new 4K uploads (2 K-Choreo, 16 fancams; 54 windows) seen by no calibration, fit or search (`docs/YOUTUBE_LUT_V9_PRESET_REPORT.md`):
 
@@ -216,7 +216,7 @@ equivalent ffmpeg command instead.
 - Known limit: pure white comes out about 13% dimmer than a slightly yellow near-white, so a warm clipped light can show a slightly dimmer core. See the report.
 - Same decode rules as v7 and v8. GPU: 3.48 ms per 4K frame on an M2 (v8 3.29 ms, v6 2.72 ms).
 
-**Preset `calibrated-v10-youtube` (opt-in: `--preset calibrated-v10-youtube` or the settings window; the default stays v6).**
+**Preset `calibrated-v10-youtube` (the player's default since 2026-11-21; `--preset calibrated-v6-youtube` or the settings window for the previous one).**
 - v6 with the decode correction read from a new static 17³ table (youtube-hlg-lut-v2), fitted only on uploads that pass a pair-quality check, plus two ICtCp colour offsets per knot limited to Display P3, at tone 1 and chroma 1. Chosen by v9's tone × level search and gates and by the owner by eye over a BT.709-capped rival.
 - One-shot Test, 17 new 4K uploads (3 KBS Kpop, 14 fancams; 50 windows) seen by no calibration, fit or search (`docs/YOUTUBE_LUT_V10_PRESET_REPORT.md`):
 
@@ -230,7 +230,7 @@ equivalent ffmpeg command instead.
 - On the three KBS Kpop uploads alone it does not beat v9 (+0.6%), and on the four Mintt fancams from Kuala Lumpur (three from one concert) it is 3% worse. See the report.
 - The player maps from its real peak, about 5.38× SDR white, not level × headroom (8.17×).
 - Same decode rules as v7–v9. GPU: +1.42 ms per 4K frame over v9 on an M2 (4.90 ms against 3.48 ms).
-- Making v10 the player's default is a planned follow-up; until then the default stays `calibrated-v6-youtube`.
+- It is the player's default since 2026-11-21 (owner's decision after the Test). Under `youtube-hlg` the player uses v6, under any other decode v5; `HDRSample`, `HDRBenchmark` and the calibration tools still default to `calibrated-v5`. A preset chosen earlier in the settings window still wins.
 
 **Preset `experimental-youtube-tone-trim` (opt-in, experimental).**
 - v6 with the same decode correction at tone 0.75 and chroma 1 and the level raised by 10%. Shadows and dark backgrounds are darker, as in the HDR rendition.

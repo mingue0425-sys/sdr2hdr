@@ -18,6 +18,8 @@ public struct PresentationUniforms {
     var diagnosticROIHeight: Float
     var diagnosticEnabled: UInt32
     var antiRingingClamp: UInt32 = 0
+    var perceptualImpact: Float = 0
+    var shoulderMode: UInt32 = 0
 }
 
 public struct HDRPresentationDiagnosticSnapshot: Equatable, Sendable {
@@ -194,8 +196,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
         testPattern: Bool,
         masteringHeadroom: Float,
         displayHeadroom: Float,
+        perceptualImpact: Float = 0,
+        shoulder: HDRShoulder = .standard,
         diagnosticFrameIndex: UInt64 = 0,
-        diagnosticROI: HDRDiagnosticROI? = nil
+        diagnosticROI: HDRDiagnosticROI? = nil,
+        reusesPreviousFrame: Bool = false
     ) -> Bool {
         encode(
             texture: texture,
@@ -208,8 +213,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
             testPattern: testPattern,
             masteringHeadroom: masteringHeadroom,
             displayHeadroom: displayHeadroom,
+            perceptualImpact: perceptualImpact,
+            shoulder: shoulder,
             diagnosticFrameIndex: diagnosticFrameIndex,
             diagnosticROI: diagnosticROI,
+            reusesPreviousFrame: reusesPreviousFrame,
             present: { commandBuffer.present(drawable) }
         )
     }
@@ -229,6 +237,8 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
         testPattern: Bool = false,
         masteringHeadroom: Float,
         displayHeadroom: Float,
+        perceptualImpact: Float = 0,
+        shoulder: HDRShoulder = .standard,
         diagnosticFrameIndex: UInt64 = 0,
         diagnosticROI: HDRDiagnosticROI? = nil
     ) -> Bool {
@@ -243,8 +253,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
             testPattern: testPattern,
             masteringHeadroom: masteringHeadroom,
             displayHeadroom: displayHeadroom,
+            perceptualImpact: perceptualImpact,
+            shoulder: shoulder,
             diagnosticFrameIndex: diagnosticFrameIndex,
             diagnosticROI: diagnosticROI,
+            reusesPreviousFrame: false,
             present: nil
         )
     }
@@ -261,8 +274,11 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
         testPattern: Bool,
         masteringHeadroom: Float,
         displayHeadroom: Float,
+        perceptualImpact: Float,
+        shoulder: HDRShoulder,
         diagnosticFrameIndex: UInt64,
         diagnosticROI: HDRDiagnosticROI?,
+        reusesPreviousFrame: Bool,
         present: (() -> Void)?
     ) -> Bool {
         let geometry = AspectFitGeometry(sourceSize: sourceSize, drawableSize: drawableSize)
@@ -273,7 +289,10 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
         if let texture, !testPattern, upscaleMode != .off {
             var target = CGSize(width: rect.width * drawableSize.width, height: rect.height * drawableSize.height)
             if orientation.rotation % 2 == 1 { target = CGSize(width: target.height, height: target.width) }
-            presented = upscaler.upscale(texture, mode: upscaleMode, targetPixelSize: target, commandBuffer: commandBuffer) ?? texture
+            presented = upscaler.upscale(texture, mode: upscaleMode, targetPixelSize: target, commandBuffer: commandBuffer,
+                                         contentUnchanged: reusesPreviousFrame) ?? texture
+        } else {
+            upscaler.forgetLastFrame()
         }
 
         let pass = MTLRenderPassDescriptor()
@@ -332,7 +351,9 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
             diagnosticROIWidth: shaderROI?.width ?? 0,
             diagnosticROIHeight: shaderROI?.height ?? 0,
             diagnosticEnabled: diagnosticsEnabled ? 1 : 0,
-            antiRingingClamp: presented !== texture ? 1 : 0
+            antiRingingClamp: presented !== texture ? 1 : 0,
+            perceptualImpact: perceptualImpact,
+            shoulderMode: shoulder.shaderMode
         )
         encoder.setRenderPipelineState(pipelineState)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<PresentationUniforms>.stride, index: 0)
@@ -368,7 +389,9 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
         commandBuffer: MTLCommandBuffer,
         fallbackToSDR: Bool = false,
         masteringHeadroom: Float = 4.8668838,
-        displayHeadroom: Float = 4.8668838
+        displayHeadroom: Float = 4.8668838,
+        perceptualImpact: Float = 0,
+        shoulder: HDRShoulder = .standard
     ) -> Bool {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = outputTexture
@@ -388,7 +411,9 @@ public final class HDRPresentationRenderer: @unchecked Sendable {
             diagnosticROIY: 0,
             diagnosticROIWidth: 0,
             diagnosticROIHeight: 0,
-            diagnosticEnabled: 0
+            diagnosticEnabled: 0,
+            perceptualImpact: perceptualImpact,
+            shoulderMode: shoulder.shaderMode
         )
         encoder.setRenderPipelineState(pipelineState)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<PresentationUniforms>.stride, index: 0)

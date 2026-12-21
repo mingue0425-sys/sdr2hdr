@@ -3,6 +3,19 @@ import Foundation
 import HDRCore
 import Metal
 
+/// Brings the app and its windows in front of whatever is active.
+/// `NSApp.activate(ignoringOtherApps:)` stopped forcing this in macOS 14: with
+/// another app (Finder, Safari, a terminal) in front, "Open With" created the
+/// player window behind it. The cooperative activate asks politely;
+/// `orderFrontRegardless()` on the windows makes them visible either way.
+@MainActor
+func bringAppToFront(window: NSWindow? = nil) {
+    NSApp.unhide(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    NSRunningApplication.current.activate(options: [.activateAllWindows])
+    window?.orderFrontRegardless()
+}
+
 @MainActor
 public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) var options: PlayerOptions
@@ -17,6 +30,10 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     private var hasReportedError = false
     private var openedAnyFile = false
     private var conversionPanel: ConversionPanel?
+    /// Bumped by every open request; an older request that finishes later
+    /// (a download or conversion still running) is discarded.
+    private var openGeneration = 0
+    private var openTask: Task<Void, Never>?
     private var controlsTimer: Timer?
     private var settingsPanel: PlayerSettingsPanel?
     /// The blind comparison (`--blind-ab`). While it runs the preset is
@@ -31,6 +48,8 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
     static let upscaleDefaultsKey = "HDRPlayerUpscale"
     static let skinDefaultsKey = "HDRPlayerSkinProtection"
     static let areaDefaultsKey = "HDRPlayerAreaHighlights"
+    static let impactDefaultsKey = "HDRPlayerImpact"
+    static let volumeDefaultsKey = "HDRPlayerVolume"
 
     /// Where document mode keeps the player's settings: HDRPlayer's own
     /// defaults domain, shared with HDRWindow. Nil outside document mode.
@@ -63,6 +82,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             if let stored = defaults.string(forKey: Self.areaDefaultsKey), let level = HDRAreaHighlights(rawValue: stored) {
                 options.areaHighlights = level
             }
+            if let stored = defaults.string(forKey: Self.impactDefaultsKey), let level = HDRImpact(rawValue: stored) {
+                options.hdrImpact = level
+            }
         }
         if let pair = options.blindAB {
             var random = SystemRandomNumberGenerator()
@@ -74,8 +96,12 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             )
             blindSession = session
             // The first picture is already the blind one; `startPlayback`
-            // then labels it through `applyPreset`.
-            options.preset = session.activePreset
+            // then labels it through `applyPreset` (or `showBlindShoulder`).
+            if options.blindABComparesShoulders {
+                options.shoulder = HDRShoulder(rawValue: session.activePreset) ?? .standard
+            } else {
+                options.preset = session.activePreset
+            }
         }
         self.options = options
         if options.sdrTransferInterpretation != .youtubeHLGDerivedInverseLuminanceGain {
@@ -133,7 +159,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.movie, .audiovisualContent, .image]
         panel.allowsMultipleSelection = false
-        NSApp.activate(ignoringOtherApps: true)
+        bringAppToFront()
         if panel.runModal() == .OK, let url = panel.url {
             open(url)
         } else if controller == nil {
@@ -154,7 +180,17 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         controller?.stop()
         controller = nil
         window = nil
+        conversionPanel?.close()
+        conversionPanel = nil
+        // Whatever replaces the current file is a new open request: the one
+        // before is cancelled (a YouTube download stops its process) and its
+        // late result is discarded.
+        openTask?.cancel()
+        openTask = nil
+        openGeneration += 1
     }
+
+    private func isCurrent(_ generation: Int) -> Bool { generation == openGeneration }
 
     /// Replaces whatever is playing with `url` (a file or a YouTube link).
     private func open(_ url: URL) {
@@ -168,13 +204,16 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             return
         }
         closeCurrent()
+        let generation = openGeneration
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
-        Task { @MainActor [weak self] in
+        openTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let playable = try await self.playableURL(for: url)
-                await self.startPlayback(url: playable, displayName: url.lastPathComponent)
+                guard self.isCurrent(generation) else { return }
+                await self.startPlayback(url: playable, displayName: url.lastPathComponent, generation: generation)
             } catch {
+                guard self.isCurrent(generation) else { return }
                 self.handleError(error)
             }
         }
@@ -188,21 +227,34 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             handleError(YouTubeDownloadError.failed(YouTubeDownloader.toolsNotFoundMessage(korean: true)))
             return
         }
+        let generation = openGeneration
         let panel = ConversionPanel(fileName: "유튜브 영상", verb: "받는 중")
         conversionPanel = panel
-        Task { @MainActor [weak self] in
+        openTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let download = try await downloader.download(id: id) { fraction in
                     Task { @MainActor in panel.update(fraction) }
                 }
                 panel.close()
-                self.conversionPanel = nil
+                if self.conversionPanel === panel { self.conversionPanel = nil }
+                guard self.isCurrent(generation) else { return }
+                if self.blindSession == nil,
+                   self.settingsStore?.string(forKey: Self.sdrTransferDefaultsKey) == nil,
+                   let sourceHasHDR = download.sourceHasHDR {
+                    self.applySDRTransfer(
+                        sourceHasHDR ? .youtubeHLGDerivedInverseLuminanceGain : self.lastNonYouTubeDecode,
+                        persist: false
+                    )
+                }
                 let playable = try await self.playableURL(for: download.url)
-                await self.startPlayback(url: playable, displayName: download.title)
+                guard self.isCurrent(generation) else { return }
+                await self.startPlayback(url: playable, displayName: download.title, generation: generation)
             } catch {
                 panel.close()
-                self.conversionPanel = nil
+                if self.conversionPanel === panel { self.conversionPanel = nil }
+                // A replaced request (another file opened meanwhile) ends quietly.
+                guard self.isCurrent(generation) else { return }
                 self.handleError(error)
             }
         }
@@ -221,7 +273,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         alert.addButton(withTitle: "열기")
         alert.addButton(withTitle: "취소")
         alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
+        bringAppToFront()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard let id = YouTubeLink.videoID(from: field.stringValue) else {
             closeCurrent()
@@ -274,7 +326,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         conversionPanel = panel
         defer {
             panel.close()
-            conversionPanel = nil
+            if conversionPanel === panel { conversionPanel = nil }
         }
         let outcome = try await converter.prepare(url) { fraction in
             Task { @MainActor in panel.update(fraction) }
@@ -282,7 +334,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         return outcome.url ?? url
     }
 
-    private func startPlayback(url: URL?, displayName: String? = nil) async {
+    /// `generation`: the open request this belongs to; playback that finishes
+    /// preparing after a newer request is dropped instead of opening a second window.
+    private func startPlayback(url: URL?, displayName: String? = nil, generation: Int? = nil) async {
         do {
             guard let device = MTLCreateSystemDefaultDevice() else {
                 throw HDRPlayerError.metalUnavailable
@@ -299,6 +353,10 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
                 v62Candidate: options.v62Candidate,
                 decodePrecision: options.decodePrecision
             )
+            if let generation, !isCurrent(generation) {
+                controller.stop()
+                return
+            }
             if options.diagnosticJSON {
                 controller.diagnosticJSONDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
                     .appendingPathComponent("results/visual-debug", isDirectory: true)
@@ -334,8 +392,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             }
             self.window = window
             self.controller = controller
+            controller.presentationShoulder = options.shoulder
             if let blindSession {
-                applyPreset(blindSession.activePreset, persist: false, blindLabel: blindSession.visibleLabel)
+                showBlindChoice(blindSession)
                 view.onBlindABKey = { [weak self] action in self?.handleBlindABKey(action) }
             }
             updateTitle()
@@ -346,6 +405,23 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
                 controller.seek(toSeconds: fraction * duration, exact: finished)
             }
             bar.onSettings = { [weak self] in self?.showSettings(nil) }
+            // The volume the user last chose (document mode keeps it).
+            if let stored = settingsStore?.string(forKey: Self.volumeDefaultsKey), let volume = Float(stored) {
+                controller.setVolume(volume)
+            }
+            bar.updateVolume(controller.volume, muted: controller.isMuted)
+            bar.onVolume = { [weak controller] volume in controller?.setVolume(volume) }
+            bar.onToggleMute = { [weak controller] in controller?.toggleMute() }
+            controller.onVolumeChanged = { [weak self] volume, muted in
+                guard let self else { return }
+                self.window?.content.bar.updateVolume(volume, muted: muted)
+                self.window?.content.showBar()
+                self.settingsStore?.set(String(volume), forKey: Self.volumeDefaultsKey)
+            }
+            controller.onPlaybackRateChanged = { [weak self] _ in
+                self?.updateTitle()
+                self?.window?.content.showBar()
+            }
             controlsTimer?.invalidate()
             controlsTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -360,10 +436,11 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
                 self?.handleReady(info, window: window)
             }
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            bringAppToFront(window: window)
             if options.startFullscreen { window.toggleFullScreen(nil) }
             controller.prepare()
         } catch {
+            if let generation, !isCurrent(generation) { return }
             handleError(error)
         }
     }
@@ -439,7 +516,9 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         alert.alertStyle = .warning
         alert.addButton(withTitle: "다른 파일 열기…")
         alert.addButton(withTitle: "종료")
-        NSApp.activate(ignoringOtherApps: true)
+        bringAppToFront()
+        alert.layout()
+        alert.window.orderFrontRegardless()
         if let window { window.onClose = {}; window.close() }
         controller?.stop()
         controller = nil
@@ -453,6 +532,19 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
 
     // MARK: - Blind A/B
 
+    /// Shows the session's active choice: a preset, or under
+    /// `--blind-ab-shoulder` a presentation shoulder.
+    private func showBlindChoice(_ session: BlindABSession) {
+        guard options.blindABComparesShoulders else {
+            applyPreset(session.activePreset, persist: false, blindLabel: session.visibleLabel)
+            return
+        }
+        let shoulder = HDRShoulder(rawValue: session.activePreset) ?? .standard
+        options.shoulder = shoulder
+        controller?.showBlindShoulder(shoulder, label: session.visibleLabel)
+        updateTitle()
+    }
+
     private func handleBlindABKey(_ action: BlindABKeyAction) {
         guard var session = blindSession else { return }
         switch action {
@@ -461,7 +553,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         case .switchPreset:
             session.toggle()
             blindSession = session
-            applyPreset(session.activePreset, persist: false, blindLabel: session.visibleLabel)
+            showBlindChoice(session)
             print("blind A/B: showing \(session.visibleLabel)")
         case .verdict(let verdict):
             // A verdict compares A with B, not with the SDR original (O).
@@ -551,7 +643,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         applySDRTransfer(youTubeDecodeIsOn ? lastNonYouTubeDecode : .youtubeHLGDerivedInverseLuminanceGain)
     }
 
-    private var lastNonYouTubeDecode: HDRSDRTransferInterpretation = .bt709InverseOETFSceneLinear
+    private var lastNonYouTubeDecode: HDRSDRTransferInterpretation = .bt709InverseOETFShadowToe
 
     /// Selects an SDR decode (settings panel, Y).
     func applySDRTransfer(_ next: HDRSDRTransferInterpretation, persist: Bool = true) {
@@ -584,6 +676,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         settingsPanel = panel
         panel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
                    skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
+                   hdrImpact: options.hdrImpact,
                    isStillImage: controller?.isStillImage == true, blind: blindSession != nil)
     }
 
@@ -591,6 +684,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         guard let settingsPanel else { return }
         settingsPanel.show(preset: options.preset, sdrTransfer: options.sdrTransferInterpretation, upscale: options.upscale,
                            skinProtection: options.skinProtection, areaHighlights: options.areaHighlights,
+                           hdrImpact: options.hdrImpact,
                            isStillImage: controller?.isStillImage == true, blind: blindSession != nil)
     }
 
@@ -602,6 +696,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             guard let self, policy != self.options.sdrTransferInterpretation else { return }
             self.applySDRTransfer(policy)
         }
+        panel.onHDRImpact = { [weak self] level in self?.applyHDRImpact(level) }
         panel.onUpscale = { [weak self] mode in self?.applyUpscale(mode) }
         panel.onSkinProtection = { [weak self] level in self?.applySkinProtection(level) }
         panel.onAreaHighlights = { [weak self] level in self?.applyAreaHighlights(level) }
@@ -652,6 +747,16 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         if options.debug { print("area highlights: \(level.rawValue)") }
     }
 
+    func applyHDRImpact(_ level: HDRImpact, persist: Bool = true) {
+        let next = options.applying { $0.hdrImpact = level }
+        guard let configuration = try? next.baseConfiguration() else { NSSound.beep(); return }
+        options = next
+        controller?.setBaseConfiguration(configuration)
+        updateTitle()
+        if persist { settingsStore?.set(level.rawValue, forKey: Self.impactDefaultsKey) }
+        if options.debug { print("hdr impact: \(level.rawValue)") }
+    }
+
     /// Applies settings another process (HDRWindow) stored: only the values
     /// that differ, through the same paths as the settings panel, without
     /// writing them back.
@@ -663,6 +768,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         }
         if values.skinProtection != options.skinProtection { applySkinProtection(values.skinProtection, persist: false) }
         if values.areaHighlights != options.areaHighlights { applyAreaHighlights(values.areaHighlights, persist: false) }
+        if values.hdrImpact != options.hdrImpact { applyHDRImpact(values.hdrImpact, persist: false) }
         refreshSettingsPanel()
     }
 
@@ -682,8 +788,27 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         if menuItem.action == #selector(toggleSDROriginal(_:)) {
             menuItem.state = options.showsSDROriginal ? .on : .off
         }
+        let playbackActions: [Selector] = [#selector(toggleMute(_:)), #selector(volumeUp(_:)), #selector(volumeDown(_:)),
+                                           #selector(faster(_:)), #selector(slower(_:)), #selector(normalSpeed(_:)),
+                                           #selector(nextFrame(_:)), #selector(previousFrame(_:))]
+        if let action = menuItem.action, playbackActions.contains(action) {
+            if action == #selector(toggleMute(_:)) { menuItem.state = controller?.isMuted == true ? .on : .off }
+            if action == #selector(normalSpeed(_:)) { menuItem.state = abs((controller?.playbackRate ?? 1) - 1) < 0.001 ? .on : .off }
+            return controller != nil && controller?.isStillImage != true
+        }
         return true
     }
+
+    // MARK: - Sound, speed and frame steps (menu 재생 and keys)
+
+    @objc public func toggleMute(_ sender: Any?) { controller?.toggleMute() }
+    @objc public func volumeUp(_ sender: Any?) { controller?.setVolume(delta: 0.05) }
+    @objc public func volumeDown(_ sender: Any?) { controller?.setVolume(delta: -0.05) }
+    @objc public func faster(_ sender: Any?) { controller?.changePlaybackRate(steps: 1) }
+    @objc public func slower(_ sender: Any?) { controller?.changePlaybackRate(steps: -1) }
+    @objc public func normalSpeed(_ sender: Any?) { controller?.setPlaybackRate(1) }
+    @objc public func nextFrame(_ sender: Any?) { controller?.step(frames: 1) }
+    @objc public func previousFrame(_ sender: Any?) { controller?.step(frames: -1) }
 
     private func updateTitle() {
         guard let window else { return }
@@ -693,12 +818,14 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         let plain = current == .bt709InverseOETFShadowToe ? "영화·드라마 SDR (Y)" : "일반 SDR (Y)"
         let mode = controller?.isStillImage == true ? "이미지" : (youTubeDecodeIsOn ? "YouTube HDR 해석 (Y)" : plain)
         // A blind comparison names only its label.
+        let rate = controller?.playbackRate ?? 1
+        let speed = abs(rate - 1) < 0.001 ? "" : " — \(String(format: "%g", rate))× 속도"
         let blind = blindSession.map {
             " — 블라인드 \($0.visibleLabel) (X 전환 · 1 A 우세 · 2 B 우세 · 0 같음 · 판정 \($0.verdictCount))"
         } ?? ""
         window.title = options.showsSDROriginal
-            ? "\(window.displayName) — SDR 원본 (O)\(blind)"
-            : "\(window.displayName) — \(mode)\(blind)"
+            ? "\(window.displayName) — SDR 원본 (O)\(speed)\(blind)"
+            : "\(window.displayName) — \(mode)\(speed)\(blind)"
     }
 
     private func makeMainMenu() -> NSMenu {
@@ -726,6 +853,26 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
         fileMenu.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
         main.addItem(fileItem)
+
+        let playItem = NSMenuItem()
+        let playMenu = NSMenu(title: "재생")
+        func playEntry(_ title: String, _ action: Selector, _ key: String) {
+            let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            entry.keyEquivalentModifierMask = []
+            playMenu.addItem(entry)
+        }
+        playEntry("음소거", #selector(toggleMute(_:)), "m")
+        playEntry("소리 크게 (↑)", #selector(volumeUp(_:)), "")
+        playEntry("소리 작게 (↓)", #selector(volumeDown(_:)), "")
+        playMenu.addItem(.separator())
+        playEntry("빠르게", #selector(faster(_:)), "]")
+        playEntry("느리게", #selector(slower(_:)), "[")
+        playEntry("보통 속도", #selector(normalSpeed(_:)), "\\")
+        playMenu.addItem(.separator())
+        playEntry("다음 프레임", #selector(nextFrame(_:)), ".")
+        playEntry("이전 프레임", #selector(previousFrame(_:)), ",")
+        playItem.submenu = playMenu
+        main.addItem(playItem)
 
         let viewItem = NSMenuItem()
         let viewMenu = NSMenu(title: "보기")
@@ -842,6 +989,7 @@ final class ConversionPanel {
             guard let self, self.bar.doubleValue < 1 else { return }
             self.panel.center()
             self.panel.makeKeyAndOrderFront(nil)
+            self.panel.orderFrontRegardless()
         }
     }
 
