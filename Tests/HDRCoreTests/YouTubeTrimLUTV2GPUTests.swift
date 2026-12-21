@@ -135,7 +135,7 @@ final class YouTubeTrimLUTV2GPUTests: XCTestCase {
         }
         // 1 - 1/1024 in every channel: full-range P010 luma 1022 (1022/1023), neutral chroma, in the top cell.
         cases.append(("P010 full 1022", try Self.makeFullRangeP010(width: 16, height: 16, luma: { _ in 1022 }),
-                      SIMD3(repeating: 1022 / 1023)))
+                      SIMD3<Float>(repeating: 1022.0 / 1023.0)))
         for table in Self.v2Tables {
             let config = configuration(table)
             var worst: [String: (Float, Float, String)] = [:]

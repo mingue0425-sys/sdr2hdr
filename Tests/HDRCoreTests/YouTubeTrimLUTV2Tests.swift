@@ -197,8 +197,10 @@ final class YouTubeTrimLUTV2Tests: XCTestCase {
                           "not the trilinear blend")
         // Fractions (0.8, 0.1, 0.4): r > b > g.
         let other = HDRColorMath.youtubeTrimLUTV2Offset(SIMD3(10.8, 2.1, 7.4) / 16)
-        let otherExpected = knot(table, 10, 2, 7) * 0.2 + knot(table, 11, 2, 7) * 0.4 + knot(table, 11, 2, 8) * 0.3
-            + knot(table, 11, 3, 8) * 0.1
+        var otherExpected = knot(table, 10, 2, 7) * 0.2
+        otherExpected += knot(table, 11, 2, 7) * 0.4
+        otherExpected += knot(table, 11, 2, 8) * 0.3
+        otherExpected += knot(table, 11, 3, 8) * 0.1
         XCTAssertEqual(other.x, otherExpected.x, accuracy: 1e-6)
         XCTAssertEqual(other.y, otherExpected.y, accuracy: 1e-6)
         // Out-of-range signal is clamped to the cube.
