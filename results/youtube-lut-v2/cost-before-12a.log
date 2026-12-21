@@ -1,0 +1,146 @@
+start: 2026-11-18 00:02:44  vm.swapusage: total = 2048.00M  used = 1210.38M  free = 837.62M  (encrypted)
+=== run: v9 round 1  00:02:44
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut, warmup: 30, measured: 120
+GPU p50: 3.474 ms
+GPU p95: 4.134 ms
+GPU p99: 4.200 ms
+GPU worst: 4.339 ms
+CPU submission p50: 0.038 ms
+CPU submission p95: 0.055 ms
+CPU submission p99: 0.070 ms
+GPU FPS equivalent: 287.84
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-709 round 1  00:02:47
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-709
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-709, warmup: 30, measured: 120
+GPU p50: 3.424 ms
+GPU p95: 4.103 ms
+GPU p99: 4.173 ms
+GPU worst: 4.237 ms
+CPU submission p50: 0.025 ms
+CPU submission p95: 0.042 ms
+CPU submission p99: 0.068 ms
+GPU FPS equivalent: 292.06
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-scale round 1  00:02:49
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-scale
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-scale, warmup: 30, measured: 120
+GPU p50: 5.144 ms
+GPU p95: 5.739 ms
+GPU p99: 5.855 ms
+GPU worst: 6.481 ms
+CPU submission p50: 0.029 ms
+CPU submission p95: 0.094 ms
+CPU submission p99: 0.108 ms
+GPU FPS equivalent: 194.40
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-offsets round 1  00:02:51
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-offsets
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-offsets, warmup: 30, measured: 120
+GPU p50: 5.309 ms
+GPU p95: 5.968 ms
+GPU p99: 6.130 ms
+GPU worst: 6.172 ms
+CPU submission p50: 0.053 ms
+CPU submission p95: 0.106 ms
+CPU submission p99: 0.124 ms
+GPU FPS equivalent: 188.37
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: v9 round 2  00:02:54
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut, warmup: 30, measured: 120
+GPU p50: 3.501 ms
+GPU p95: 4.115 ms
+GPU p99: 4.227 ms
+GPU worst: 4.490 ms
+CPU submission p50: 0.038 ms
+CPU submission p95: 0.047 ms
+CPU submission p99: 0.051 ms
+GPU FPS equivalent: 285.66
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-709 round 2  00:02:54
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-709
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-709, warmup: 30, measured: 120
+GPU p50: 3.463 ms
+GPU p95: 4.073 ms
+GPU p99: 4.185 ms
+GPU worst: 4.280 ms
+CPU submission p50: 0.030 ms
+CPU submission p95: 0.068 ms
+CPU submission p99: 0.084 ms
+GPU FPS equivalent: 288.79
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-scale round 2  00:02:55
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-scale
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-scale, warmup: 30, measured: 120
+GPU p50: 5.142 ms
+GPU p95: 5.179 ms
+GPU p99: 6.198 ms
+GPU worst: 6.505 ms
+CPU submission p50: 0.025 ms
+CPU submission p95: 0.044 ms
+CPU submission p99: 0.058 ms
+GPU FPS equivalent: 194.48
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+=== run: lut-v2-offsets round 2  00:02:56
+$ .build/release/HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 --youtube-trim-table lut-v2-offsets
+HDRBenchmark
+device: Apple M2
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v9-youtube, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.95/1.0, youtube trim table: lut-v2-offsets, warmup: 30, measured: 120
+GPU p50: 5.312 ms
+GPU p95: 6.012 ms
+GPU p99: 6.070 ms
+GPU worst: 6.572 ms
+CPU submission p50: 0.037 ms
+CPU submission p95: 0.045 ms
+CPU submission p99: 0.050 ms
+GPU FPS equivalent: 188.24
+output texture allocations: 3 persistent texture(s)
+output texture logical memory: 199065600 bytes
+temporal estimate buffers: 1 persistent buffer(s)
+scope: synthetic transform, one command in flight; excludes decode, presentation and display pacing
+exit: 0
+end: 2026-11-18 00:02:57  vm.swapusage: total = 2048.00M  used = 1210.38M  free = 837.62M  (encrypted)

@@ -740,7 +740,7 @@ enum FFmpegFrameReader {
         do {
             while let data = try readExactly(stdout.fileHandleForReading, count: frameBytes) {
                 guard data.count == frameBytes else {
-                    throw CalibrationError.decodeFailed("ffmpeg returned a truncated raw frame for \(url.lastPathComponent)")
+                    throw CalibrationError.frameReadFailed("ffmpeg returned a truncated raw frame for \(url.lastPathComponent)")
                 }
                 let pixelBuffer = try makePixelBuffer(
                     data: data,
@@ -817,11 +817,16 @@ enum FFmpegFrameReader {
         data.reserveCapacity(count)
         // Per-chunk pool: pipe reads return autoreleased NSData that would
         // otherwise live until the whole decode finishes.
-        while data.count < count, try autoreleasepool(invoking: {
-            guard let chunk = try handle.read(upToCount: count - data.count), !chunk.isEmpty else { return false }
-            data.append(chunk)
-            return true
-        }) {}
+        do {
+            while data.count < count, try autoreleasepool(invoking: {
+                guard let chunk = try handle.read(upToCount: count - data.count), !chunk.isEmpty else { return false }
+                data.append(chunk)
+                return true
+            }) {}
+        } catch {
+            // The pipe read itself failed: the frame read stopped early.
+            throw CalibrationError.frameReadFailed("raw frame pipe read failed after \(data.count) of \(count) bytes: \(error)")
+        }
         return data.isEmpty ? nil : data
     }
 
@@ -839,11 +844,11 @@ enum FFmpegFrameReader {
         ] as CFDictionary
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, pixelFormat, attributes, &pixelBuffer)
         guard status == kCVReturnSuccess, let pixelBuffer else {
-            throw CalibrationError.decodeFailed("could not allocate offline pixel buffer")
+            throw CalibrationError.frameReadFailed("could not allocate offline pixel buffer")
         }
         try color.apply(to: pixelBuffer)
         guard CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess else {
-            throw CalibrationError.decodeFailed("could not lock offline pixel buffer")
+            throw CalibrationError.frameReadFailed("could not lock offline pixel buffer")
         }
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
         let bytesPerSample = pixelFormat == CalibrationPixelFormat.hdrP010 ? 2 : 1

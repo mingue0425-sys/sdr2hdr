@@ -36,7 +36,7 @@ import Foundation
 public final class ProxyFrameCache: @unchecked Sendable {
     /// SHA-256 over `decoderSources`, in order, each as "<name>\0<bytes>\0",
     /// with the line that holds this constant removed from this file.
-    static let decoderSourceDigest = "e18c1137a87c05fc423aa041a60414257073ed300cf75f09ee859aca93696dfc"
+    static let decoderSourceDigest = "e62fd2d6b0dbc72f8d29cb42441083b4132cd41cd6adeb19c6e77148f5065032"
     static let decoderSources = [
         "FrameIO.swift", "ProxyTemporalProvenance.swift", "MetadataProbe.swift",
         "V4DatasetAudit.swift", "ProxyFrameCache.swift"

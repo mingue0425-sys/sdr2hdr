@@ -550,7 +550,7 @@ public final class PairEvaluator {
                 match: match,
                 sdr: sdr,
                 hdr: hdr,
-                reference: reference,
+                reference: reference.withColour(),
                 sourceLuma: sourceLuma
             ))
         }
@@ -727,7 +727,7 @@ public final class PairEvaluator {
             )
             preparedMatches.append(PreparedMatch(
                 match: match, sdr: sdr, hdr: hdr,
-                reference: reference, sourceLuma: sourceLuma
+                reference: reference.withColour(), sourceLuma: sourceLuma
             ))
         }
 

@@ -1,0 +1,90 @@
+{
+ "video": "DXBdraW0IT4",
+ "channel": "KBS Kpop",
+ "title": "[K-Choreo 8K HDR] 트와이스 직캠 'Alcohol-Free' (TWICE Choreography) l @MusicBank 210611",
+ "uploadDate": "20210611",
+ "durationSeconds": 228.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=DXBdraW0IT4",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 45.6,
+   "sectionStartSeconds": 39.6,
+   "hdrKeyframes": [
+    35.0,
+    40.0,
+    45.0,
+    50.0,
+    55.0
+   ],
+   "sdrKeyframes": [
+    35.0,
+    40.0,
+    45.0,
+    50.0,
+    55.0
+   ],
+   "hdrStartSeconds": 45.0,
+   "sdrStartSeconds": 45.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "DXBdraW0IT4_hdr_w20_10s.mp4",
+    "sdr": "DXBdraW0IT4_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 91.2,
+   "sectionStartSeconds": 85.2,
+   "hdrKeyframes": [
+    85.0,
+    90.0,
+    95.0,
+    100.0
+   ],
+   "sdrKeyframes": [
+    85.0,
+    90.0,
+    95.0,
+    100.0
+   ],
+   "hdrStartSeconds": 90.0,
+   "sdrStartSeconds": 90.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "DXBdraW0IT4_hdr_w40_10s.mp4",
+    "sdr": "DXBdraW0IT4_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 159.6,
+   "sectionStartSeconds": 153.6,
+   "hdrKeyframes": [
+    150.0,
+    155.0,
+    160.0,
+    165.0,
+    170.0
+   ],
+   "sdrKeyframes": [
+    150.0,
+    155.0,
+    160.0,
+    165.0,
+    170.0
+   ],
+   "hdrStartSeconds": 155.0,
+   "sdrStartSeconds": 155.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "DXBdraW0IT4_hdr_w70_10s.mp4",
+    "sdr": "DXBdraW0IT4_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

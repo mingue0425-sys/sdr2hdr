@@ -1,0 +1,158 @@
+{
+ "files": [
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 30.0,
+   "deletedBytes": 37002702,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     30.0,
+     37019449
+    ],
+    [
+     28.833,
+     41219566
+    ],
+    [
+     27.333,
+     46729601
+    ],
+    [
+     25.867,
+     51742562
+    ],
+    [
+     24.433,
+     57046673
+    ],
+    [
+     24.0,
+     58841663
+    ]
+   ],
+   "bytes": 37019449,
+   "sizeDifference": 0.00045258857042385715
+  },
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 30.0,
+   "deletedBytes": 31250054,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     30.0,
+     31294242
+    ],
+    [
+     24.0,
+     50127634
+    ]
+   ],
+   "bytes": 31294242,
+   "sizeDifference": 0.0014140135565845742
+  },
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w40",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_hdr_w40_10s.mp4",
+   "format": "337",
+   "startSeconds": 60.0,
+   "deletedBytes": 36523599,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     60.0,
+     36584054
+    ],
+    [
+     54.0,
+     58206999
+    ]
+   ],
+   "bytes": 36584054,
+   "sizeDifference": 0.0016552311835424543
+  },
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w40",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_sdr_w40_10s.mp4",
+   "format": "315",
+   "startSeconds": 60.0,
+   "deletedBytes": 30576737,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     60.0,
+     30609986
+    ],
+    [
+     54.0,
+     49528866
+    ]
+   ],
+   "bytes": 30609986,
+   "sizeDifference": 0.001087395296626975
+  },
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w70",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_hdr_w70_10s.mp4",
+   "format": "337",
+   "startSeconds": 102.0,
+   "deletedBytes": 37502308,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     102.0,
+     37582964
+    ],
+    [
+     96.0,
+     59205299
+    ]
+   ],
+   "bytes": 37582964,
+   "sizeDifference": 0.0021506942986015687
+  },
+  {
+   "video": "j99uPnmEtXo",
+   "pair": "y4k_j99uPnmEtXo_w70",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/j99uPnmEtXo/j99uPnmEtXo_sdr_w70_10s.mp4",
+   "format": "315",
+   "startSeconds": 102.0,
+   "deletedBytes": 31922347,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     102.0,
+     31960459
+    ],
+    [
+     96.0,
+     50754486
+    ]
+   ],
+   "bytes": 31960459,
+   "sizeDifference": 0.0011938971780489699
+  }
+ ]
+}

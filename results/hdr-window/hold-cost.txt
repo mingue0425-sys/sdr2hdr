@@ -1,0 +1,12 @@
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v5, gain guidance: off, area highlights: 0.0, broad surface sdr: 0.0, midtone anchor: off, sdr transfer: preset, chroma expansion: 1.0, youtube trim: 0.0/0.0, warmup: 30, measured: 300
+GPU p50: 2.672 ms
+GPU p95: 3.352 ms
+CPU submission p50: 0.017 ms
+size: 3840x2160, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v5, gain guidance: off, area highlights: 0.0, broad surface sdr: 1.0, midtone anchor: on, sdr transfer: preset, chroma expansion: 1.0, youtube trim: 0.0/0.0, warmup: 30, measured: 300
+GPU p50: 2.884 ms
+GPU p95: 3.681 ms
+CPU submission p50: 0.021 ms
+size: 2560x1664, mode: EDR, precision: NV12 8-bit, chroma: nearest, preset: calibrated-v7-youtube, gain guidance: off, area highlights: 1.0, broad surface sdr: 1.0, midtone anchor: on, sdr transfer: youtube-hlg-v2, chroma expansion: 1.0, youtube trim: 0.043879293/0.9281699, warmup: 30, measured: 300
+GPU p50: 1.891 ms
+GPU p95: 2.520 ms
+CPU submission p50: 0.023 ms

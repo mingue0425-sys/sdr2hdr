@@ -29,7 +29,12 @@ final class SDRTransferInterpretationTests: XCTestCase {
             HDRSDRTransferInterpretation.youtubeHLGDerivedInverseLuminanceGain.rawValue,
             "youtube-hlg-sdr-inverse-17knot-lumgain-v2"
         )
-        XCTAssertEqual(HDRSDRTransferInterpretation.allCases.count, 5)
+        XCTAssertEqual(
+            HDRSDRTransferInterpretation.bt709InverseOETFShadowToe.rawValue,
+            "bt709-inverse-oetf-shadow-toe-0.50-0.10-0.55-v1"
+        )
+        XCTAssertEqual(HDRSDRTransferInterpretation.bt709InverseOETFShadowToe.cliName, "bt709-toe")
+        XCTAssertEqual(HDRSDRTransferInterpretation.allCases.count, 6)
         for policy in HDRSDRTransferInterpretation.allCases {
             XCTAssertEqual(HDRSDRTransferInterpretation(rawValue: policy.rawValue), policy)
             XCTAssertEqual(HDRSDRTransferInterpretation(cliName: policy.cliName), policy)
@@ -83,6 +88,33 @@ final class SDRTransferInterpretationTests: XCTestCase {
             previous = value
         }
         XCTAssertEqual(HDRTransferFunction.bt709.interpreted(by: .bt709ToeBT1886MidBlend), .bt709ToeBT1886Blend)
+    }
+
+    /// Independent anchors: half the inverse OETF up to code 0.10, exactly the
+    /// inverse OETF from code 0.55, strictly increasing everywhere above 0.
+    func testShadowToeAnchorsAndMonotonicity() {
+        for signal: Float in [0, 0.01, 0.05, 0.081, 0.10] {
+            XCTAssertEqual(HDRColorMath.inverseBT709ShadowToe(signal), 0.5 * HDRColorMath.inverseBT709(signal), accuracy: 1e-7)
+        }
+        for signal: Float in [0.55, 0.7, 0.9, 1] {
+            XCTAssertEqual(HDRColorMath.inverseBT709ShadowToe(signal), HDRColorMath.inverseBT709(signal), accuracy: 1e-7)
+        }
+        // Measured shape on the Tune cinema pairs at code 0.275 is 0.55-0.70.
+        let ratio = HDRColorMath.inverseBT709ShadowToe(0.275) / HDRColorMath.inverseBT709(0.275)
+        XCTAssertEqual(ratio, 0.668, accuracy: 0.005)
+        var previous = HDRColorMath.inverseBT709ShadowToe(0)
+        var signal: Float = 0
+        while signal < 1 {
+            signal += 0.0005
+            let value = HDRColorMath.inverseBT709ShadowToe(signal)
+            XCTAssertGreaterThan(value, previous, "signal=\(signal)")
+            previous = value
+        }
+        XCTAssertEqual(HDRColorMath.inverseBT709ShadowToe(-0.1), 0)
+        XCTAssertEqual(HDRColorMath.inverseTransfer(0.05, function: .bt709ShadowToe),
+                       0.5 * HDRColorMath.inverseBT709(0.05), accuracy: 1e-7)
+        XCTAssertEqual(HDRTransferFunction.bt709.interpreted(by: .bt709InverseOETFShadowToe), .bt709ShadowToe)
+        XCTAssertEqual(HDRTransferFunction.sRGB.interpreted(by: .bt709InverseOETFShadowToe), .sRGB)
     }
 
     func testInterpretationOnlyRewritesBT709TaggedSignals() {
@@ -152,6 +184,7 @@ final class SDRTransferInterpretationTests: XCTestCase {
                 switch policy {
                 case .bt1886DisplayReferred: expected = pow(signal, 2.4)
                 case .bt709ToeBT1886MidBlend: expected = HDRColorMath.inverseBT709ToeBT1886Blend(signal)
+                case .bt709InverseOETFShadowToe: expected = HDRColorMath.inverseBT709ShadowToe(signal)
                 case .bt709InverseOETFSceneLinear: expected = HDRColorMath.inverseBT709(signal)
                 case .youtubeHLGDerivedInverse, .youtubeHLGDerivedInverseLuminanceGain:
                     expected = HDRColorMath.inverseYouTubeHLGDerived(signal)

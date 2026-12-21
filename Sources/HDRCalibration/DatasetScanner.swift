@@ -3,7 +3,7 @@ import Foundation
 public enum DatasetScanner {
     public static func scan(manifestURL: URL) async throws -> DatasetReport {
         let manifest = try PairManifest.load(from: manifestURL)
-        try SplitManager.validate(manifest)
+        try SplitManager.validate(manifest, manifestURL: manifestURL)
         var validations: [PairValidation] = []
         validations.reserveCapacity(manifest.pairs.count)
         for record in manifest.pairs {

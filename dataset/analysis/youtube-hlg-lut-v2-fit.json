@@ -1,0 +1,137 @@
+{
+ "version": "youtube-hlg-lut-v2-fit",
+ "split": "tune",
+ "uploads": [
+  "0CERqxxRtfk",
+  "1XBSMop4F4E",
+  "1XKFyoQHFbw",
+  "2yChdcmnMjI",
+  "4I4X0VjUeOw",
+  "5nlao6CYwNg",
+  "7QXvVPpMtAU",
+  "8szlB4fjWBc",
+  "9AUdaAiXoXA",
+  "9rmtaiUXvUU",
+  "FSNu3wW0vsk",
+  "NGexPyAJgMA",
+  "OeDWcncRfwc",
+  "Ozi4u1URmYY",
+  "QIVkHVAEoXA",
+  "S05vF2gMZaQ",
+  "WSMX4_qI_Hg",
+  "a2RiqFAohlo",
+  "aAmajD-DzTY",
+  "bQ3IxbavILA",
+  "c2S1Oe7e3bg",
+  "fPWoqFuf6OI",
+  "j99uPnmEtXo",
+  "jIv-ebTYGrU",
+  "ny5foKuN0c0",
+  "oKLGob5kZDY",
+  "pxMhfO-0VXk",
+  "rjQX-XKilF8",
+  "uNMiKwHot0I",
+  "xWyeg5qYL2I",
+  "zWpnFNYlggE"
+ ],
+ "excluded": [
+  "Qqzzn4q-MXg"
+ ],
+ "failed": [
+  "Qqzzn4q-MXg"
+ ],
+ "pairQualitySHA256": "52caae0c05d22e6e38d1948b7d4eedc410b6336c2a2f7b5ae6e0f6e02fd98e06",
+ "folds": 31,
+ "unconstrainedRecorded": {
+  "value": 5.376,
+  "tolerance": 0.005,
+  "reproduced": true,
+  "source": "v10-joint-table-v1.json rows.\"row7 | c L1 P3 clip\", 31 scored"
+ },
+ "unconstrained": 5.375935108459389,
+ "constraint1": {
+  "variant": "tetra",
+  "colour": 5.363585148767977,
+  "rise": -0.01234995969141206,
+  "accepted": true,
+  "tetraRise": -0.01234995969141206,
+  "limit": 0.06,
+  "greyRamp": "1024-step grey ramp < 0.01 dE ITP: verified by check on the final record"
+ },
+ "constraint2": {
+  "cap": 30.0,
+  "costPercent": 0.10106476255446764,
+  "accepted": true,
+  "limitPercent": 1.0,
+  "variant": "tetra_cap30"
+ },
+ "constraint4": {
+  "chroma709": 7.238533894274523,
+  "scaleICtCp": 6.2451608396341625,
+  "offsets": 5.368432215752364,
+  "offsetsVariant": "tetra_cap30",
+  "gainOverChroma709": {
+   "scale": 0.13723401301278582,
+   "offsets": 0.25835365363162244
+  },
+  "accepted": {
+   "scale": true,
+   "offsets": true
+  },
+  "gainMin": {
+   "offsets": 0.128,
+   "scale": 0.076
+  },
+  "tone": 0.95,
+  "level": 6.8148537
+ },
+ "forms": {
+  "lut-v2-709": {
+   "carried": true,
+   "reason": "rival (i), always carried"
+  },
+  "lut-v2-scale": {
+   "carried": true,
+   "reason": "constraint 4: gain over (i) through the curve 0.1372 >= 0.076"
+  },
+  "lut-v2-offsets": {
+   "carried": true,
+   "reason": "constraint 4 (tetra_cap30): gain over (i) through the curve 0.2584 >= 0.128"
+  }
+ },
+ "offsetBlend": "tetrahedral",
+ "cap": 30.0,
+ "heldOut": {
+  "luminance": 0.07480198998464746,
+  "colour": {
+   "chroma709": 7.240350654245396,
+   "scale": 6.244766295507111,
+   "tetra": 5.363585148767977,
+   "tetra_cap30": 5.369005843362986,
+   "unconstrained": 5.375935108459389
+  },
+  "lumOut": {
+   "chroma709": 0.07480188509462317,
+   "scale": 0.07480199044091679,
+   "tetra": 0.07480199044091679,
+   "tetra_cap30": 0.07480199044091679,
+   "unconstrained": 0.07480199044091679
+  },
+  "curveColour": {
+   "chroma709": 7.238533894274523,
+   "scale": 6.2451608396341625,
+   "tetra": 5.3626683359549485,
+   "tetra_cap30": 5.368432215752364,
+   "unconstrained": 5.374984809294791
+  }
+ },
+ "units": {
+  "colour": "720 |(dT, dP)| (dE ITP colour part) of output vs master, code luma > 0.03, per upload then mean over the sound folds",
+  "luminance": "mean |t - 0.95 L - level| (v10_table_refit), level from the fold's training"
+ },
+ "curve": {
+  "tone": 0.95,
+  "level": 6.8148537,
+  "state": "each frame's steady state (v10_colour.load)"
+ }
+}

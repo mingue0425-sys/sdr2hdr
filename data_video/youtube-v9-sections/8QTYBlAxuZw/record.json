@@ -1,0 +1,99 @@
+{
+ "video": "8QTYBlAxuZw",
+ "channel": "MoneyAnd",
+ "title": "Twice - Feel Special (LIVE BAND) 4K FANCAM | ‘READY TO BE’ TOUR - CHICAGO 06.28.2023",
+ "uploadDate": "20230727",
+ "durationSeconds": 212.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=8QTYBlAxuZw",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 42.4,
+   "sectionStartSeconds": 36.4,
+   "hdrKeyframes": [
+    35.586,
+    40.67,
+    45.754,
+    50.838
+   ],
+   "sdrKeyframes": [
+    35.586,
+    40.67,
+    45.754,
+    50.838
+   ],
+   "hdrStartSeconds": 40.67,
+   "sdrStartSeconds": 40.67,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "8QTYBlAxuZw_hdr_w20_10s.mp4",
+    "sdr": "8QTYBlAxuZw_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 84.8,
+   "sectionStartSeconds": 78.8,
+   "hdrKeyframes": [
+    76.257,
+    77.829,
+    79.685,
+    80.622,
+    81.09,
+    81.341,
+    81.525,
+    83.298,
+    83.749,
+    84.184,
+    86.14,
+    86.424,
+    86.742,
+    87.193,
+    91.508,
+    96.592
+   ],
+   "sdrKeyframes": [
+    76.257,
+    81.341,
+    86.424,
+    91.508,
+    96.592
+   ],
+   "hdrStartSeconds": 81.341,
+   "sdrStartSeconds": 81.341,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "8QTYBlAxuZw_hdr_w40_10s.mp4",
+    "sdr": "8QTYBlAxuZw_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 148.4,
+   "sectionStartSeconds": 142.4,
+   "hdrKeyframes": [
+    142.346,
+    147.43,
+    152.513,
+    157.597
+   ],
+   "sdrKeyframes": [
+    142.346,
+    147.43,
+    152.513,
+    157.597
+   ],
+   "hdrStartSeconds": 147.43,
+   "sdrStartSeconds": 147.43,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "8QTYBlAxuZw_hdr_w70_10s.mp4",
+    "sdr": "8QTYBlAxuZw_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

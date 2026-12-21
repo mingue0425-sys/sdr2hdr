@@ -1,0 +1,99 @@
+{
+ "video": "bdJbJBopu_U",
+ "channel": "kimbilly",
+ "title": "[4K HDR] IVE(아이브), I AM - 261018 NOL FESTIVAL: K-POP STAGE Day 2",
+ "uploadDate": "20261018",
+ "durationSeconds": 193.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=bdJbJBopu_U",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 38.6,
+   "sectionStartSeconds": 32.6,
+   "hdrKeyframes": [
+    28.529,
+    34.268,
+    39.973,
+    45.545,
+    45.712
+   ],
+   "sdrKeyframes": [
+    28.529,
+    32.032,
+    34.268,
+    39.974,
+    42.276,
+    45.713,
+    50.284
+   ],
+   "hdrStartSeconds": 34.268,
+   "sdrStartSeconds": 34.268,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "bdJbJBopu_U_hdr_w20_10s.mp4",
+    "sdr": "bdJbJBopu_U_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 77.2,
+   "sectionStartSeconds": 71.2,
+   "hdrKeyframes": [
+    68.569,
+    72.89,
+    74.274,
+    79.98,
+    84.034,
+    85.719
+   ],
+   "sdrKeyframes": [
+    68.569,
+    74.275,
+    76.577,
+    79.98,
+    84.585,
+    85.719
+   ],
+   "hdrStartSeconds": 74.274,
+   "sdrStartSeconds": 74.275,
+   "sdrMinusHDRStartSeconds": 0.001,
+   "files": {
+    "hdr": "bdJbJBopu_U_hdr_w40_10s.mp4",
+    "sdr": "bdJbJBopu_U_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 135.1,
+   "sectionStartSeconds": 129.1,
+   "hdrKeyframes": [
+    125.592,
+    126.176,
+    126.276,
+    131.298,
+    137.004,
+    142.709
+   ],
+   "sdrKeyframes": [
+    125.592,
+    126.827,
+    131.298,
+    134.835,
+    137.004,
+    142.71,
+    145.012
+   ],
+   "hdrStartSeconds": 131.298,
+   "sdrStartSeconds": 131.298,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "bdJbJBopu_U_hdr_w70_10s.mp4",
+    "sdr": "bdJbJBopu_U_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

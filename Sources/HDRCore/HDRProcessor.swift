@@ -99,6 +99,12 @@ private final class OutputTexturePool: @unchecked Sendable {
         let texture: MTLTexture
         var inFlight: Bool
         var temporalBuffer: MTLBuffer? = nil
+        /// Ping-pong pair for the bright-area mask (area-aware highlights).
+        var areaMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
+        /// Ping-pong pair for the broad-surface mask (HDRWindow).
+        var broadMaskTextures: (a: MTLTexture, b: MTLTexture)? = nil
+        /// SDR luma deblock atlas and corners, sized to the input Y plane.
+        var deblockTextures: DeblockTextures? = nil
     }
 
     private let device: MTLDevice
@@ -162,6 +168,60 @@ private final class OutputTexturePool: @unchecked Sendable {
             // resolutions still retained by a caller or an in-flight command.
             entries[index].temporalBuffer = buffer
             return buffer
+        }
+    }
+
+    /// The lease's two bright-area mask textures, created on first use. They
+    /// share the output slot's lifetime, so frames in flight never share a
+    /// mask and a resolution change brings new ones with the new slot.
+    func areaMaskTextures(for leaseID: Int, width: Int, height: Int) throws -> (a: MTLTexture, b: MTLTexture) {
+        try maskTextures(for: leaseID, width: width, height: height, slot: \.areaMaskTextures)
+    }
+
+    /// The lease's two broad-surface mask textures, with the same lifetime
+    /// rules as `areaMaskTextures`.
+    func broadMaskTextures(for leaseID: Int, width: Int, height: Int) throws -> (a: MTLTexture, b: MTLTexture) {
+        try maskTextures(for: leaseID, width: width, height: height, slot: \.broadMaskTextures)
+    }
+
+    /// The lease's deblock textures for an input of this size. A new input
+    /// size (1440p -> 2160p) makes new ones, so a stale atlas is never read.
+    func deblockTextures(for leaseID: Int, width: Int, height: Int) throws -> DeblockTextures {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let textures = entries[index].deblockTextures, textures.width == width, textures.height == height {
+                return textures
+            }
+            guard let textures = DeblockLayout.makeTextures(device: device, width: width, height: height) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            entries[index].deblockTextures = textures
+            return textures
+        }
+    }
+
+    private func maskTextures(
+        for leaseID: Int, width: Int, height: Int, slot: WritableKeyPath<Entry, (a: MTLTexture, b: MTLTexture)?>
+    ) throws -> (a: MTLTexture, b: MTLTexture) {
+        try lock.withLock {
+            guard let index = entries.firstIndex(where: { $0.id == leaseID && $0.inFlight }) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            if let textures = entries[index][keyPath: slot] { return textures }
+            let size = HDRReference.highlightAreaMaskSize(width: width, height: height)
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .r16Float, width: size.width, height: size.height, mipmapped: false
+            )
+            descriptor.usage = [.shaderRead, .shaderWrite]
+            descriptor.storageMode = .private
+            guard let a = device.makeTexture(descriptor: descriptor),
+                  let b = device.makeTexture(descriptor: descriptor) else {
+                throw HDRProcessorError.outputTextureCreationFailed
+            }
+            entries[index][keyPath: slot] = (a, b)
+            return (a, b)
         }
     }
 
@@ -411,6 +471,7 @@ final class HDRAdaptiveStateStore: @unchecked Sendable {
         statistics: HDRSceneStatistics,
         averageLuminance: Float,
         stability: Float,
+        shadowStability: Float? = nil,
         sequence: UInt64,
         generation: UInt64,
         timestampSeconds: Double?,
@@ -446,11 +507,12 @@ final class HDRAdaptiveStateStore: @unchecked Sendable {
             }
 
             if sceneRelativeEnabled {
+                let effectiveShadowStability = shadowStability ?? stability
                 let previousSceneSequence = candidate.scene.shadowSequence
                 let sceneCut = candidate.scene.updateAutomaticStatistics(
                     statistics,
                     averageLuminance: averageLuminance,
-                    stability: stability,
+                    stability: effectiveShadowStability,
                     sequence: sequence,
                     timestampSeconds: timestampSeconds
                 )
@@ -677,6 +739,11 @@ public final class HDRProcessor {
     private let context: MetalContext
     private let outputPool: OutputTexturePool
     private let stateLock = NSLock()
+    private let midtoneScaleLock = NSLock()
+    private var lastMidtoneScaleStorage: Float = 1
+    /// The midtone scale (`HDRConfiguration.sdrMidtoneAnchor`) encoded into
+    /// the latest frame; 1 when the setting is off or before the first frame.
+    public var lastSDRMidtoneScale: Float { midtoneScaleLock.withLock { lastMidtoneScaleStorage } }
     private var currentConfiguration: HDRConfiguration
     private let adaptiveState = HDRAdaptiveStateStore()
     private let debugStore = DebugStatisticsStore()
@@ -685,6 +752,7 @@ public final class HDRProcessor {
     /// gather path. Both must produce bit-identical output.
     internal var gainGuidanceReferencePathEnabled = false
     private var debugPresetLabel = "configuration"
+    private var deblockAllowedStorage = true
     private var configurationGenerationStorage: UInt64 = 0
     private var automaticTemporalEnabled = true
     private var temporalSubmissionSequenceStorage: UInt64 = 0
@@ -731,6 +799,94 @@ public final class HDRProcessor {
         set { stateLock.withLock { debugPresetLabel = newValue } }
     }
 
+    private let temporalDeblockLock = NSLock()
+    private var temporalDeblockEngine: TemporalDeblockEngine?
+    private var temporalDeblockLastTimestamp: Double?
+    private var temporalDeblockLastDelta: Double?
+    private var temporalDeblockLast: (frame: TemporalDeblockEngine.Frame, width: Int, height: Int)?
+
+    /// Also write the temporal deblock's luma to a texture each frame (`lastTemporalDeblock.output`), for studies.
+    /// Playback leaves it off: the main kernel computes the deblocked luma itself.
+    public var recordsTemporalDeblockOutput: Bool {
+        get { temporalDeblockLock.withLock { temporalDeblockRecordsOutput } }
+        set { temporalDeblockLock.withLock { temporalDeblockRecordsOutput = newValue } }
+    }
+    private var temporalDeblockRecordsOutput = false
+
+    /// Probe only (HDRSample --whole-frame --passes): GPU time per pass. The temporal deblock puts every pass in its
+    /// own compute encoder and the main encoder is timed as one pass. Set before the first frame; nil in playback.
+    public var passTimer: GPUPassTimer? {
+        get { temporalDeblockLock.withLock { passTimerStorage } }
+        set { temporalDeblockLock.withLock { passTimerStorage = newValue } }
+    }
+    private var passTimerStorage: GPUPassTimer?
+
+    /// Probe only: the temporal deblock's pipelines with the threadgroup size dispatchThreads gives them.
+    public var temporalDeblockThreadgroups: [String] {
+        temporalDeblockLock.withLock {
+            temporalDeblockEngine?.pipelineThreadgroups().map {
+                "\($0.name) \($0.threadgroup) (execution width \($0.executionWidth), max \($0.maxThreads))"
+            } ?? []
+        }
+    }
+
+    /// The last frame of the temporal deblock (`sdrDeblockTemporal`): its deblocked luma (r32Float, 8-bit codes,
+    /// -1 where it did not act; only with `recordsTemporalDeblockOutput`) and what it decided. Read it only after
+    /// that frame's command buffer completed.
+    public var lastTemporalDeblock: (output: MTLTexture?, frame: HDRTemporalDeblockFrame)? {
+        temporalDeblockLock.withLock {
+            temporalDeblockLast.map { last in
+                let d = TemporalDeblockEngine.decisions(last.frame, width: last.width, height: last.height)
+                return (last.frame.output, HDRTemporalDeblockFrame(
+                    path: d.path, cut: d.cut, restart: d.restart, globalShift: d.globalShift, movedShare: d.movedShare,
+                    resetShare: d.resetShare, noiseMedian: d.noiseMedian, resetCellShare: d.resetCellShare,
+                    levelCellShare: d.levelCellShare, encodeMilliseconds: d.encodeMilliseconds))
+            }
+        }
+    }
+
+    /// GPU memory the temporal deblock holds (0 until it first runs).
+    public var temporalDeblockAllocatedBytes: Int {
+        temporalDeblockLock.withLock { temporalDeblockEngine?.allocatedBytes ?? 0 }
+    }
+
+    /// Encodes the temporal deblock of this frame's Y plane into the frame's command buffer (no GPU wait).
+    /// Restarts at the first frame, a size change, and a timestamp that goes back or jumps by more than 1.5 of the
+    /// last frame interval (a seek).
+    private func encodeTemporalDeblock(y: MTLTexture, timestamp: CMTime?, configuration: HDRConfiguration,
+                                       commandBuffer: MTLCommandBuffer) throws -> TemporalDeblockEngine.Frame {
+        try temporalDeblockLock.withLock {
+            if temporalDeblockEngine == nil {
+                temporalDeblockEngine = try TemporalDeblockEngine(context: context, kernels: try context.kernels(youtubeTrim: false))
+            }
+            var restart = false
+            let seconds = timestamp?.isNumeric == true ? timestamp?.seconds : nil
+            if let seconds, let last = temporalDeblockLastTimestamp {
+                let delta = seconds - last
+                if delta <= 0 || (temporalDeblockLastDelta.map { delta > 1.5 * $0 } ?? false) {
+                    restart = true
+                    temporalDeblockLastDelta = nil
+                } else {
+                    temporalDeblockLastDelta = delta
+                }
+            }
+            temporalDeblockLastTimestamp = seconds
+            temporalDeblockEngine!.passTimer = passTimerStorage
+            let frame = try temporalDeblockEngine!.encode(y: y, restart: restart, configuration: configuration,
+                                                          commandBuffer: commandBuffer, writeOutput: temporalDeblockRecordsOutput)
+            temporalDeblockLast = (frame, y.width, y.height)
+            return frame
+        }
+    }
+
+    /// False turns the SDR luma deblock off whatever the configuration says.
+    /// For inputs that were re-encoded before playback (AV1, or VP9 without
+    /// a decoder): their block grid is the re-encoder's, not the source's.
+    public var sdrDeblockAllowed: Bool {
+        get { stateLock.withLock { deblockAllowedStorage } }
+        set { stateLock.withLock { deblockAllowedStorage = newValue } }
+    }
+
     /// Enables the 16x9 asynchronous source-luminance estimator. It adds 144
     /// texture reads and no CPU/GPU wait; completion updates the next frame's
     /// temporal adaptation. Offline calibration enables the same estimator
@@ -744,6 +900,26 @@ public final class HDRProcessor {
                 advanceTemporalGenerationLocked(resetTemporal: false, resetScene: false)
             }
         }
+    }
+
+    /// Offline calibration only. When set, the main transform runs only at
+    /// the grid points `min(g * size / grid, size - 1)` and writes them into
+    /// `texture` (grid-sized, rgba16Float, shader-writable). Mask passes and
+    /// the temporal estimator run exactly as before; the frame's own output
+    /// texture is not written. Ignored while debug instrumentation is on or
+    /// when the sampled kernels are missing from the library.
+    public struct SampledOutput {
+        public let texture: MTLTexture
+        public init(texture: MTLTexture) {
+            self.texture = texture
+        }
+    }
+
+    private var sampledOutputStorage: SampledOutput?
+
+    public var sampledOutput: SampledOutput? {
+        get { stateLock.withLock { sampledOutputStorage } }
+        set { stateLock.withLock { sampledOutputStorage = newValue } }
     }
 
     /// Prepares the reusable RGBA16Float output ring for a known stream size.
@@ -798,12 +974,33 @@ public final class HDRProcessor {
         self.device = device
         self.context = try MetalContext(device: device, commandQueue: commandQueue)
         self.outputPool = OutputTexturePool(device: device)
+        try prepareKernels(for: currentConfiguration)
     }
 
-    /// Update parameters without rebuilding Metal libraries or pipeline state.
+    /// Whether the kernels with the YouTube decode trim have been built
+    /// (`MetalContext.kernels(youtubeTrim:)`).
+    internal var trimKernelsLoaded: Bool { context.trimKernelsLoaded }
+
+    /// Whether the trim kernels reading `table` have been built (one set per
+    /// table; v2's colour-step tables carry the colour step too).
+    internal func trimKernelsLoaded(table: HDRYouTubeTrimTable) -> Bool { context.trimKernelsLoaded(table: table) }
+
+    /// Builds the trim kernels for the configuration's table here, off the
+    /// frame path, for a configuration whose trim can be effective. A frame
+    /// that needs them first builds them itself.
+    private func prepareKernels(for configuration: HDRConfiguration) throws {
+        guard configuration.youtubeToneTrim > 0 || configuration.youtubeChromaTrim > 0,
+              configuration.sdrTransferInterpretation == .youtubeHLGDerivedInverseLuminanceGain else { return }
+        _ = try context.kernels(youtubeTrim: true, table: configuration.youtubeTrimTable)
+    }
+
+    /// Update parameters without rebuilding the Metal library. The first
+    /// configuration with an effective YouTube decode trim builds the trim
+    /// kernels, once.
     public func update(configuration: HDRConfiguration) throws {
         do {
             let validated = try configuration.validated()
+            try prepareKernels(for: validated)
             stateLock.withLock {
                 currentConfiguration = validated
                 configurationGenerationStorage &+= 1
@@ -989,6 +1186,7 @@ public final class HDRProcessor {
             configuration: HDRConfiguration,
             debugEnabled: Bool,
             diagnosticPresetLabel: String,
+            deblockAllowed: Bool,
             configurationGeneration: UInt64,
             temporalSubmission: (
                 sequence: UInt64,
@@ -1024,6 +1222,7 @@ public final class HDRProcessor {
                 currentConfiguration,
                 self.debugEnabled,
                 self.debugPresetLabel,
+                self.deblockAllowedStorage,
                 self.configurationGenerationStorage,
                 submission,
                 adaptiveSnapshot.temporal,
@@ -1037,7 +1236,10 @@ public final class HDRProcessor {
                 "lastGPUCompletedSequence=\(self.adaptiveState.lastGPUCompletedSequence) " +
                 "lastAdaptiveCommittedSequence=\(self.adaptiveState.lastAdaptiveCommittedSequence)"
         )
-        let configuration = processState.configuration
+        var configuration = processState.configuration
+        if !processState.deblockAllowed {
+            configuration.sdrDeblockStrength = 0
+        }
         let debugEnabled = processState.debugEnabled
         let diagnosticPresetLabel = processState.diagnosticPresetLabel
         let configurationGeneration = processState.configurationGeneration
@@ -1144,35 +1346,74 @@ public final class HDRProcessor {
         }
 
         let isYUV = inputTextures.pixelFormat.isYUV
+        // Kernels with the YouTube decode trim (and, for youtube-hlg-lut-v2's
+        // forms (ii) and (iii), the colour step after the curve) compiled in
+        // only when this frame's trim is effective; every other frame runs
+        // code without either.
+        let youtubeTrim = configuration.effectiveYouTubeTrim(
+            for: resolvedColor.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation))
+        let kernels = try context.kernels(youtubeTrim: youtubeTrim.tone > 0 || youtubeTrim.chroma > 0,
+                                          table: configuration.youtubeTrimTable)
         let pipeline: MTLComputePipelineState
         if debugEnabled {
             switch inputTextures.pixelFormat {
             case .nv12VideoRange, .nv12FullRange:
-                pipeline = context.nv12DebugPipeline
+                pipeline = kernels.nv12DebugPipeline
             case .p010VideoRange, .p010FullRange:
-                pipeline = context.p010DebugPipeline
+                pipeline = kernels.p010DebugPipeline
             case .bgra8:
-                pipeline = context.bgraDebugPipeline
+                pipeline = kernels.bgraDebugPipeline
             }
         } else if configuration.gainGuidance.isEnabled {
             switch inputTextures.pixelFormat {
             case .nv12VideoRange, .nv12FullRange:
-                pipeline = context.nv12GuidedPipeline
+                pipeline = kernels.nv12GuidedPipeline
             case .p010VideoRange, .p010FullRange:
-                pipeline = context.p010GuidedPipeline
+                pipeline = kernels.p010GuidedPipeline
             case .bgra8:
-                pipeline = context.bgraGuidedPipeline
+                pipeline = kernels.bgraGuidedPipeline
             }
         } else {
             switch inputTextures.pixelFormat {
             case .nv12VideoRange, .nv12FullRange:
-                pipeline = context.nv12Pipeline
+                pipeline = kernels.nv12Pipeline
             case .p010VideoRange, .p010FullRange:
-                pipeline = context.p010Pipeline
+                pipeline = kernels.p010Pipeline
             case .bgra8:
-                pipeline = context.bgraPipeline
+                pipeline = kernels.bgraPipeline
             }
         }
+        let requestedSampledOutput = sampledOutput
+        let sampledTarget: (pipeline: MTLComputePipelineState, texture: MTLTexture)?
+        if !debugEnabled, let sampled = requestedSampledOutput {
+            let sampledPipeline: MTLComputePipelineState?
+            switch (inputTextures.pixelFormat, configuration.gainGuidance.isEnabled) {
+            case (.nv12VideoRange, false), (.nv12FullRange, false):
+                sampledPipeline = kernels.nv12SampledPipeline
+            case (.p010VideoRange, false), (.p010FullRange, false):
+                sampledPipeline = kernels.p010SampledPipeline
+            case (.bgra8, false):
+                sampledPipeline = kernels.bgraSampledPipeline
+            case (.nv12VideoRange, true), (.nv12FullRange, true):
+                sampledPipeline = kernels.nv12GuidedSampledPipeline
+            case (.p010VideoRange, true), (.p010FullRange, true):
+                sampledPipeline = kernels.p010GuidedSampledPipeline
+            case (.bgra8, true):
+                sampledPipeline = kernels.bgraGuidedSampledPipeline
+            }
+            sampledTarget = sampledPipeline.map { ($0, sampled.texture) }
+        } else {
+            sampledTarget = nil
+        }
+        // A caller that asked for grid points must never read a frame that
+        // was rendered elsewhere, so a missing kernel (or debug mode) fails.
+        if requestedSampledOutput != nil, sampledTarget == nil {
+            throw HDRProcessorError.shaderFunctionMissing("sample-only main kernel (unavailable, or debug instrumentation is on)")
+        }
+        let denseStatisticsGrid: SIMD2<UInt32>? = configuration.sceneStatisticsGridWidth > 16
+            ? SIMD2(UInt32(configuration.sceneStatisticsGridWidth),
+                    UInt32(configuration.sceneStatisticsGridWidth * 9 / 16))
+            : nil
         writeHDRMultiFlightDeepProgress("parameter-build-start frame=\(progressFrame)")
         let parameterSnapshot = makeShaderParameters(
             configuration: configuration,
@@ -1254,19 +1495,110 @@ public final class HDRProcessor {
             temporalEstimateBuffer = nil
         }
 
+        // Area-aware highlights and perceptual small-specular detection share
+        // the bright-area mask; allocate ahead of the encoder.
+        let areaMask = (configuration.highlightAreaAwareness > 0 || configuration.perceptualImpact > 0)
+            ? try outputPool.areaMaskTextures(for: lease.id, width: width, height: height)
+            : nil
+        let broadMask = configuration.broadSurfaceSDR > 0
+            ? try outputPool.broadMaskTextures(for: lease.id, width: width, height: height)
+            : nil
+        // SDR luma deblock: 8-bit NV12 only, on the decoded frame's own grid.
+        let deblock: (y: MTLTexture, textures: DeblockTextures)?
+        var temporalDeblockFrame: TemporalDeblockEngine.Frame?
+        switch inputTextures.pixelFormat {
+        case .nv12VideoRange, .nv12FullRange:
+            if configuration.sdrDeblockStrength > 0, configuration.sdrDeblockTemporal, let y = inputTextures.y {
+                // The temporal deblock is encoded ahead of the main encoder in the same command buffer.
+                temporalDeblockFrame = try encodeTemporalDeblock(y: y, timestamp: timestamp, configuration: configuration,
+                                                                  commandBuffer: metalCommandBuffer)
+                parameters.sdrDeblockTemporal = 1
+                deblock = nil
+            } else if configuration.sdrDeblockStrength > 0, let y = inputTextures.y {
+                deblock = (y, try outputPool.deblockTextures(for: lease.id, width: y.width, height: y.height))
+            } else {
+                deblock = nil
+            }
+        default:
+            deblock = nil
+        }
+
         writeHDRMultiFlightDeepProgress("compute-encoder-start frame=\(progressFrame)")
-        guard let encoder = metalCommandBuffer.makeComputeCommandEncoder() else {
+        let timer = passTimer
+        guard let encoder = timer.map({ metalCommandBuffer.makeComputeCommandEncoder(descriptor: $0.descriptor("main encoder")) })
+                ?? metalCommandBuffer.makeComputeCommandEncoder() else {
             throw HDRProcessorError.commandEncoderCreationFailed
         }
         writeHDRMultiFlightDeepProgress("compute-encoder-created frame=\(progressFrame)")
-        encoder.setComputePipelineState(pipeline)
+        // Coverage -> a, mean a -> b, max b -> a, tent a -> b. The
+        // conversion below samples b. Area-aware and broad-surface masks
+        // differ only in the coverage pass.
+        let maskPasses: [(textures: (a: MTLTexture, b: MTLTexture), coverage: MTLComputePipelineState)] = [
+            areaMask.map { mask -> (textures: (a: MTLTexture, b: MTLTexture), coverage: MTLComputePipelineState) in
+                switch inputTextures.pixelFormat {
+                case .nv12VideoRange, .nv12FullRange: return (mask, kernels.nv12AreaCoveragePipeline)
+                case .p010VideoRange, .p010FullRange: return (mask, kernels.p010AreaCoveragePipeline)
+                case .bgra8: return (mask, kernels.bgraAreaCoveragePipeline)
+                }
+            },
+            broadMask.map { mask -> (textures: (a: MTLTexture, b: MTLTexture), coverage: MTLComputePipelineState) in
+                switch inputTextures.pixelFormat {
+                case .nv12VideoRange, .nv12FullRange: return (mask, kernels.nv12BroadCoveragePipeline)
+                case .p010VideoRange, .p010FullRange: return (mask, kernels.p010BroadCoveragePipeline)
+                case .bgra8: return (mask, kernels.bgraBroadCoveragePipeline)
+                }
+            }
+        ].compactMap { $0 }
+        for (mask, coveragePipeline) in maskPasses {
+            let maskGrid = MTLSize(width: mask.a.width, height: mask.a.height, depth: 1)
+            encoder.setComputePipelineState(coveragePipeline)
+            if isYUV {
+                encoder.setTexture(inputTextures.y, index: 0)
+                encoder.setTexture(inputTextures.uv, index: 1)
+                encoder.setTexture(mask.a, index: 2)
+            } else {
+                encoder.setTexture(inputTextures.bgra, index: 0)
+                encoder.setTexture(mask.a, index: 1)
+            }
+            encoder.setBytes(&parameters, length: MemoryLayout<HDRShaderParameters>.stride, index: 0)
+            encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: coveragePipeline))
+            for (filter, source, destination) in [
+                (context.areaMeanPipeline, mask.a, mask.b),
+                (context.areaMaxPipeline, mask.b, mask.a),
+                (context.areaTentPipeline, mask.a, mask.b)
+            ] {
+                encoder.setComputePipelineState(filter)
+                encoder.setTexture(source, index: 0)
+                encoder.setTexture(destination, index: 1)
+                encoder.dispatchThreads(maskGrid, threadsPerThreadgroup: context.threadgroupSize(for: filter))
+            }
+        }
+        if let deblock {
+            try DeblockLayout.encode(encoder, context: context, kernels: kernels, y: deblock.y,
+                                     textures: deblock.textures, configuration: configuration)
+        }
+        let mainPipeline = sampledTarget?.pipeline ?? pipeline
+        let mainOutputTexture = sampledTarget?.texture ?? lease.texture
+        encoder.setComputePipelineState(mainPipeline)
         if isYUV {
             encoder.setTexture(inputTextures.y, index: 0)
             encoder.setTexture(inputTextures.uv, index: 1)
-            encoder.setTexture(lease.texture, index: 2)
+            encoder.setTexture(mainOutputTexture, index: 2)
+            encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 3)
+            encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 4)
+            // Not read at strength 0 (nv12LumaSignal returns before touching them).
+            // Temporal: the main kernel computes the deblocked luma from the engine's state (A, planes, S and W, held).
+            encoder.setTexture(temporalDeblockFrame?.average ?? deblock?.textures.atlas ?? context.areaPlaceholderTexture, index: 5)
+            encoder.setTexture(temporalDeblockFrame?.plane ?? deblock?.textures.corners ?? context.areaPlaceholderTexture, index: 6)
+            encoder.setTexture(temporalDeblockFrame?.smooth ?? context.temporalPlaceholderTexture, index: 8)
+            encoder.setTexture(temporalDeblockFrame?.held ?? context.temporalPlaceholderTexture, index: 9)
+            encoder.setBuffer(temporalDeblockFrame?.record ?? context.temporalPlaceholderBuffer, offset: 0, index: 4)
+            encoder.setBuffer(temporalDeblockFrame?.confidence ?? context.temporalPlaceholderBuffer, offset: 0, index: 5)
         } else {
             encoder.setTexture(inputTextures.bgra, index: 0)
-            encoder.setTexture(lease.texture, index: 1)
+            encoder.setTexture(mainOutputTexture, index: 1)
+            encoder.setTexture(areaMask?.b ?? context.areaPlaceholderTexture, index: 2)
+            encoder.setTexture(broadMask?.b ?? context.areaPlaceholderTexture, index: 3)
         }
         encoder.setBytes(&parameters, length: MemoryLayout<HDRShaderParameters>.stride, index: 0)
         if let debugBuffers {
@@ -1274,21 +1606,37 @@ public final class HDRProcessor {
             encoder.setBuffer(debugBuffers.histograms, offset: 0, index: 2)
             encoder.setBuffer(debugBuffers.details, offset: 0, index: 3)
         }
-        let threads = context.threadgroupSize(for: pipeline)
+        let threads = context.threadgroupSize(for: mainPipeline)
         encoder.dispatchThreads(
-            MTLSize(width: width, height: height, depth: 1),
+            MTLSize(width: mainOutputTexture.width, height: mainOutputTexture.height, depth: 1),
             threadsPerThreadgroup: threads
         )
 
         if let buffer = temporalEstimateBuffer {
-            let temporalPipeline: MTLComputePipelineState
+            let densePipeline: MTLComputePipelineState?
             switch inputTextures.pixelFormat {
             case .nv12VideoRange, .nv12FullRange:
-                temporalPipeline = context.nv12TemporalPipeline
+                densePipeline = kernels.nv12DenseTemporalPipeline
             case .p010VideoRange, .p010FullRange:
-                temporalPipeline = context.p010TemporalPipeline
+                densePipeline = kernels.p010DenseTemporalPipeline
             case .bgra8:
-                temporalPipeline = context.bgraTemporalPipeline
+                densePipeline = kernels.bgraDenseTemporalPipeline
+            }
+            // A dense grid with its kernel present replaces the 16x9 pass;
+            // otherwise the production estimator runs unchanged.
+            let denseTarget = denseStatisticsGrid.flatMap { grid in densePipeline.map { (grid, $0) } }
+            let temporalPipeline: MTLComputePipelineState
+            if let denseTarget {
+                temporalPipeline = denseTarget.1
+            } else {
+                switch inputTextures.pixelFormat {
+                case .nv12VideoRange, .nv12FullRange:
+                    temporalPipeline = kernels.nv12TemporalPipeline
+                case .p010VideoRange, .p010FullRange:
+                    temporalPipeline = kernels.p010TemporalPipeline
+                case .bgra8:
+                    temporalPipeline = kernels.bgraTemporalPipeline
+                }
             }
             encoder.setComputePipelineState(temporalPipeline)
             if isYUV {
@@ -1303,10 +1651,19 @@ public final class HDRProcessor {
                 index: 0
             )
             encoder.setBuffer(buffer, offset: 0, index: 1)
-            encoder.dispatchThreads(
-                MTLSize(width: 16, height: 9, depth: 1),
-                threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
-            )
+            if let denseTarget {
+                var grid = denseTarget.0
+                encoder.setBytes(&grid, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 2)
+                encoder.dispatchThreads(
+                    MTLSize(width: Int(grid.x), height: Int(grid.y), depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
+                )
+            } else {
+                encoder.dispatchThreads(
+                    MTLSize(width: 16, height: 9, depth: 1),
+                    threadsPerThreadgroup: context.threadgroupSize(for: temporalPipeline)
+                )
+            }
         }
         writeHDRMultiFlightDeepProgress("compute-dispatch-done frame=\(progressFrame)")
         encoder.endEncoding()
@@ -1318,6 +1675,7 @@ public final class HDRProcessor {
         let debugStore = self.debugStore
         let adaptiveState = self.adaptiveState
         let temporalStability = configuration.temporalStability
+        let shadowStability = configuration.perceptualImpact > 0 ? max(temporalStability, 0.965) : temporalStability
         let histogramStrategy = configuration.sceneHistogramStrategy
         let sceneRelativeEnabled = configuration.toneCurveRevision == .sceneRelativeV4 ||
             configuration.toneCurveRevision == .sceneRelativeV6Candidate ||
@@ -1344,6 +1702,7 @@ public final class HDRProcessor {
                             statistics: HDRSceneStatistics(histogram: stats.histogram, strategy: histogramStrategy),
                             averageLuminance: average,
                             stability: temporalStability,
+                            shadowStability: shadowStability,
                             sequence: submission.sequence,
                             generation: submission.generation,
                             timestampSeconds: submission.timestampSeconds,
@@ -1416,6 +1775,21 @@ public final class HDRProcessor {
         diagnosticROI: HDRDiagnosticROI?,
         chromaReconstructionDecision: HDRChromaReconstructionDecision
     ) -> (parameters: HDRShaderParameters, temporalVersion: UInt64, sceneVersion: UInt64) {
+        // Midtone scale (HDRWindow): from the same causal values this frame
+        // encodes; nil statistics when the kernel treats them as not valid.
+        let statisticsValid = (
+            configuration.toneCurveRevision == .sceneRelativeV4 ||
+            configuration.toneCurveRevision == .sceneRelativeV6Candidate ||
+            configuration.toneCurveRevision == .sceneAdaptiveV62Candidate
+        ) && shadowCoordinates.valid
+        let midtoneScale = HDRReference.sdrMidtoneScale(
+            configuration: configuration,
+            transferFunction: color.metadata.transferFunction,
+            inputPrimaries: color.metadata.primaries,
+            temporalAdaptation: temporalSnapshot.adaptation,
+            sceneStatistics: statisticsValid ? shadowCoordinates.statistics : nil
+        )
+        midtoneScaleLock.withLock { lastMidtoneScaleStorage = midtoneScale }
         // Capture the exact causal values encoded into this frame. Temporal
         // and scene statistics come from one atomic adaptive-state snapshot.
         let matrixKind: UInt32
@@ -1451,6 +1825,9 @@ public final class HDRProcessor {
         case .youtubeHLGInverseLuminanceGain:
             transferFunction = 7
             gamma = 1.2
+        case .bt709ShadowToe:
+            transferFunction = 8
+            gamma = 1
         }
         let parameters = HDRShaderParameters(
             yOffset: color.yOffset,
@@ -1515,10 +1892,42 @@ public final class HDRProcessor {
             gainGuidanceMinimumTolerance: configuration.gainGuidance.minimumTolerance,
             skinHighlightProtection: configuration.skinHighlightProtection,
             skinHighlightCeiling: HDRConfiguration.skinHighlightCeiling(
-                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation))
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)),
+            highlightAreaAwareness: configuration.highlightAreaAwareness,
+            chromaExpansion: configuration.effectiveChromaExpansion(
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)),
+            outputLevel: configuration.effectiveOutputLevel(
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)) * midtoneScale,
+            youtubeToneTrim: configuration.effectiveYouTubeTrim(
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).tone,
+            youtubeChromaTrim: configuration.effectiveYouTubeTrim(
+                for: color.metadata.transferFunction.interpreted(by: configuration.sdrTransferInterpretation)).chroma,
+            broadSurfaceSDR: configuration.broadSurfaceSDR,
+            perceptualImpact: configuration.perceptualImpact,
+            sdrDequantizeStrength: configuration.sdrDequantizeStrength,
+            sdrDeblockStrength: configuration.sdrDeblockStrength,
+            sdrDeblockMaxLevel: Int32(configuration.sdrDeblockMaxLevel),
+            sdrDeblockRangeCodes: configuration.sdrDeblockRangeCodes,
+            sdrDeblockClampCodes: configuration.sdrDeblockClampCodes,
+            sdrDeblockGate: configuration.sdrDeblockGradientGate ? 1 : 0
         )
         return (parameters, temporalSnapshot.sequence, shadowCoordinates.sequence)
     }
+}
+
+/// One frame of the temporal deblock, for studies and timing.
+public struct HDRTemporalDeblockFrame: Codable, Equatable, Sendable {
+    public var path: String
+    public var cut: Bool
+    public var restart: Bool
+    public var globalShift: [Int]?
+    public var movedShare: Double
+    public var resetShare: Double
+    public var noiseMedian: Double
+    public var resetCellShare: Double
+    public var levelCellShare: Double
+    /// CPU time to encode the frame; nothing in it waits for the GPU.
+    public var encodeMilliseconds: Double
 }
 
 public struct HDRRuntimeMetrics: Equatable, Sendable {

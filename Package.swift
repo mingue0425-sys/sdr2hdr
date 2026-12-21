@@ -12,7 +12,8 @@ let package = Package(
         .executable(name: "HDRBenchmark", targets: ["HDRBenchmark"]),
         .executable(name: "HDRSample", targets: ["HDRSample"]),
         .executable(name: "HDRPlayer", targets: ["HDRPlayer"]),
-        .executable(name: "HDRCalibrate", targets: ["HDRCalibrate"])
+        .executable(name: "HDRCalibrate", targets: ["HDRCalibrate"]),
+        .executable(name: "HDRWindow", targets: ["HDRWindow"])
     ],
     targets: [
         .target(
@@ -27,7 +28,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "HDRSample",
-            dependencies: ["HDRCore", "HDRPlayerKit"]
+            dependencies: ["HDRCore", "HDRPlayerKit", "HDRCalibration"]
         ),
         .target(
             name: "HDRPlayerKit",
@@ -41,6 +42,14 @@ let package = Package(
             name: "HDRPlayer",
             dependencies: ["HDRPlayerKit"],
             path: "Sources/HDRPlayerCLI"
+        ),
+        .executableTarget(
+            name: "HDRWindow",
+            dependencies: ["HDRCore", "HDRPlayerKit"],
+            path: "Sources/HDRWindow",
+            // AppKit, ScreenCaptureKit and CAMetalDisplayLink callbacks; the
+            // app keeps its state on the main actor.
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "HDRCalibration",

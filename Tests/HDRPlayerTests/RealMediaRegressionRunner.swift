@@ -775,6 +775,7 @@ struct RealMediaRegressionRunner {
         case .linear: return "linear"
         case .bt1886: return "bt1886"
         case .bt709ToeBT1886Blend: return "bt709-toe-bt1886-blend"
+        case .bt709ShadowToe: return "bt709-shadow-toe"
         case .youtubeHLGInverse: return "youtube-hlg-inverse"
         case .youtubeHLGInverseLuminanceGain: return "youtube-hlg-inverse-lumgain"
         }

@@ -1,0 +1,79 @@
+{
+ "crop": [
+  2368,
+  32,
+  1024,
+  576
+ ],
+ "decode": "ffmpeg software decode, NV12 at source size, no scaling, no re-encode",
+ "frameSize": [
+  3840,
+  2160
+ ],
+ "framesPerSecond": 60,
+ "fromSeconds": 1,
+ "input": "/Volumes/game/sdr2hdr/data_video/sky-check/BN5dc3FbY3U/sdr_t60.mkv",
+ "leadInSeconds": 0.5,
+ "preset": "calibrated-v10-youtube",
+ "seconds": 20,
+ "summary": {
+  "off": {
+   "flatGrain": 0.3181941931333688,
+   "flatResidual": 0.9709577811962157,
+   "flatShare": 0.33866898148148084,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.21705039655670802,
+     "onPairs": 25491200,
+     "onShare": 0.3206406132312327,
+     "onSteps": 8173514,
+     "ratio": 1.4772634296821476
+    },
+    "32": {
+     "offShare": 0.22059857116389095,
+     "onPairs": 10509568,
+     "onShare": 0.31151270918081503,
+     "onSteps": 3273864,
+     "ratio": 1.4121247818481133
+    }
+   },
+   "maxAddedStep": 0.9168853759765625,
+   "temporal": 0.07401067625735153,
+   "textureGrain": 0.8423078796898835,
+   "textureLaplacian": 1.4526023989096908,
+   "textureResidual": 12.022919414778153
+  },
+  "source": {
+   "flatGrain": 0.1681896165279797,
+   "flatResidual": 0.4962084733621947,
+   "flatShare": 0.33866898148148084,
+   "frames": 1200,
+   "grid": {
+    "16": {
+     "offShare": 0.18518767069791417,
+     "onPairs": 25491200,
+     "onShare": 0.22721233209892042,
+     "onSteps": 5791915,
+     "ratio": 1.2269301257617664
+    },
+    "32": {
+     "offShare": 0.18677674015065743,
+     "onPairs": 10509568,
+     "onShare": 0.2168965460806762,
+     "onSteps": 2279489,
+     "ratio": 1.1612610109038397
+    }
+   },
+   "temporal": 0.03633043443834459,
+   "textureGrain": 0.35749976964423386,
+   "textureLaplacian": 0.6744559542847217,
+   "textureResidual": 5.037444294974307
+  }
+ },
+ "units": {
+  "off": "BT.2020 output luminance, 10-bit PQ codes (0-1023)",
+  "on": "as off",
+  "source": "8-bit stored luma codes"
+ }
+}

@@ -61,6 +61,11 @@ final class PresentationUpscaler {
     private var key: Key?
     private var failedKeys = Set<Key>()
     private(set) var lastDescription = "upscale: off"
+    /// The input and size of the last encoded upscale, whose result `output` still holds.
+    private weak var lastEncodedInput: MTLTexture?
+    private var lastEncodedKey: Key?
+    /// Upscales encoded so far (repeats of an unchanged frame are not).
+    private(set) var encodeCount = 0
 
     private struct Key: Hashable {
         let inputWidth: Int, inputHeight: Int, outputWidth: Int, outputHeight: Int
@@ -76,17 +81,22 @@ final class PresentationUpscaler {
     }
 
     /// Encodes the upscale and returns the larger texture, or nil to present
-    /// `texture` as is.
+    /// `texture` as is. With `contentUnchanged` (the caller has not written
+    /// `texture` since it last passed it here), the previous output is
+    /// returned without encoding the scaler again: a 30 fps video on a 60 Hz
+    /// display shows each frame twice but upscales it once.
     func upscale(
         _ texture: MTLTexture,
         mode: HDRUpscaleMode,
         targetPixelSize: CGSize,
-        commandBuffer: MTLCommandBuffer
+        commandBuffer: MTLCommandBuffer,
+        contentUnchanged: Bool = false
     ) -> MTLTexture? {
         let input = CGSize(width: texture.width, height: texture.height)
         guard mode != .off, Self.isSupported(on: device),
               let size = mode.outputSize(input: input, target: targetPixelSize) else {
             lastDescription = "upscale: off (\(mode.rawValue), \(texture.width)x\(texture.height))"
+            forgetLastFrame()
             return nil
         }
         let key = Key(inputWidth: texture.width, inputHeight: texture.height,
@@ -94,15 +104,29 @@ final class PresentationUpscaler {
         guard !failedKeys.contains(key), let scaler = scaler(for: key),
               scaler.colorTextureUsage.isSubset(of: texture.usage), let output else {
             lastDescription = "upscale: unavailable for \(texture.width)x\(texture.height) to \(key.outputWidth)x\(key.outputHeight)"
+            forgetLastFrame()
             return nil
+        }
+        if contentUnchanged, lastEncodedKey == key, let last = lastEncodedInput, last === texture {
+            return output
         }
         scaler.colorTexture = texture
         scaler.outputTexture = output
         scaler.inputContentWidth = texture.width
         scaler.inputContentHeight = texture.height
         scaler.encode(commandBuffer: commandBuffer)
+        lastEncodedInput = texture
+        lastEncodedKey = key
+        encodeCount += 1
         lastDescription = "upscale: MetalFX spatial \(texture.width)x\(texture.height) to \(key.outputWidth)x\(key.outputHeight) (\(mode.rawValue))"
         return output
+    }
+
+    /// A frame presented without upscaling may since have been written into a
+    /// texture this cache still names, so the next upscale encodes again.
+    func forgetLastFrame() {
+        lastEncodedInput = nil
+        lastEncodedKey = nil
     }
 
     private func scaler(for key: Key) -> MTLFXSpatialScaler? {

@@ -163,16 +163,16 @@ final class ChromaReconstructionTests: XCTestCase {
         XCTAssertEqual(resolved.chromaGeometry.metadataDescription, "dv420")
     }
 
-    func testMissingChromaMetadataUsesDocumentedCenterFallback() throws {
+    func testMissingChromaMetadataUsesDocumentedLeftFallback() throws {
         let buffer = try makeNV12(width: 8, height: 4, chromaLocation: nil)
         let resolved = try HDRColorMetadataResolver.resolve(
             pixelBuffer: buffer,
             fallbackPolicy: .requireMetadata
         )
-        XCTAssertEqual(resolved.chromaGeometry.resolvedSiting, HDRChromaSiting.center)
-        XCTAssertEqual(resolved.chromaGeometry.sampleCenterX, 1)
+        XCTAssertEqual(resolved.chromaGeometry.resolvedSiting, HDRChromaSiting.left)
+        XCTAssertEqual(resolved.chromaGeometry.sampleCenterX, 0.5)
         XCTAssertEqual(resolved.chromaGeometry.sampleCenterY, 1)
-        XCTAssertEqual(resolved.chromaGeometry.metadataDescription, "unspecified(default=center)")
+        XCTAssertEqual(resolved.chromaGeometry.metadataDescription, "unspecified(default=left)")
         XCTAssertFalse(resolved.chromaGeometry.metadataWasExplicit)
     }
 

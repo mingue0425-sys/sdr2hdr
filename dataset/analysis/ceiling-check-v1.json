@@ -1,0 +1,64 @@
+{
+  "rows": [
+    {
+      "name": "decode",
+      "luminance": 0.16558255532741634,
+      "chroma": 0.2755876263933946
+    },
+    {
+      "name": "decode+trim-v1",
+      "luminance": 0.11736965834098036,
+      "chroma": 0.17301764447510679
+    },
+    {
+      "name": "grid33x9-pooled-in-sample",
+      "luminance": 0.11477926105122697,
+      "chroma": 0.1619907784003377
+    },
+    {
+      "name": "grid33x9-per-upload",
+      "luminance": 0.07984699771421772,
+      "chroma": 0.14116110257160808
+    },
+    {
+      "name": "trim-v1+per-upload-gain",
+      "luminance": 0.11058702840976088,
+      "chroma": 0.17301764447510679
+    }
+  ],
+  "adaptiveLevelIsLead": false,
+  "version": "ceiling-check-v1",
+  "split": "tune",
+  "uploads": [
+    "0CERqxxRtfk",
+    "1XBSMop4F4E",
+    "1XKFyoQHFbw",
+    "2yChdcmnMjI",
+    "4I4X0VjUeOw",
+    "8szlB4fjWBc",
+    "9AUdaAiXoXA",
+    "9rmtaiUXvUU",
+    "FSNu3wW0vsk",
+    "NGexPyAJgMA",
+    "OeDWcncRfwc",
+    "Qqzzn4q-MXg",
+    "S05vF2gMZaQ",
+    "WSMX4_qI_Hg",
+    "a2RiqFAohlo",
+    "aAmajD-DzTY",
+    "bQ3IxbavILA",
+    "c2S1Oe7e3bg",
+    "fPWoqFuf6OI",
+    "jIv-ebTYGrU",
+    "ny5foKuN0c0",
+    "oKLGob5kZDY",
+    "pxMhfO-0VXk",
+    "rjQX-XKilF8",
+    "uNMiKwHot0I",
+    "xWyeg5qYL2I"
+  ],
+  "grid": "33x9",
+  "ridge": 1.0,
+  "smooth": 10.0,
+  "note": "mean |log2| error vs the HDR rendition, code luma > 0.03, equal weight per upload; one pooled median level removed per row, one per upload in the per-upload rows"
+}

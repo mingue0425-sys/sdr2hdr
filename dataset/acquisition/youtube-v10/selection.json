@@ -1,0 +1,195 @@
+{
+ "tuneChannels": [
+  "KBS Kpop",
+  "Zoe Getaway"
+ ],
+ "projectChannels": [
+  "Blackpink in the front row",
+  "GREATDESTINATION",
+  "ITZYMIDZY",
+  "Jumeng",
+  "MoneyAnd",
+  "hletrd",
+  "나감독",
+  "Alb2.718rt",
+  "sky",
+  "xxoczukxx",
+  "길길이",
+  "TWICEDS",
+  "Kei Sugimoto",
+  "Music By Novella",
+  "MAYAGUMI",
+  "Chaniel",
+  "KBS WORLD TV",
+  "이야얍",
+  "아터스84"
+ ],
+ "extraListings": [],
+ "mix": "Recommended 18: 4 broadcaster uploads (KBS Kpop: 2 K-Choreo, 2 Music Bank one-takes) and 14 fancams, against v9's 2/16. Two fancams that share group, date and uploader with a spent Test upload (JnNVrXAIVSw, 4qOVAZYVJNM) were moved to spares. Replacements were sought on the SF_Soap and Woodpecker channels (4 probes, none HLG with 337), so the aespa one-take and a BABYMONSTER KL solo were promoted. 9 of the 18 come from IVE (3), BABYMONSTER (4, three of them from one KL concert) and JENNIE (2, one show): 12 distinct groups and 14 distinct events. Spares: 3 KBS, 9 fancams. Zoe Getaway (the other Tune channel) gave no usable upload: its newer events (SMA 2026, ENHYPEN Paris 250903, BTS Paris 260717) have no 337 HLG format, and its HLG uploads are all from concerts already in Tune.",
+ "unsure": [
+  "JnNVrXAIVSw: TWICE THIS IS FOR tour Charlotte 03/31/2026 is the same concert as v3 Test 8PPWgz6NE2A ('CRY FOR ME'), so different song, same date and audience position. Not a re-upload, but the same light rig.",
+  "4qOVAZYVJNM: BLACKPINK MetLife Day 2 (2023) is the same concert as v3 Test qCT6jd4VOrc and d5ulLm1dv-Q, by the same uploader; different song.",
+  "0lvMdlqOKy8 (spare): TXT at Weverse Con Day 2 250601 is the same group, date and stage as v9 Test 9jWQrAZI-qE (TXT 'Love Language', same uploader); different song. Use only if needed.",
+  "pw-4je6tgDc: 'like JENNIE' was also in v9 Test N4HVOo6m9N4, but at Coachella W2. This is the LA Ruby Experience show of 250307, a different performance.",
+  "stq9Rnfrdag / bdJbJBopu_U / klrqOlvJMJ8 / FtB55uqyfw0: the same songs (NMIXX 'Blue Valentine', IVE 'I AM', 'ATTITUDE', 'BANG BANG') appear in Tune/Validation as KBS music-show stages. These are different performances (festival, tour); same song only.",
+  "Portrait uploads (2160x3840): 5US59-0Gsrg, e5PiSaiBy1Q, jYVxUErHXIY, Mywjo3grYKk. All are kept as spares; whether the pair pipeline accepts portrait frames was not checked.",
+  "3840x2026 (cinema aspect) K-Choreo spares: zSy93RRkOEs, cGwJx9nkrwI, TTtXig_jpHM.",
+  "Mywjo3grYKk is 18 min long (XG JURIA fancam set); the 20/40/70% windows may fall on talk or transitions.",
+  "MJK3HlVkmU8 is a fansign mini-performance in a small hall and -HvzaCiclZs is a rehearsal; both are borderline as \"stage\" content (lighting differs from a show).",
+  "HLG is read from metadata: every candidate's VP9.2 sibling format 642 carries transfer code 18 (HLG), and none shows 16 (PQ). Format 337 itself is labelled only vp9.2 and \"HDR10\" by yt-dlp; the fetch should confirm arib-std-b67 from the stream header, as v3 did."
+ ],
+ "recommended": [
+  {
+   "id": "2bBCbhwxUVU",
+   "kind": "broadcaster choreography (K-Choreo)",
+   "notes": "Girls' Generation 'FOREVER 1', Music Bank 220819; studio stage. No earlier SNSD upload."
+  },
+  {
+   "id": "DXBdraW0IT4",
+   "kind": "broadcaster choreography (K-Choreo)",
+   "notes": "TWICE 'Alcohol-Free', Music Bank 210611; studio stage, oldest K-Choreo HDR. No earlier upload of this song."
+  },
+  {
+   "id": "_VIBw_kdAls",
+   "kind": "broadcaster one-take (Music Bank)",
+   "notes": "BOYNEXTDOOR 'ANIMAL' 261016; boy group, 30 fps one-take, SDR 313. New group to the project."
+  },
+  {
+   "id": "RIDOa6abW0c",
+   "kind": "broadcaster one-take (Music Bank)",
+   "notes": "aespa 'Rich Man' 250905; 30 fps, SDR 313. Song not used before."
+  },
+  {
+   "id": "stq9Rnfrdag",
+   "kind": "fancam",
+   "notes": "NMIXX 'Blue Valentine', NOL FESTIVAL K-POP STAGE Day 2 261018; festival stage. Same song as Tune fPWoqFuf6OI (KBS 251017), different performance."
+  },
+  {
+   "id": "bdJbJBopu_U",
+   "kind": "fancam",
+   "notes": "IVE 'I AM', NOL FESTIVAL Day 2 261018; festival stage. Same song as Validation K-Choreo BVf-pipXhN8 and the Oakland fancam pizkYMJhaWA, different performance."
+  },
+  {
+   "id": "klrqOlvJMJ8",
+   "kind": "fancam",
+   "notes": "IVE 'ATTITUDE', IVE World Tour Hong Kong 2026; arena. Same song as KBS K-Choreo ShWikZ_Kbnk, different performance."
+  },
+  {
+   "id": "FtB55uqyfw0",
+   "kind": "fancam",
+   "notes": "IVE 'BANG BANG', SHOW WHAT I AM Kuala Lumpur 20260404; arena. Same song as Validation BQPWd1npLic (KBS), different performance."
+  },
+  {
+   "id": "jpBDnGDWkOM",
+   "kind": "fancam",
+   "notes": "BABYMONSTER ASA solo 'Temple', CHOOM tour Kuala Lumpur 20261114; arena. New group."
+  },
+  {
+   "id": "V41Oi1MXQQ0",
+   "kind": "fancam",
+   "notes": "BABYMONSTER RORA solo 'Havana', same KL concert as jpBDnGDWkOM (20261114); a different song and member."
+  },
+  {
+   "id": "T2cImhUqke0",
+   "kind": "fancam",
+   "notes": "BABYMONSTER 'DRIP + BATTER UP', Atlanta 250905; arena, different tour from the KL uploads."
+  },
+  {
+   "id": "QlwjuQ41qVQ",
+   "kind": "fancam",
+   "notes": "JENNIE 'Filter', The Ruby Experience LA 250307; club-size show."
+  },
+  {
+   "id": "pw-4je6tgDc",
+   "kind": "fancam",
+   "notes": "JENNIE 'like JENNIE + with the IE (way up)', same LA show 250307. 'like JENNIE' was in v9 Test, but at Coachella."
+  },
+  {
+   "id": "wbR3EJcd6jA",
+   "kind": "fancam",
+   "notes": "H1-KEY 'SEOUL', Paichai University festival 240528; outdoor campus stage."
+  },
+  {
+   "id": "-HvzaCiclZs",
+   "kind": "fancam",
+   "notes": "Lovelyz 'Candy Jelly Love' rehearsal 250126; HLG camera; rehearsal lighting."
+  },
+  {
+   "id": "MJK3HlVkmU8",
+   "kind": "fancam",
+   "notes": "PURPLE KISS 'ON MY BIKE' at a fansign, Dong Seoul Art Hall 2024-11-15; small hall, 30 fps, SDR 313."
+  },
+  {
+   "id": "GBnqGgoVysI",
+   "kind": "fancam",
+   "notes": "ENHYPEN 'Sacrifice (Eat Me Up)', FATE tour Chicago 22.10.2023; arena. MoneyAnd's v9 uploads were TWICE Chicago 2023, a different concert."
+  },
+  {
+   "id": "TOgyt-t6opM",
+   "kind": "fancam",
+   "notes": "BABYMONSTER CHIQUITA solo 'Worth It', KL 20261114; 127 s."
+  }
+ ],
+ "spares": [
+  {
+   "id": "JnNVrXAIVSw",
+   "kind": "fancam",
+   "notes": "TWICE 'Gone', THIS IS FOR tour Charlotte 03/31/2026. Same concert as v3 Test 8PPWgz6NE2A, different song (see unsure). Moved to spares: same concert as a spent Test upload."
+  },
+  {
+   "id": "4qOVAZYVJNM",
+   "kind": "fancam",
+   "notes": "BLACKPINK 'BOOMBAYAH', BORN PINK MetLife Day 2; stadium. Same concert as v3 Test qCT6jd4VOrc and d5ulLm1dv-Q, different song (see unsure). Moved to spares: same concert and uploader as spent Test uploads."
+  },
+  {
+   "id": "zSy93RRkOEs",
+   "kind": "broadcaster choreography (K-Choreo)",
+   "notes": "KiiiKiii 'BTG' 250404; 3840x2026. v3 Test had KiiiKiii 'Pop Off Pop Off' 260814, a different song."
+  },
+  {
+   "id": "cGwJx9nkrwI",
+   "kind": "broadcaster choreography (K-Choreo)",
+   "notes": "LE SSERAFIM 'UNFORGIVEN' 230505; 3840x2026. Song not used before."
+  },
+  {
+   "id": "TTtXig_jpHM",
+   "kind": "broadcaster choreography (K-Choreo)",
+   "notes": "fromis_9 'Supersonic' 240816; 3840x2026. Song not used before."
+  },
+  {
+   "id": "fvhSbaoANkQ",
+   "kind": "fancam",
+   "notes": "IVE 'Baddie', Hong Kong 2026; landscape. Same song as Tune j99uPnmEtXo (Paris 2024), different performance."
+  },
+  {
+   "id": "e5PiSaiBy1Q",
+   "kind": "fancam",
+   "notes": "IVE 'REBEL HEART', Hong Kong 2026; PORTRAIT 2160x3840."
+  },
+  {
+   "id": "jYVxUErHXIY",
+   "kind": "fancam",
+   "notes": "IVE 'BANG BANG' live cover stage, Hong Kong 2026; PORTRAIT 2160x3840."
+  },
+  {
+   "id": "5US59-0Gsrg",
+   "kind": "fancam",
+   "notes": "IVE 'Off The Record', Hong Kong 2026; PORTRAIT 2160x3840. Song not used before."
+  },
+  {
+   "id": "KNs_9RzTk5A",
+   "kind": "fancam",
+   "notes": "BABYMONSTER RUKA solo 'Ratata', KL 20261114; 113 s."
+  },
+  {
+   "id": "Mywjo3grYKk",
+   "kind": "fancam",
+   "notes": "XG JURIA fancam, The First Howl Seattle 2025/04/17; PORTRAIT, 30 fps, 18 min."
+  },
+  {
+   "id": "0lvMdlqOKy8",
+   "kind": "fancam",
+   "notes": "TXT 'Quarter Life', Weverse Con Day 2 250601; 24 fps, SDR 313. Same group, date and stage as v9 Test 9jWQrAZI-qE (see unsure). Last resort."
+  }
+ ]
+}

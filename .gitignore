@@ -23,3 +23,8 @@ data_video/virgin_candidates/**/.work/
 # Assembled by scripts/make-hdrplayer-app.sh
 /HDRPlayer.app/
 /HDRPlayer-converted/
+# Assembled by scripts/make-hdrwindow-app.sh
+/HDRWindow.app/
+
+# Python bytecode caches.
+__pycache__/

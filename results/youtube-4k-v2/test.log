@@ -1,0 +1,59 @@
+[HDRCalibrate preset-study] prepare Test 39 (one-time)
+[HDRCalibrate V2] decode/align y4k_5KtYS8b5AAU_w20
+[HDRCalibrate V2] decode/align y4k_5KtYS8b5AAU_w70
+[HDRCalibrate V2] decode/align y4k_5KtYS8b5AAU_w40
+[HDRCalibrate V2] decode/align y4k_6eUozk4LH0U_w70
+[HDRCalibrate V2] decode/align y4k_6eUozk4LH0U_w20
+[HDRCalibrate V2] decode/align y4k_6eUozk4LH0U_w40
+[HDRCalibrate V2] decode/align y4k_JOiFVbOzC_k_w20
+[HDRCalibrate V2] decode/align y4k_JOiFVbOzC_k_w40
+[HDRCalibrate V2] decode/align y4k_JOiFVbOzC_k_w70
+[HDRCalibrate V2] decode/align y4k_NmIj632F9V0_w20
+[HDRCalibrate V2] decode/align y4k_NmIj632F9V0_w40
+[HDRCalibrate V2] decode/align y4k_NmIj632F9V0_w70
+[HDRCalibrate V2] decode/align y4k_VZqfV5rxAeo_w20
+[HDRCalibrate V2] decode/align y4k_VZqfV5rxAeo_w40
+[HDRCalibrate V2] decode/align y4k_VZqfV5rxAeo_w70
+[HDRCalibrate V2] decode/align y4k_VugwJA010VQ_w20
+[HDRCalibrate V2] decode/align y4k_VugwJA010VQ_w40
+[HDRCalibrate V2] decode/align y4k_VugwJA010VQ_w70
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w20
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w70
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w40
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w20
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w40
+[HDRCalibrate preset-study] excluded y4k__ctSy8xDjmI_w40: alignmentFailed("y4k__ctSy8xDjmI_w40: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.9422177073798673, p10 0.8801451763621351")
+[HDRCalibrate V2] decode/align y4k__ctSy8xDjmI_w70
+[HDRCalibrate V2] decode/align y4k_aRhvMfO5EGI_w20
+[HDRCalibrate V2] decode/align y4k_aRhvMfO5EGI_w40
+[HDRCalibrate V2] decode/align y4k_aRhvMfO5EGI_w70
+[HDRCalibrate V2] decode/align y4k_eV2PSUE-UPY_w20
+[HDRCalibrate V2] decode/align y4k_eV2PSUE-UPY_w40
+[HDRCalibrate V2] decode/align y4k_eV2PSUE-UPY_w70
+[HDRCalibrate V2] decode/align y4k_gwQ_nVqzedA_w20
+[HDRCalibrate V2] decode/align y4k_gwQ_nVqzedA_w40
+[HDRCalibrate V2] decode/align y4k_gwQ_nVqzedA_w70
+[HDRCalibrate V2] decode/align y4k_lvwkky0EfQU_w20
+[HDRCalibrate V2] decode/align y4k_lvwkky0EfQU_w40
+[HDRCalibrate V2] decode/align y4k_lvwkky0EfQU_w70
+[HDRCalibrate V2] decode/align y4k_sTuJTpPBCYU_w20
+[HDRCalibrate V2] decode/align y4k_sTuJTpPBCYU_w70
+[HDRCalibrate V2] decode/align y4k_sTuJTpPBCYU_w40
+[HDRCalibrate V2] decode/align y4k_v3dMW3QIXdo_w20
+[HDRCalibrate V2] decode/align y4k_v3dMW3QIXdo_w40
+[HDRCalibrate V2] decode/align y4k_v3dMW3QIXdo_w70
+[HDRCalibrate preset-study] v6-youtube: Test absolute 0.11783 shape 0.12210
+[HDRCalibrate preset-study] candidate-youtube: Test absolute 0.11217 shape 0.11623
+[HDRCalibrate preset-study] decode-at-reference-white: Test absolute 0.14842 shape 0.12210
+[HDRCalibrate preset-study] v5-plain: Test absolute 0.24971 shape 0.27121
+[HDRCalibrate preset-study] v2-plain: Test absolute 0.29593 shape 0.30634
+[HDRCalibrate preset-study] v6-youtube-player: Test absolute 0.13832 shape 0.13992
+[HDRCalibrate preset-study] candidate-youtube-player: Test absolute 0.13238 shape 0.13426
+[HDRCalibrate preset-study] v6-youtube-skin-only: Test absolute 0.13894 shape 0.14086
+[HDRCalibrate preset-study] candidate-youtube-skin-only: Test absolute 0.13321 shape 0.13539
+[HDRCalibrate preset-study] candidate-youtube-player-skin-weak: Test absolute 0.11821 shape 0.12018
+[HDRCalibrate preset-study] v5-youtube: Test absolute 0.68519 shape 0.18270
+[HDRCalibrate preset-study] verdict CANDIDATE_BEATS_V6: absolute 0.11217 vs v6-youtube 0.11783; shape 0.11623 vs 0.12210
+[HDRCalibrate preset-study] K-Choreo: 29 windows, absolute improves on 83% (median ratio 0.991), shape improves on 93% (median ratio 0.985)
+[HDRCalibrate preset-study] YouTube HLG fancam: 9 windows, absolute improves on 100% (median ratio 0.923), shape improves on 100% (median ratio 0.931)
+[HDRCalibrate preset-study] all: 38 windows, absolute improves on 87% (median ratio 0.949), shape improves on 95% (median ratio 0.957)

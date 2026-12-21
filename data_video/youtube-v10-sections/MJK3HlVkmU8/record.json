@@ -1,0 +1,88 @@
+{
+ "video": "MJK3HlVkmU8",
+ "channel": "RedPenTA",
+ "title": "PURPLE KISS(퍼플키스) 동서울아트홀 2024-11-15 19:30 팬사인회 'ON MY BIKE' 직캠(Fancam) HDR(HLG)",
+ "uploadDate": "20241116",
+ "durationSeconds": 190.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=MJK3HlVkmU8",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 38.0,
+   "sectionStartSeconds": 32.0,
+   "hdrKeyframes": [
+    30.03,
+    35.035,
+    40.04,
+    45.045
+   ],
+   "sdrKeyframes": [
+    30.03,
+    35.035,
+    40.04,
+    45.045
+   ],
+   "hdrStartSeconds": 35.035,
+   "sdrStartSeconds": 35.035,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "MJK3HlVkmU8_hdr_w20_10s.mp4",
+    "sdr": "MJK3HlVkmU8_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 76.0,
+   "sectionStartSeconds": 70.0,
+   "hdrKeyframes": [
+    65.065,
+    70.07,
+    75.075,
+    80.08,
+    85.085
+   ],
+   "sdrKeyframes": [
+    65.065,
+    70.07,
+    75.075,
+    80.08,
+    85.085
+   ],
+   "hdrStartSeconds": 75.075,
+   "sdrStartSeconds": 75.075,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "MJK3HlVkmU8_hdr_w40_10s.mp4",
+    "sdr": "MJK3HlVkmU8_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 133.0,
+   "sectionStartSeconds": 127.0,
+   "hdrKeyframes": [
+    125.125,
+    130.13,
+    135.135,
+    140.14
+   ],
+   "sdrKeyframes": [
+    125.125,
+    130.13,
+    135.135,
+    140.14
+   ],
+   "hdrStartSeconds": 130.13,
+   "sdrStartSeconds": 130.13,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "MJK3HlVkmU8_hdr_w70_10s.mp4",
+    "sdr": "MJK3HlVkmU8_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

@@ -28,7 +28,7 @@ public final class CalibrationV3Runner {
 
     public func run() async throws -> V3FinalReport {
         let manifest = try PairManifest.load(from: manifestURL)
-        try SplitManager.validate(manifest)
+        try SplitManager.validate(manifest, manifestURL: manifestURL)
         let split = DatasetV2Discovery.splitDocument(manifest: manifest, seed: configuration.splitSeed)
         let tuneRecords = manifest.pairs.filter { $0.split == .tune }
         let validationRecords = manifest.pairs.filter { $0.split == .validation }

@@ -1,0 +1,3899 @@
+{
+ "note": "v10 Test fetch: the 18 recommended uploads of candidates.json, by v9's section fetcher. Header checks from ffprobe stream/format headers only; no frame was decoded.",
+ "method": {
+  "fractions": [
+   0.2,
+   0.4,
+   0.7
+  ],
+  "sectionSeconds": [
+   -6,
+   12
+  ],
+  "windowSeconds": 10,
+  "maxKeyframeGapSeconds": 1.5,
+  "hdrFormat": "337",
+  "sdrFormat": "315, else 313 (per candidates.json)"
+ },
+ "uploads": {
+  "2bBCbhwxUVU": {
+   "video": "2bBCbhwxUVU",
+   "channel": "KBS Kpop",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 229.0,
+   "windowsCut": 3,
+   "bytesKept": 209042393,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 45.8,
+     "sectionStartSeconds": 39.8,
+     "hdrStartSeconds": 45.3,
+     "sdrStartSeconds": 45.3,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "2bBCbhwxUVU_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36381377,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "2bBCbhwxUVU_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 33013298,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 91.6,
+     "sectionStartSeconds": 85.6,
+     "hdrStartSeconds": 90.6,
+     "sdrStartSeconds": 90.6,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "2bBCbhwxUVU_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36560147,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "2bBCbhwxUVU_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 33198632,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 160.3,
+     "sectionStartSeconds": 154.3,
+     "hdrStartSeconds": 156.033,
+     "sdrStartSeconds": 156.033,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "2bBCbhwxUVU_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36509109,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.000000"
+      }
+     },
+     "sdr": {
+      "file": "2bBCbhwxUVU_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 33379830,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.000000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 8170192,
+   "startedAt": "2026-11-16T19:14:40"
+  },
+  "DXBdraW0IT4": {
+   "video": "DXBdraW0IT4",
+   "channel": "KBS Kpop",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 228.0,
+   "windowsCut": 3,
+   "bytesKept": 215185888,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 45.6,
+     "sectionStartSeconds": 39.6,
+     "hdrStartSeconds": 45.0,
+     "sdrStartSeconds": 45.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "DXBdraW0IT4_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 37887733,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "DXBdraW0IT4_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 33762277,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 91.2,
+     "sectionStartSeconds": 85.2,
+     "hdrStartSeconds": 90.0,
+     "sdrStartSeconds": 90.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "DXBdraW0IT4_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 38179902,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "DXBdraW0IT4_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 34105017,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 159.6,
+     "sectionStartSeconds": 153.6,
+     "hdrStartSeconds": 155.0,
+     "sdrStartSeconds": 155.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "DXBdraW0IT4_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 37655921,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "DXBdraW0IT4_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 33595038,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 8170188,
+   "startedAt": "2026-11-16T19:16:32"
+  },
+  "_VIBw_kdAls": {
+   "video": "_VIBw_kdAls",
+   "channel": "KBS Kpop",
+   "formats": {
+    "hdr": "337",
+    "sdr": "313"
+   },
+   "durationSeconds": 164.0,
+   "windowsCut": 3,
+   "bytesKept": 149229741,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 32.8,
+     "sectionStartSeconds": 26.8,
+     "hdrStartSeconds": 29.83,
+     "sdrStartSeconds": 29.83,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "_VIBw_kdAls_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 30158826,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "_VIBw_kdAls_sdr_w20_10s.mp4",
+      "formatId": "313",
+      "bytes": 20080735,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 65.6,
+     "sectionStartSeconds": 59.6,
+     "hdrStartSeconds": 64.631,
+     "sdrStartSeconds": 64.631,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "_VIBw_kdAls_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 30284088,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "_VIBw_kdAls_sdr_w40_10s.mp4",
+      "formatId": "313",
+      "bytes": 20556380,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 114.8,
+     "sectionStartSeconds": 108.8,
+     "hdrStartSeconds": 109.376,
+     "sdrStartSeconds": 109.376,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "_VIBw_kdAls_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 30200705,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "_VIBw_kdAls_sdr_w70_10s.mp4",
+      "formatId": "313",
+      "bytes": 17949007,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 4737840,
+   "startedAt": "2026-11-16T19:18:35"
+  },
+  "RIDOa6abW0c": {
+   "video": "RIDOa6abW0c",
+   "channel": "KBS Kpop",
+   "formats": {
+    "hdr": "337",
+    "sdr": "313"
+   },
+   "durationSeconds": 237.0,
+   "windowsCut": 3,
+   "bytesKept": 157146966,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 47.4,
+     "sectionStartSeconds": 41.4,
+     "hdrStartSeconds": 42.709,
+     "sdrStartSeconds": 42.709,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "RIDOa6abW0c_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 29917604,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "RIDOa6abW0c_sdr_w20_10s.mp4",
+      "formatId": "313",
+      "bytes": 14629057,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 94.8,
+     "sectionStartSeconds": 88.8,
+     "hdrStartSeconds": 90.757,
+     "sdrStartSeconds": 90.757,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "RIDOa6abW0c_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 29956360,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "RIDOa6abW0c_sdr_w40_10s.mp4",
+      "formatId": "313",
+      "bytes": 17082501,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 165.9,
+     "sectionStartSeconds": 159.9,
+     "hdrStartSeconds": 165.499,
+     "sdrStartSeconds": 165.499,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "RIDOa6abW0c_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 29759340,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "RIDOa6abW0c_sdr_w70_10s.mp4",
+      "formatId": "313",
+      "bytes": 35802104,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 7733044,
+   "startedAt": "2026-11-16T19:18:49"
+  },
+  "stq9Rnfrdag": {
+   "video": "stq9Rnfrdag",
+   "channel": "kimbilly",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 202.0,
+   "windowsCut": 3,
+   "bytesKept": 177522324,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 40.4,
+     "sectionStartSeconds": 34.4,
+     "hdrStartSeconds": 39.973,
+     "sdrStartSeconds": 39.974,
+     "sdrMinusHDRStartSeconds": 0.001,
+     "hdr": {
+      "file": "stq9Rnfrdag_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36120418,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "stq9Rnfrdag_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 20827862,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 80.8,
+     "sectionStartSeconds": 74.8,
+     "hdrStartSeconds": 79.913,
+     "sdrStartSeconds": 79.913,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "stq9Rnfrdag_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36580356,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "stq9Rnfrdag_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 24102701,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 141.4,
+     "sectionStartSeconds": 135.4,
+     "hdrStartSeconds": 136.97,
+     "sdrStartSeconds": 136.97,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "stq9Rnfrdag_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 37799852,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "stq9Rnfrdag_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 22091135,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 7661988,
+   "startedAt": "2026-11-16T19:21:01"
+  },
+  "bdJbJBopu_U": {
+   "video": "bdJbJBopu_U",
+   "channel": "kimbilly",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 193.0,
+   "windowsCut": 3,
+   "bytesKept": 177137018,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 38.6,
+     "sectionStartSeconds": 32.6,
+     "hdrStartSeconds": 34.268,
+     "sdrStartSeconds": 34.268,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "bdJbJBopu_U_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36851118,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "bdJbJBopu_U_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 23103240,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 77.2,
+     "sectionStartSeconds": 71.2,
+     "hdrStartSeconds": 74.274,
+     "sdrStartSeconds": 74.275,
+     "sdrMinusHDRStartSeconds": 0.001,
+     "hdr": {
+      "file": "bdJbJBopu_U_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36334479,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "bdJbJBopu_U_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 22739621,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 135.1,
+     "sectionStartSeconds": 129.1,
+     "hdrStartSeconds": 131.298,
+     "sdrStartSeconds": 131.298,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "bdJbJBopu_U_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36335357,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "bdJbJBopu_U_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 21773203,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 7284516,
+   "startedAt": "2026-11-16T19:22:48"
+  },
+  "klrqOlvJMJ8": {
+   "video": "klrqOlvJMJ8",
+   "channel": "N R",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 277.0,
+   "windowsCut": 3,
+   "bytesKept": 213165215,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 55.4,
+     "sectionStartSeconds": 49.4,
+     "hdrStartSeconds": 54.089,
+     "sdrStartSeconds": 54.09,
+     "sdrMinusHDRStartSeconds": 0.001,
+     "hdr": {
+      "file": "klrqOlvJMJ8_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36588207,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.002000"
+      }
+     },
+     "sdr": {
+      "file": "klrqOlvJMJ8_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 29565794,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.001000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 110.8,
+     "sectionStartSeconds": 104.8,
+     "hdrStartSeconds": 108.212,
+     "sdrStartSeconds": 108.212,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "klrqOlvJMJ8_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36975431,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.002000"
+      }
+     },
+     "sdr": {
+      "file": "klrqOlvJMJ8_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 52047242,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.001000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 193.9,
+     "sectionStartSeconds": 187.9,
+     "hdrStartSeconds": 188.561,
+     "sdrStartSeconds": 188.561,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "klrqOlvJMJ8_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 37266271,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.001000"
+      }
+     },
+     "sdr": {
+      "file": "klrqOlvJMJ8_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 20722270,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.001000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 7512048,
+   "startedAt": "2026-11-16T19:24:47"
+  },
+  "FtB55uqyfw0": {
+   "video": "FtB55uqyfw0",
+   "channel": "Mintt",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 205.0,
+   "windowsCut": 3,
+   "bytesKept": 231542410,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 41.0,
+     "sectionStartSeconds": 35.0,
+     "hdrStartSeconds": 39.94,
+     "sdrStartSeconds": 39.94,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "FtB55uqyfw0_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36754273,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "FtB55uqyfw0_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 28665209,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 82.0,
+     "sectionStartSeconds": 76.0,
+     "hdrStartSeconds": 79.88,
+     "sdrStartSeconds": 79.879,
+     "sdrMinusHDRStartSeconds": -0.001,
+     "hdr": {
+      "file": "FtB55uqyfw0_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36456386,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "FtB55uqyfw0_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 65492116,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 143.5,
+     "sectionStartSeconds": 137.5,
+     "hdrStartSeconds": 142.676,
+     "sdrStartSeconds": 142.676,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "FtB55uqyfw0_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 35314896,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "FtB55uqyfw0_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 28859530,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 6701636,
+   "startedAt": "2026-11-16T19:27:20"
+  },
+  "jpBDnGDWkOM": {
+   "video": "jpBDnGDWkOM",
+   "channel": "Mintt",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 135.0,
+   "windowsCut": 3,
+   "bytesKept": 194471401,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 27.0,
+     "sectionStartSeconds": 21.0,
+     "hdrStartSeconds": 22.833,
+     "sdrStartSeconds": 22.833,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "jpBDnGDWkOM_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36867521,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.000000"
+      }
+     },
+     "sdr": {
+      "file": "jpBDnGDWkOM_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 23108086,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 54.0,
+     "sectionStartSeconds": 48.0,
+     "hdrStartSeconds": 51.367,
+     "sdrStartSeconds": 51.367,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "jpBDnGDWkOM_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36220222,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "jpBDnGDWkOM_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 25083297,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 94.5,
+     "sectionStartSeconds": 88.5,
+     "hdrStartSeconds": 91.267,
+     "sdrStartSeconds": 91.267,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "jpBDnGDWkOM_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 37036722,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "jpBDnGDWkOM_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 36155553,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 6478784,
+   "startedAt": "2026-11-16T19:28:48"
+  },
+  "V41Oi1MXQQ0": {
+   "video": "V41Oi1MXQQ0",
+   "channel": "Mintt",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 139.0,
+   "windowsCut": 3,
+   "bytesKept": 164386342,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 27.8,
+     "sectionStartSeconds": 21.8,
+     "hdrStartSeconds": 22.1,
+     "sdrStartSeconds": 22.1,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "V41Oi1MXQQ0_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36728951,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "V41Oi1MXQQ0_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 17072282,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 55.6,
+     "sectionStartSeconds": 49.6,
+     "hdrStartSeconds": 52.067,
+     "sdrStartSeconds": 52.067,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "V41Oi1MXQQ0_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36820509,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "V41Oi1MXQQ0_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 17580195,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 97.3,
+     "sectionStartSeconds": 91.3,
+     "hdrStartSeconds": 94.067,
+     "sdrStartSeconds": 94.067,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "V41Oi1MXQQ0_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36695562,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "V41Oi1MXQQ0_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 19488843,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 6290864,
+   "startedAt": "2026-11-16T19:30:31"
+  },
+  "T2cImhUqke0": {
+   "video": "T2cImhUqke0",
+   "channel": "midzy2126",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 425.0,
+   "windowsCut": 3,
+   "bytesKept": 211812372,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 85.0,
+     "sectionStartSeconds": 79.0,
+     "hdrStartSeconds": 83.784,
+     "sdrStartSeconds": 83.784,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "T2cImhUqke0_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36689293,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "T2cImhUqke0_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 33648819,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 170.0,
+     "sectionStartSeconds": 164.0,
+     "hdrStartSeconds": 167.834,
+     "sdrStartSeconds": 167.834,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "T2cImhUqke0_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36330994,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "T2cImhUqke0_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 33310980,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 297.5,
+     "sectionStartSeconds": 291.5,
+     "hdrStartSeconds": 296.696,
+     "sdrStartSeconds": 296.696,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "T2cImhUqke0_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 37598364,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "T2cImhUqke0_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 34233922,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 6130100,
+   "startedAt": "2026-11-16T19:32:10"
+  },
+  "QlwjuQ41qVQ": {
+   "video": "QlwjuQ41qVQ",
+   "channel": "Blackpink in the front row",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 265.0,
+   "windowsCut": 3,
+   "bytesKept": 211235340,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 53.0,
+     "sectionStartSeconds": 47.0,
+     "hdrStartSeconds": 52.969,
+     "sdrStartSeconds": 52.969,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "QlwjuQ41qVQ_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36720156,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "QlwjuQ41qVQ_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 33800452,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 106.0,
+     "sectionStartSeconds": 100.0,
+     "hdrStartSeconds": 104.605,
+     "sdrStartSeconds": 104.605,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "QlwjuQ41qVQ_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 37289347,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "QlwjuQ41qVQ_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 33357043,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 185.5,
+     "sectionStartSeconds": 179.5,
+     "hdrStartSeconds": 182.549,
+     "sdrStartSeconds": 182.549,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "QlwjuQ41qVQ_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36731508,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "QlwjuQ41qVQ_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 33336834,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5923184,
+   "startedAt": "2026-11-16T19:33:39"
+  },
+  "pw-4je6tgDc": {
+   "video": "pw-4je6tgDc",
+   "channel": "Blackpink in the front row",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 381.0,
+   "windowsCut": 3,
+   "bytesKept": 213294202,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 76.2,
+     "sectionStartSeconds": 70.2,
+     "hdrStartSeconds": 75.559,
+     "sdrStartSeconds": 75.559,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "pw-4je6tgDc_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36595289,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "pw-4je6tgDc_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 34038900,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 152.4,
+     "sectionStartSeconds": 146.4,
+     "hdrStartSeconds": 151.685,
+     "sdrStartSeconds": 151.685,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "pw-4je6tgDc_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 37479488,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "pw-4je6tgDc_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 35341805,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 266.7,
+     "sectionStartSeconds": 260.7,
+     "hdrStartSeconds": 264.898,
+     "sdrStartSeconds": 264.898,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "pw-4je6tgDc_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36232643,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "pw-4je6tgDc_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 33606077,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5716580,
+   "startedAt": "2026-11-16T19:35:11"
+  },
+  "wbR3EJcd6jA": {
+   "video": "wbR3EJcd6jA",
+   "channel": "SF_Soap",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 205.0,
+   "windowsCut": 3,
+   "bytesKept": 202521776,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 41.0,
+     "sectionStartSeconds": 35.0,
+     "hdrStartSeconds": 40.574,
+     "sdrStartSeconds": 40.574,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "wbR3EJcd6jA_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36217467,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "wbR3EJcd6jA_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 36094573,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 82.0,
+     "sectionStartSeconds": 76.0,
+     "hdrStartSeconds": 81.148,
+     "sdrStartSeconds": 81.148,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "wbR3EJcd6jA_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36113467,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "wbR3EJcd6jA_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 31626067,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 143.5,
+     "sectionStartSeconds": 137.5,
+     "hdrStartSeconds": 142.009,
+     "sdrStartSeconds": 142.009,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "wbR3EJcd6jA_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36115864,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "sdr": {
+      "file": "wbR3EJcd6jA_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 26354338,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60000/1001",
+       "start_time": "0.000000",
+       "duration": "10.009000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5508260,
+   "startedAt": "2026-11-16T19:36:38"
+  },
+  "-HvzaCiclZs": {
+   "video": "-HvzaCiclZs",
+   "channel": "Woodpecker",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 225.0,
+   "windowsCut": 3,
+   "bytesKept": 191106389,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 45.0,
+     "sectionStartSeconds": 39.0,
+     "hdrStartSeconds": 40.267,
+     "sdrStartSeconds": 40.267,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "-HvzaCiclZs_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36182000,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "-HvzaCiclZs_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 29704110,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 90.0,
+     "sectionStartSeconds": 84.0,
+     "hdrStartSeconds": 85.567,
+     "sdrStartSeconds": 85.567,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "-HvzaCiclZs_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36212334,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "-HvzaCiclZs_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 25321193,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 157.5,
+     "sectionStartSeconds": 151.5,
+     "hdrStartSeconds": 156.033,
+     "sdrStartSeconds": 156.033,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "-HvzaCiclZs_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36096372,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.000000"
+      }
+     },
+     "sdr": {
+      "file": "-HvzaCiclZs_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 27590380,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.000000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5310420,
+   "startedAt": "2026-11-16T19:38:16"
+  },
+  "MJK3HlVkmU8": {
+   "video": "MJK3HlVkmU8",
+   "channel": "RedPenTA",
+   "formats": {
+    "hdr": "337",
+    "sdr": "313"
+   },
+   "durationSeconds": 190.0,
+   "windowsCut": 3,
+   "bytesKept": 126507309,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 38.0,
+     "sectionStartSeconds": 32.0,
+     "hdrStartSeconds": 35.035,
+     "sdrStartSeconds": 35.035,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "MJK3HlVkmU8_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 28959353,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "MJK3HlVkmU8_sdr_w20_10s.mp4",
+      "formatId": "313",
+      "bytes": 12635996,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 76.0,
+     "sectionStartSeconds": 70.0,
+     "hdrStartSeconds": 75.075,
+     "sdrStartSeconds": 75.075,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "MJK3HlVkmU8_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 28975636,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "MJK3HlVkmU8_sdr_w40_10s.mp4",
+      "formatId": "313",
+      "bytes": 13987560,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 133.0,
+     "sectionStartSeconds": 127.0,
+     "hdrStartSeconds": 130.13,
+     "sdrStartSeconds": 130.13,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "MJK3HlVkmU8_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 29172717,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "sdr": {
+      "file": "MJK3HlVkmU8_sdr_w70_10s.mp4",
+      "formatId": "313",
+      "bytes": 12776047,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "30000/1001",
+       "start_time": "0.000000",
+       "duration": "10.010000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5123756,
+   "startedAt": "2026-11-16T19:40:34"
+  },
+  "GBnqGgoVysI": {
+   "video": "GBnqGgoVysI",
+   "channel": "MoneyAnd",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 233.0,
+   "windowsCut": 3,
+   "bytesKept": 195490844,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 46.6,
+     "sectionStartSeconds": 40.6,
+     "hdrStartSeconds": 45.0,
+     "sdrStartSeconds": 45.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "GBnqGgoVysI_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36697402,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "GBnqGgoVysI_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 29357814,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 93.2,
+     "sectionStartSeconds": 87.2,
+     "hdrStartSeconds": 90.0,
+     "sdrStartSeconds": 90.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "GBnqGgoVysI_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 36579034,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "GBnqGgoVysI_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 28397634,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 163.1,
+     "sectionStartSeconds": 157.1,
+     "hdrStartSeconds": 160.0,
+     "sdrStartSeconds": 160.0,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "GBnqGgoVysI_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36700322,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "GBnqGgoVysI_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 27758638,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 5000184,
+   "startedAt": "2026-11-16T19:43:55"
+  },
+  "TOgyt-t6opM": {
+   "video": "TOgyt-t6opM",
+   "channel": "Mintt",
+   "formats": {
+    "hdr": "337",
+    "sdr": "315"
+   },
+   "durationSeconds": 127.0,
+   "windowsCut": 3,
+   "bytesKept": 173661332,
+   "allChecksPassed": true,
+   "windows": [
+    {
+     "tag": "w20",
+     "targetSeconds": 25.4,
+     "sectionStartSeconds": 19.4,
+     "hdrStartSeconds": 22.867,
+     "sdrStartSeconds": 22.867,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "TOgyt-t6opM_hdr_w20_10s.mp4",
+      "formatId": "337",
+      "bytes": 36414911,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "TOgyt-t6opM_sdr_w20_10s.mp4",
+      "formatId": "315",
+      "bytes": 25728677,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w40",
+     "targetSeconds": 50.8,
+     "sectionStartSeconds": 44.8,
+     "hdrStartSeconds": 45.667,
+     "sdrStartSeconds": 45.667,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "TOgyt-t6opM_hdr_w40_10s.mp4",
+      "formatId": "337",
+      "bytes": 35686592,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "TOgyt-t6opM_sdr_w40_10s.mp4",
+      "formatId": "315",
+      "bytes": 16469904,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    },
+    {
+     "tag": "w70",
+     "targetSeconds": 88.9,
+     "sectionStartSeconds": 82.9,
+     "hdrStartSeconds": 85.567,
+     "sdrStartSeconds": 85.567,
+     "sdrMinusHDRStartSeconds": 0.0,
+     "hdr": {
+      "file": "TOgyt-t6opM_hdr_w70_10s.mp4",
+      "formatId": "337",
+      "bytes": 36758483,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 2",
+       "pix_fmt": "yuv420p10le",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt2020nc",
+       "color_transfer": "arib-std-b67",
+       "color_primaries": "bt2020",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "sdr": {
+      "file": "TOgyt-t6opM_sdr_w70_10s.mp4",
+      "formatId": "315",
+      "bytes": 22602765,
+      "header": {
+       "codec_name": "vp9",
+       "profile": "Profile 0",
+       "pix_fmt": "yuv420p",
+       "width": 3840,
+       "height": 2160,
+       "color_range": "tv",
+       "color_space": "bt709",
+       "color_transfer": "bt709",
+       "color_primaries": "bt709",
+       "r_frame_rate": "60/1",
+       "start_time": "0.000000",
+       "duration": "10.016000"
+      }
+     },
+     "checks": {
+      "hdr: codec vp9": true,
+      "hdr: VP9 profile 2": true,
+      "hdr: 10-bit": true,
+      "hdr: transfer arib-std-b67 (HLG)": true,
+      "hdr: primaries bt2020": true,
+      "hdr: 3840x2160 (2160p)": true,
+      "sdr: codec vp9": true,
+      "sdr: 8-bit": true,
+      "sdr: matrix bt709": true,
+      "sdr: primaries bt709": true,
+      "sdr: transfer bt709": true,
+      "sdr: 3840x2160": true,
+      "pair: rebased start 0 (both)": true,
+      "pair: duration >= 9.8 s (both)": true,
+      "pair: durations within 0.2 s": true,
+      "pair: same frame rate": true,
+      "pair: same source start (|sdr - hdr| <= 0.002 s)": true
+     },
+     "passed": true
+    }
+   ],
+   "freeKBBefore": 4809164,
+   "startedAt": "2026-11-16T19:45:28"
+  }
+ },
+ "events": [
+  {
+   "video": "_VIBw_kdAls",
+   "at": "2026-11-16T19:18:35",
+   "event": "failed",
+   "reason": "CalledProcessError: Command 'yt-dlp' returned non-zero exit status 1."
+  },
+  {
+   "video": "_VIBw_kdAls",
+   "at": "2026-11-16 (retry)",
+   "event": "retried once",
+   "result": "format 337 offered on the single retry; fetched with the same formats (hdr 337, sdr 313), 3 windows, all header checks passed. No other format or upload substituted."
+  },
+  {
+   "event": "transient errors, recovered by v9 fresh-URL retry",
+   "detail": [
+    "DXBdraW0IT4 hdr w20 section: HTTP 403 on stream URL, attempt 1",
+    "klrqOlvJMJ8 sdr w20 section: HTTP 403 on stream URL, attempt 1",
+    "_VIBw_kdAls (retry run): one TCP connect timeout, recovered by ffmpeg reconnect"
+   ],
+   "botCheck": "none seen"
+  }
+ ],
+ "tools": {
+  "yt-dlp": "2026.09.27.232945",
+  "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers"
+ }
+}

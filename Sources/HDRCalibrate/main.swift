@@ -20,6 +20,7 @@ private struct CLI {
     let variants: [String]
     let declaredSource: HDRSDRTransferInterpretation?
     let declaredSourceFamilies: [String]?
+    let highlightAreaAwareness: Float?
     let guidanceSet: String?
 
     init(arguments: [String]) throws {
@@ -42,6 +43,7 @@ private struct CLI {
         var variants: [String] = []
         var declaredSource: HDRSDRTransferInterpretation?
         var declaredSourceFamilies: [String]?
+        var highlightAreaAwareness: Float?
         var index = 2
         while index < arguments.count {
             switch arguments[index] {
@@ -130,6 +132,11 @@ private struct CLI {
                       let value = HDRSDRTransferInterpretation(cliName: arguments[index + 1]) else { throw CLIError.usage }
                 declaredSource = value
                 index += 2
+            case "--highlight-area-awareness":
+                guard index + 1 < arguments.count, let value = Float(arguments[index + 1]),
+                      (0...1).contains(value) else { throw CLIError.usage }
+                highlightAreaAwareness = value
+                index += 2
             case "--declared-source-families":
                 guard index + 1 < arguments.count else { throw CLIError.usage }
                 let families = arguments[index + 1].split(separator: ";").map {
@@ -163,6 +170,7 @@ private struct CLI {
         guard declaredSource == nil || declaredSourceFamilies != nil else { throw CLIError.usage }
         self.declaredSource = declaredSource
         self.declaredSourceFamilies = declaredSourceFamilies
+        self.highlightAreaAwareness = highlightAreaAwareness
     }
 
     func requiredManifest() throws -> URL {
@@ -212,8 +220,8 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate v2-audit        --manifest data_video/manifest-v2.json --output results/data-video-v2-dataset-audit.json
       HDRCalibrate v2-run          --manifest data_video/manifest-v2.json --seed 20260823 --output results/data-video-v2-final.json
       HDRCalibrate v3-run          --manifest data_video/manifest-v2.json --seed 20260824 --output results/data-video-v3-final.json
-      HDRCalibrate v4-run          --manifest data_video/manifest-v4.json --prepared-plan results/v6-prepared-evaluation-plan.json --prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json --seed 20260824 [--sdr-transfer bt709-oetf|bt1886] [--level-normalization off|family-midtone-gain] [--stop-before-frozen] --output results/data-video-v4-final.json
-      HDRCalibrate v4-run-batch    --manifest data_video/open-content-v2/manifest.json --prepared-plan results/open-content-v2/v6-prepared-evaluation-plan.json --seed 20260824 --variant NAME,SDR_TRANSFER,LEVEL_NORMALIZATION[,declared=youtube-hlg] [--variant ...] [--declared-source-families "K-Choreo;KBS Music Bank One-take"] --output results/open-content-v2/batch.json
+      HDRCalibrate v4-run          --manifest data_video/manifest-v4.json --prepared-plan results/v6-prepared-evaluation-plan.json --prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json --seed 20260824 [--sdr-transfer bt709-oetf|bt709-toe|bt1886] [--level-normalization off|family-midtone-gain] [--highlight-area-awareness 0...1] [--stop-before-frozen] --output results/data-video-v4-final.json
+      HDRCalibrate v4-run-batch    --manifest data_video/open-content-v2/manifest.json --prepared-plan results/open-content-v2/v6-prepared-evaluation-plan.json --seed 20260824 --variant NAME,SDR_TRANSFER,LEVEL_NORMALIZATION[,declared=youtube-hlg][,area=0...1][,chroma=1...2] [--variant ...] [--highlight-area-awareness 0...1] [--declared-source-families "K-Choreo;KBS Music Bank One-take"] --output results/open-content-v2/batch.json
           (always --stop-before-frozen; each variant writes to <output dir>/v4-NAME/ and reuses one materialization)
       HDRCalibrate correctness-review --manifest data_video/manifest-v4.json [--prepared-frozen-plan /path/to/admitted-v6-frozen-plan.json] --output results/correctness-review-fixes.json
       HDRCalibrate matcher-diagnostic --manifest data_video/manifest-v4.json --output results/v6-matcher-diagnostic.json
@@ -226,6 +234,13 @@ private enum CLIError: Error, LocalizedError {
       HDRCalibrate verify-prepared-plan --prepared-plan results/v6-prepared-evaluation-plan.json
       HDRCalibrate dataset-audit   --manifest data_video/manifest-v4.json --output results/dataset-v4-final.json
       HDRCalibrate dataset-audit-preflight --manifest data_video/manifest-v4.json --output results/dataset-v4-final.json
+      HDRCalibrate preset-study    --manifest data_video/kchoreo-4k/manifest.json --output-dir results/kchoreo-4k --phase search|check|test|crosscheck|dark-gate|window-offsets [--candidate results/kchoreo-4k/selected.json [--candidate results/kchoreo-4k/rival-709.json]] [--global 128 --local 64 --local-rounds 1] [--anchor calibrated-v6-youtube] [--trim] [--grid tone-level --dark-gate F --trim-table T --colour-forms lut-v2-scale,lut-v2-offsets --beat P] [--v4-manifest M --exclude-families "A;B"] [--resume] [--resume-sealed]
+          (YouTube-HLG SDR scored as the player shows it: youtube-hlg-v2 decode + preset; search reads Tune/Validation only, test reads Test once;
+           --anchor is the preset the gates and the verdict compare against, --trim also searches the decode trim strengths;
+           --grid searches the tone/level grid against the dark gate (from --phase dark-gate) under each --colour-forms form;
+           window-offsets and dark-gate are the preparation phases; crosscheck needs --v4-manifest; --resume continues search, check or dark-gate;
+           check and test take up to two --candidate (selected.json, then rival-709.json) and test needs --beat;
+           --resume-sealed continues a sealed test once: use it only with the owner's explicit approval)
       HDRCalibrate dataset-import-live --root "/path/to/LIVE" --manifest data_video/manifest-v4.json --select 6 [--dry-run]
 
     The calibration tool never treats a missing or non-PQ HDR reference as ground truth.
@@ -243,6 +258,10 @@ private func loadCalibrationReport(from url: URL) throws -> CalibrationReport {
 }
 
 private func run(arguments: [String]) async throws {
+    if arguments.count > 1, arguments[1] == "preset-study" {
+        try await PresetStudy.runCLI(arguments: Array(arguments.dropFirst(2)))
+        return
+    }
     let cli = try CLI(arguments: arguments)
     if cli.command == "verify-prepared-plan" {
         let artifact = try V6PreparedEvaluationPlanLoader.loadSealed(
@@ -424,23 +443,41 @@ private func run(arguments: [String]) async throws {
             let transfer: HDRSDRTransferInterpretation
             let level: V2LevelNormalization?
             let declared: HDRSDRTransferInterpretation?
+            let area: Float?
+            let chroma: Float?
         }
         let parsed = try cli.variants.map { text -> Variant in
             let fields = text.split(separator: ",").map(String.init)
-            guard fields.count == 3 || fields.count == 4, !fields[0].isEmpty,
+            guard (3...6).contains(fields.count), !fields[0].isEmpty,
                   fields[0].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }),
                   let transfer = HDRSDRTransferInterpretation(cliName: fields[1]) else { throw CLIError.usage }
             let level: V2LevelNormalization?
             if fields[2] == "off" { level = nil } else if let value = V2LevelNormalization(cliName: fields[2]) { level = value } else { throw CLIError.usage }
             var declared: HDRSDRTransferInterpretation?
-            if fields.count == 4 {
-                guard fields[3].hasPrefix("declared="), cli.declaredSourceFamilies != nil,
-                      let value = HDRSDRTransferInterpretation(cliName: String(fields[3].dropFirst("declared=".count))) else {
+            var area: Float?
+            var chroma: Float?
+            for field in fields.dropFirst(3) {
+                if field.hasPrefix("declared=") {
+                    guard declared == nil, cli.declaredSourceFamilies != nil,
+                          let value = HDRSDRTransferInterpretation(cliName: String(field.dropFirst("declared=".count))) else {
+                        throw CLIError.usage
+                    }
+                    declared = value
+                } else if field.hasPrefix("area=") {
+                    guard area == nil, let value = Float(field.dropFirst("area=".count)), (0...1).contains(value) else {
+                        throw CLIError.usage
+                    }
+                    area = value
+                } else if field.hasPrefix("chroma=") {
+                    guard chroma == nil, let value = Float(field.dropFirst("chroma=".count)), (1...2).contains(value) else {
+                        throw CLIError.usage
+                    }
+                    chroma = value
+                } else {
                     throw CLIError.usage
                 }
-                declared = value
             }
-            return Variant(name: fields[0], transfer: transfer, level: level, declared: declared)
+            return Variant(name: fields[0], transfer: transfer, level: level, declared: declared, area: area, chroma: chroma)
         }
         guard !parsed.isEmpty, Set(parsed.map(\.name)).count == parsed.count else { throw CLIError.usage }
         let cache = V4PreparedPairCache()
@@ -458,6 +495,9 @@ private func run(arguments: [String]) async throws {
                 configuration.declaredSourceSDRTransferInterpretation = declared
                 configuration.declaredSourceFamilies = cli.declaredSourceFamilies
             }
+            // A variant's own area=<0...1> wins over the run-level flag.
+            configuration.highlightAreaAwareness = variant.area ?? cli.highlightAreaAwareness
+            configuration.chromaExpansion = variant.chroma
             let runner = try CalibrationV4Runner(
                 manifestURL: manifestURL,
                 outputDirectory: directory,
@@ -482,6 +522,7 @@ private func run(arguments: [String]) async throws {
         configuration.levelNormalization = cli.levelNormalization
         configuration.declaredSourceSDRTransferInterpretation = cli.declaredSource
         configuration.declaredSourceFamilies = cli.declaredSourceFamilies
+        configuration.highlightAreaAwareness = cli.highlightAreaAwareness
         let runner = try CalibrationV4Runner(
             manifestURL: manifestURL,
             outputDirectory: cli.output.deletingLastPathComponent(),

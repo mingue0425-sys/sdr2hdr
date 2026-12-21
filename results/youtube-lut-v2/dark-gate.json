@@ -1,0 +1,9 @@
+{
+  "anchor" : "calibrated-v6-youtube",
+  "crushBackstop" : 0.05,
+  "manifestSHA256" : "59c87db06aa340caa479db05ba0e1223acf9299286d812f73d61b00f07a47681",
+  "multiplier" : 1.05,
+  "offset" : 0.005,
+  "tuneLoss" : 0.1247461772323588,
+  "validationLoss" : 0.11596101983043111
+}

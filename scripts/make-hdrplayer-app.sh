@@ -18,6 +18,18 @@ STAGE="$ROOT/.build/HDRPlayer.app.staging"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 cp .build/release/HDRPlayer "$STAGE/Contents/MacOS/HDRPlayer"
+# App icon: drawn by scripts/make-hdrplayer-icon.swift, kept as assets/HDRPlayer.icns
+# and regenerated when the generator changes. Needs only swiftc and iconutil.
+ICON="$ROOT/assets/HDRPlayer.icns"
+if [ ! -f "$ICON" ] || [ scripts/make-hdrplayer-icon.swift -nt "$ICON" ]; then
+  ICONTMP="$ROOT/.build/tmp/icon"
+  mkdir -p "$ICONTMP" "$ROOT/assets"
+  swiftc -o "$ICONTMP/gen" scripts/make-hdrplayer-icon.swift
+  "$ICONTMP/gen" "$ICONTMP" >/dev/null
+  iconutil -c icns "$ICONTMP/HDRPlayer.iconset" -o "$ICON"
+  cp "$ICONTMP/HDRPlayer-icon-1024.png" "$ROOT/assets/HDRPlayer-icon-1024.png"
+fi
+cp "$ICON" "$STAGE/Contents/Resources/HDRPlayer.icns"
 # SwiftPM resource bundles (Metal shaders) are looked up in Contents/Resources.
 for bundle in .build/release/*.bundle; do
   cp -R "$bundle" "$STAGE/Contents/Resources/"
@@ -30,6 +42,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleExecutable</key><string>HDRPlayer</string>
   <key>CFBundleIdentifier</key><string>local.sdr2hdr.HDRPlayer</string>
+  <key>CFBundleIconFile</key><string>HDRPlayer</string>
   <key>CFBundleName</key><string>HDRPlayer</string>
   <key>CFBundleDisplayName</key><string>HDRPlayer</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -38,6 +51,14 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAppleEventsUsageDescription</key><string>Safari의 현재 탭에서 유튜브 영상 주소를 읽어 HDR로 재생합니다.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>local.sdr2hdr.HDRPlayer.open</string>
+      <key>CFBundleURLSchemes</key><array><string>hdrplayer</string></array>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

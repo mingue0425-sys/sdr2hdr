@@ -29,8 +29,11 @@ public enum PerceptualColorV2 {
     }
 
     public static func hueError(reference: SIMD3<Float>, generated: SIMD3<Float>) -> Double {
-        let ref = ictcp(rgbNits: reference)
-        let gen = ictcp(rgbNits: generated)
+        hueError(referenceICtCp: ictcp(rgbNits: reference), generatedICtCp: ictcp(rgbNits: generated))
+    }
+
+    /// The same from ICtCp values already computed with `ictcp(rgbNits:)`.
+    static func hueError(referenceICtCp ref: SIMD3<Double>, generatedICtCp gen: SIMD3<Double>) -> Double {
         let refHue = atan2(ref.z, ref.y)
         let genHue = atan2(gen.z, gen.y)
         var delta = abs(refHue - genHue)
@@ -46,6 +49,10 @@ enum V2MetricsEvaluator {
     /// The range is signal-defined and contains no face/skin classification.
     static let diffuseMidtoneSourceRange: ClosedRange<Double> = 0.15...0.45
 
+    /// Region key of the colour yardstick (`ColourYardstick`). Region keys
+    /// are reported only, never weighted.
+    static let colourDeltaEITPKey = "colour_de_itp"
+
     static func evaluateScene(
         pairID: String,
         scene: SceneRange,
@@ -56,23 +63,27 @@ enum V2MetricsEvaluator {
         let lumaPairs = pairedFiniteLuminance(frames)
         let pairedReference = lumaPairs.reference
         let pairedGenerated = lumaPairs.generated
-        let refPercentiles = percentiles(pairedReference)
-        let genPercentiles = percentiles(pairedGenerated)
+        // Each array is sorted once; every percentile and region below reads the
+        // sorted copy (the same values as sorting per call, so bit-identical).
+        let sortedReference = sortedFinite(pairedReference)
+        let sortedGenerated = sortedFinite(pairedGenerated)
+        let refPercentiles = percentiles(sorted: sortedReference)
+        let genPercentiles = percentiles(sorted: sortedGenerated)
 
         let luminanceError = logError(pairedReference, pairedGenerated)
         let absoluteNitError = meanZip(pairedReference, pairedGenerated) { abs($0 - $1) / 1_000 }
-        let midtoneError = regionError(pairedReference, pairedGenerated, lower: 0.10, upper: 0.90)
-        let diffuseWhiteError = regionError(pairedReference, pairedGenerated, lower: 0.75, upper: 0.95)
-        let highlightError = regionError(pairedReference, pairedGenerated, lower: 0.90, upper: 1.0)
-        let shadowError = regionError(pairedReference, pairedGenerated, lower: 0.0, upper: 0.10)
+        let midtoneError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.90)
+        let diffuseWhiteError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.75, upper: 0.95)
+        let highlightError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 1.0)
+        let shadowError = regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.0, upper: 0.10)
         let diffuseMidtone = diffuseMidtoneMetrics(frames)
         let regionErrors = [
-            "p0_p1": regionError(pairedReference, pairedGenerated, lower: 0, upper: 0.01),
-            "p1_p10": regionError(pairedReference, pairedGenerated, lower: 0.01, upper: 0.10),
-            "p10_p50": regionError(pairedReference, pairedGenerated, lower: 0.10, upper: 0.50),
-            "p50_p90": regionError(pairedReference, pairedGenerated, lower: 0.50, upper: 0.90),
-            "p90_p99": regionError(pairedReference, pairedGenerated, lower: 0.90, upper: 0.99),
-            "p99_p100": regionError(pairedReference, pairedGenerated, lower: 0.99, upper: 1.0),
+            "p0_p1": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0, upper: 0.01),
+            "p1_p10": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.01, upper: 0.10),
+            "p10_p50": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.10, upper: 0.50),
+            "p50_p90": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.50, upper: 0.90),
+            "p90_p99": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.90, upper: 0.99),
+            "p99_p100": regionError(pairedReference, pairedGenerated, sortedReference: sortedReference, lower: 0.99, upper: 1.0),
             "diffuse_midtone": diffuseMidtone.error,
             "diffuse_midtone_signed": diffuseMidtone.signed,
             "diffuse_midtone_positive_overshoot": diffuseMidtone.positive,
@@ -97,7 +108,7 @@ enum V2MetricsEvaluator {
         let referenceSlope = max(refPercentiles.p99 - refPercentiles.p90, 1)
         let generatedSlope = max(genPercentiles.p99 - genPercentiles.p90, 0)
         let compressionError = abs(generatedSlope / referenceSlope - 1)
-        let clipping = pairedGenerated.isEmpty ? 0 : Double(pairedGenerated.filter { $0 >= Double(configuration.peakNits) * 0.999 }.count) / Double(pairedGenerated.count)
+        let clipping = pairedGenerated.isEmpty ? 0 : Double(pairedGenerated.filter { $0 >= Double(configuration.effectiveOutputPeakNits) * 0.999 }.count) / Double(pairedGenerated.count)
 
         let shadowPairs = zip(pairedReference, pairedGenerated).filter { $0.0 <= refPercentiles.p10 }
         let blackCrush = fraction(shadowPairs) { $0.0 > 1 && $0.1 < min(0.5, $0.0 * 0.25) }
@@ -105,6 +116,9 @@ enum V2MetricsEvaluator {
         let referenceNearBlackRange = max(refPercentiles.p10 - refPercentiles.p1, 1)
         let generatedNearBlackRange = max(genPercentiles.p10 - genPercentiles.p1, 0)
         let nearBlackContrastLoss = max(1 - generatedNearBlackRange / referenceNearBlackRange, 0)
+        let darkSlope = DarkSlope.regionValues(
+            reference: pairedReference, generated: pairedGenerated, p1: refPercentiles.p1, p10: refPercentiles.p10
+        )
 
         let color = colorMetrics(frames)
         let temporal = temporalMetrics(frames)
@@ -159,14 +173,16 @@ enum V2MetricsEvaluator {
             highlightCompressionError: finite(compressionError),
             specularPeakUnderReach: finite(specularUnder),
             specularPeakOvershoot: finite(specularOver),
-            referenceDiffuseWhiteNits: finite(percentile(pairedReference, 0.90)),
-            generatedDiffuseWhiteNits: finite(percentile(pairedGenerated, 0.90)),
+            referenceDiffuseWhiteNits: finite(percentile(sorted: sortedReference, 0.90)),
+            generatedDiffuseWhiteNits: finite(percentile(sorted: sortedGenerated, 0.90)),
             overSaturationRatio: color.overSaturation,
             underSaturationRatio: color.underSaturation,
             invalidSampleCount: invalidCount,
             // Region diagnostics include a signed log residual. Clamping that
             // value to zero erases under-prediction without changing the score.
-            luminanceRegionErrors: regionErrors.mapValues { $0.isFinite ? $0 : 1 },
+            luminanceRegionErrors: regionErrors.merging(darkSlope) { current, _ in current }
+                .merging([colourDeltaEITPKey: color.colourDeltaEITP]) { current, _ in current }
+                .mapValues { $0.isFinite ? $0 : 1 },
             weightedContributions: contributions
         )
         let confidence = frames.isEmpty ? 0 : frames.map(\.confidence).reduce(0, +) / Double(frames.count)
@@ -267,12 +283,17 @@ enum V2MetricsEvaluator {
     }
 
     static func percentiles(_ values: [Double]) -> V2Percentiles {
+        percentiles(sorted: sortedFinite(values))
+    }
+
+    /// `percentiles(_:)` of values already passed through `sortedFinite`.
+    static func percentiles(sorted: [Double]) -> V2Percentiles {
         V2Percentiles(
-            p1: percentile(values, 0.01), p10: percentile(values, 0.10),
-            p25: percentile(values, 0.25), p50: percentile(values, 0.50),
-            p75: percentile(values, 0.75), p90: percentile(values, 0.90),
-            p95: percentile(values, 0.95), p99: percentile(values, 0.99),
-            p999: percentile(values, 0.999)
+            p1: percentile(sorted: sorted, 0.01), p10: percentile(sorted: sorted, 0.10),
+            p25: percentile(sorted: sorted, 0.25), p50: percentile(sorted: sorted, 0.50),
+            p75: percentile(sorted: sorted, 0.75), p90: percentile(sorted: sorted, 0.90),
+            p95: percentile(sorted: sorted, 0.95), p99: percentile(sorted: sorted, 0.99),
+            p999: percentile(sorted: sorted, 0.999)
         )
     }
 
@@ -296,9 +317,11 @@ enum V2MetricsEvaluator {
 
     private static func colorMetrics(_ frames: [V2FrameData]) -> (
         chroma: Double, saturation: Double, hueMean: Double, hueP95: Double,
-        highChromaHue: Double, skinHue: Double, overSaturation: Double, underSaturation: Double
+        highChromaHue: Double, skinHue: Double, overSaturation: Double, underSaturation: Double,
+        colourDeltaEITP: Double
     ) {
         var chromaErrors: [Double] = []
+        var colourErrors: [Double] = []
         var saturationErrors: [Double] = []
         var hueErrors: [Double] = []
         var highChroma: [Double] = []
@@ -307,12 +330,17 @@ enum V2MetricsEvaluator {
         var under = 0
         var count = 0
         for frame in frames {
-            for (reference, generated) in zip(frame.reference.rgbNits, frame.generated.rgbNits) {
+            // Reference ICtCp is the same for every preset; prepared frames
+            // carry it (`ReferenceFrame.withColour()`). Same values either way.
+            let cached = frame.reference.colour.flatMap {
+                $0.perceptual.count == frame.reference.rgbNits.count ? $0 : nil
+            }
+            for (index, (reference, generated)) in zip(frame.reference.rgbNits, frame.generated.rgbNits).enumerated() {
                 guard reference.x.isFinite, reference.y.isFinite, reference.z.isFinite,
                       generated.x.isFinite, generated.y.isFinite, generated.z.isFinite else {
                     continue
                 }
-                let ref = PerceptualColorV2.ictcp(rgbNits: reference)
+                let ref = cached?.perceptual[index] ?? PerceptualColorV2.ictcp(rgbNits: reference)
                 let gen = PerceptualColorV2.ictcp(rgbNits: generated)
                 let refChroma = hypot(ref.y, ref.z)
                 let genChroma = hypot(gen.y, gen.z)
@@ -320,8 +348,15 @@ enum V2MetricsEvaluator {
                 let genSaturation = genChroma / max(gen.x, 0.01)
                 chromaErrors.append(abs(genChroma - refChroma))
                 saturationErrors.append(abs(genSaturation - refSaturation))
+                if let cached {
+                    colourErrors.append(ColourYardstick.deltaEITPColour(
+                        referenceICtCp: cached.exact[index], generated: SIMD3<Double>(generated)
+                    ))
+                } else {
+                    colourErrors.append(ColourYardstick.deltaEITPColour(reference: reference, generated: generated))
+                }
                 if refChroma > 0.01 && genChroma > 0.005 {
-                    let hue = PerceptualColorV2.hueError(reference: reference, generated: generated)
+                    let hue = PerceptualColorV2.hueError(referenceICtCp: ref, generatedICtCp: gen)
                     hueErrors.append(hue)
                     if refChroma > 0.08 { highChroma.append(hue) }
                     if isSkinLike(reference) { skin.append(hue) }
@@ -334,7 +369,7 @@ enum V2MetricsEvaluator {
         return (
             average(chromaErrors), average(saturationErrors), average(hueErrors), percentile(hueErrors, 0.95),
             average(highChroma), average(skin), count > 0 ? Double(over) / Double(count) : 0,
-            count > 0 ? Double(under) / Double(count) : 0
+            count > 0 ? Double(under) / Double(count) : 0, average(colourErrors)
         )
     }
 
@@ -493,10 +528,13 @@ enum V2MetricsEvaluator {
         )
     }
 
-    private static func regionError(_ reference: [Double], _ generated: [Double], lower: Double, upper: Double) -> Double {
+    /// `sortedReference` is `sortedFinite(reference)`.
+    private static func regionError(
+        _ reference: [Double], _ generated: [Double], sortedReference: [Double], lower: Double, upper: Double
+    ) -> Double {
         guard !reference.isEmpty, !generated.isEmpty else { return 1 }
-        let low = percentile(reference, lower)
-        let high = percentile(reference, upper)
+        let low = percentile(sorted: sortedReference, lower)
+        let high = percentile(sorted: sortedReference, upper)
         let pairs = zip(reference, generated).filter { $0.0 >= low && $0.0 <= high }
         return logError(pairs.map(\.0), pairs.map(\.1))
     }
@@ -542,7 +580,16 @@ enum V2MetricsEvaluator {
     }
 
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
-        let sorted = values.filter(\.isFinite).sorted()
+        percentile(sorted: sortedFinite(values), fraction)
+    }
+
+    /// The finite values in ascending order, the input of `percentile(sorted:_:)`.
+    static func sortedFinite(_ values: [Double]) -> [Double] {
+        values.filter(\.isFinite).sorted()
+    }
+
+    /// `percentile(_:_:)` of values already passed through `sortedFinite`.
+    static func percentile(sorted: [Double], _ fraction: Double) -> Double {
         guard !sorted.isEmpty else { return 0 }
         return sorted[min(max(Int(Double(sorted.count - 1) * fraction), 0), sorted.count - 1)]
     }

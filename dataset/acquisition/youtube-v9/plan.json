@@ -1,0 +1,878 @@
+{
+ "pre": 6,
+ "post": 12,
+ "main": [
+  {
+   "id": "Tj0TGHLW0QE",
+   "group": "kpop",
+   "channel": "KBS Kpop",
+   "duration": 209,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 747,
+   "sdr_mb": 662,
+   "est_mb": 526,
+   "fps": 60,
+   "title": "[뮤뱅 원테이크 4K HDR] 아일릿 (ILLIT) '체포하겠어' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261030",
+   "upload_date": "20261030",
+   "sections": [
+    [
+     36,
+     54
+    ],
+    [
+     78,
+     96
+    ],
+    [
+     140,
+     158
+    ]
+   ],
+   "plan_mb": 400
+  },
+  {
+   "id": "s2csNQfoSFg",
+   "group": "kpop",
+   "channel": "KBS Kpop",
+   "duration": 214,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 767,
+   "sdr_mb": 680,
+   "est_mb": 527,
+   "fps": 60,
+   "title": "[뮤뱅 원테이크 4K HDR] 지수 (JISOO) 'ADDICTED' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261113",
+   "upload_date": "20261113",
+   "sections": [
+    [
+     37,
+     55
+    ],
+    [
+     80,
+     98
+    ],
+    [
+     144,
+     162
+    ]
+   ],
+   "plan_mb": 402
+  },
+  {
+   "id": "N4HVOo6m9N4",
+   "group": "kpop",
+   "channel": "Blackpink in the front row",
+   "duration": 235,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 850,
+   "sdr_mb": 760,
+   "est_mb": 535,
+   "fps": 60,
+   "title": "[FRONT ROW 4K60 HDR] 🔥🔥🔥 JENNIE BLACKPINK COACHELLA WEEKEND 2 'SOLO' + 'LIKE JENNIE' 👑",
+   "upload_date": "20250421",
+   "sections": [
+    [
+     41,
+     59
+    ],
+    [
+     88,
+     106
+    ],
+    [
+     158,
+     176
+    ]
+   ],
+   "plan_mb": 407
+  },
+  {
+   "id": "pm0hIBymmE4",
+   "group": "kpop",
+   "channel": "Blackpink in the front row",
+   "duration": 240,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 861,
+   "sdr_mb": 752,
+   "est_mb": 524,
+   "fps": 60,
+   "title": "[4K HDR] VIP ITZY \"GAS ME UP\" + \"DYNAMITE\" // BORN TO BE WORLD TOUR OAKLAND 240608",
+   "upload_date": "20240609",
+   "sections": [
+    [
+     42,
+     60
+    ],
+    [
+     90,
+     108
+    ],
+    [
+     162,
+     180
+    ]
+   ],
+   "plan_mb": 399
+  },
+  {
+   "id": "0Thq463UPQw",
+   "group": "kpop",
+   "channel": "MoneyAnd",
+   "duration": 147,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 528,
+   "sdr_mb": 230,
+   "est_mb": 403,
+   "fps": 60,
+   "title": "TWICE Chaeyoung (채영) - My Guitar (4K LIVE FANCAM) | ‘READY TO BE’ TOUR - CHICAGO 06.28.2023",
+   "upload_date": "20230727",
+   "sections": [
+    [
+     23,
+     41
+    ],
+    [
+     53,
+     71
+    ],
+    [
+     97,
+     115
+    ]
+   ],
+   "plan_mb": 306
+  },
+  {
+   "id": "8QTYBlAxuZw",
+   "group": "kpop",
+   "channel": "MoneyAnd",
+   "duration": 212,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 765,
+   "sdr_mb": 543,
+   "est_mb": 481,
+   "fps": 60,
+   "title": "Twice - Feel Special (LIVE BAND) 4K FANCAM | ‘READY TO BE’ TOUR - CHICAGO 06.28.2023",
+   "upload_date": "20230727",
+   "sections": [
+    [
+     36,
+     54
+    ],
+    [
+     79,
+     97
+    ],
+    [
+     142,
+     160
+    ]
+   ],
+   "plan_mb": 366
+  },
+  {
+   "id": "9jWQrAZI-qE",
+   "group": "kpop",
+   "channel": "hletrd",
+   "duration": 196,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 547,
+   "sdr_mb": 376,
+   "est_mb": 368,
+   "fps": 24,
+   "title": "250601 TXT - Love Language 직캠 @ Weverse Con Day 2 [8K HDR]",
+   "upload_date": "20250604",
+   "sections": [
+    [
+     33,
+     51
+    ],
+    [
+     72,
+     90
+    ],
+    [
+     131,
+     149
+    ]
+   ],
+   "plan_mb": 280
+  },
+  {
+   "id": "TvM17rfuM4I",
+   "group": "kpop",
+   "channel": "hletrd",
+   "duration": 376,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 1062,
+   "sdr_mb": 586,
+   "est_mb": 342,
+   "fps": 24,
+   "title": "250620 TWS - 마지막 축제 + 점 대신 쉼표를 그려 직캠 @ 24/7:WITH:US Day 1 [4K HDR]",
+   "upload_date": "20250621",
+   "sections": [
+    [
+     69,
+     87
+    ],
+    [
+     144,
+     162
+    ],
+    [
+     257,
+     275
+    ]
+   ],
+   "plan_mb": 260
+  },
+  {
+   "id": "6omfHd9-m2g",
+   "group": "kpop",
+   "channel": "나감독",
+   "duration": 294,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 854,
+   "sdr_mb": 348,
+   "est_mb": 319,
+   "fps": 30,
+   "title": "아이유 \"이름에게\" -SONY α1 8K HLG Test 12",
+   "upload_date": "20210327",
+   "sections": [
+    [
+     53,
+     71
+    ],
+    [
+     112,
+     130
+    ],
+    [
+     200,
+     218
+    ]
+   ],
+   "plan_mb": 243
+  },
+  {
+   "id": "G4Op0Mzv57s",
+   "group": "kpop",
+   "channel": "Alb2.718rt",
+   "duration": 181,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 530,
+   "sdr_mb": 304,
+   "est_mb": 359,
+   "fps": 30,
+   "title": "NMIXX - Love Me Like This | 2024 K-WONDER IN TAOYUAN | 4K HDR",
+   "upload_date": "20241021",
+   "sections": [
+    [
+     30,
+     48
+    ],
+    [
+     66,
+     84
+    ],
+    [
+     121,
+     139
+    ]
+   ],
+   "plan_mb": 274
+  },
+  {
+   "id": "gUx70lZDMw0",
+   "group": "kpop",
+   "channel": "sky",
+   "duration": 170,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 612,
+   "sdr_mb": 345,
+   "est_mb": 439,
+   "fps": 60,
+   "title": "LE SSERAFIM - 1-800-hot-n-fun | BlizzCon 2026 [4K Fancam]",
+   "upload_date": "20260914",
+   "sections": [
+    [
+     28,
+     46
+    ],
+    [
+     62,
+     80
+    ],
+    [
+     113,
+     131
+    ]
+   ],
+   "plan_mb": 334
+  },
+  {
+   "id": "dVqB_yifeBg",
+   "group": "kpop",
+   "channel": "xxoczukxx",
+   "duration": 213,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 768,
+   "sdr_mb": 571,
+   "est_mb": 490,
+   "fps": 60,
+   "title": "[4k FANCAM] 230502 PIXY (픽시) - Trick or Treat - PIXY KARMA IS A B Tour in Boston",
+   "upload_date": "20230503",
+   "sections": [
+    [
+     37,
+     55
+    ],
+    [
+     79,
+     97
+    ],
+    [
+     143,
+     161
+    ]
+   ],
+   "plan_mb": 373
+  },
+  {
+   "id": "SESxme6qeyg",
+   "group": "kpop",
+   "channel": "길길이",
+   "duration": 141,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 505,
+   "sdr_mb": 383,
+   "est_mb": 491,
+   "fps": 60,
+   "title": "[4K 60P HDR] 20261024 아일릿 - It’s Me",
+   "upload_date": "20261024",
+   "sections": [
+    [
+     22,
+     40
+    ],
+    [
+     50,
+     68
+    ],
+    [
+     93,
+     111
+    ]
+   ],
+   "plan_mb": 374
+  },
+  {
+   "id": "lBQjPmPjhKo",
+   "group": "kpop",
+   "channel": "TWICEDS",
+   "duration": 100,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 352,
+   "sdr_mb": 210,
+   "est_mb": 438,
+   "fps": 60,
+   "title": "[4K60FPS HDR] SANA - NEW RULES (23 Sept 2023)",
+   "upload_date": "20230924",
+   "sections": [
+    [
+     14,
+     32
+    ],
+    [
+     34,
+     52
+    ],
+    [
+     64,
+     82
+    ]
+   ],
+   "plan_mb": 334
+  },
+  {
+   "id": "GsLKpx2bIXk",
+   "group": "kpop",
+   "channel": "Kei Sugimoto",
+   "duration": 232,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 823,
+   "sdr_mb": 413,
+   "est_mb": 416,
+   "fps": 60,
+   "title": "IVE(아이브) - ATTITUDE | Dance Society | 댄스 소사이어티 | Performance [4K HDR]",
+   "upload_date": "20250903",
+   "sections": [
+    [
+     40,
+     58
+    ],
+    [
+     87,
+     105
+    ],
+    [
+     156,
+     174
+    ]
+   ],
+   "plan_mb": 316
+  },
+  {
+   "id": "gluW37e9tfw",
+   "group": "kpop",
+   "channel": "Music By Novella",
+   "duration": 190,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 684,
+   "sdr_mb": 351,
+   "est_mb": 425,
+   "fps": 60,
+   "title": "[4K60]LE SSERAFIM-So Cynical (Badum) @ Singapore (250816)",
+   "upload_date": "20250818",
+   "sections": [
+    [
+     32,
+     50
+    ],
+    [
+     70,
+     88
+    ],
+    [
+     127,
+     145
+    ]
+   ],
+   "plan_mb": 324
+  },
+  {
+   "id": "_nPYLqoafu8",
+   "group": "kpop",
+   "channel": "MAYAGUMI",
+   "duration": 144,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 520,
+   "sdr_mb": 410,
+   "est_mb": 503,
+   "fps": 60,
+   "title": "【LIVE】XG - GRL GVNG × HOWLING［THE CORE in Fukui 260314］",
+   "upload_date": "20260315",
+   "sections": [
+    [
+     23,
+     41
+    ],
+    [
+     52,
+     70
+    ],
+    [
+     95,
+     113
+    ]
+   ],
+   "plan_mb": 384
+  },
+  {
+   "id": "w6608aDQlnE",
+   "group": "kpop",
+   "channel": "Chaniel",
+   "duration": 192,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 696,
+   "sdr_mb": 461,
+   "est_mb": 470,
+   "fps": 60,
+   "title": "230616 BLACKPINK LISA in Sydney - MONEY [4K] @ BORN PINK Sydney Concert DAY 1 Fancam",
+   "upload_date": "20230624",
+   "sections": [
+    [
+     32,
+     50
+    ],
+    [
+     71,
+     89
+    ],
+    [
+     128,
+     146
+    ]
+   ],
+   "plan_mb": 358
+  }
+ ],
+ "general": [
+  {
+   "id": "rs-U-zKZyks",
+   "group": "gen",
+   "channel": "8K Earth",
+   "duration": 645,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 2339,
+   "sdr_mb": 2126,
+   "est_mb": 540,
+   "fps": 60,
+   "title": "[ HLG ] Chile 8K HDR 120fps Dolby Vision",
+   "upload_date": "20220916",
+   "sections": [
+    [
+     123,
+     141
+    ],
+    [
+     252,
+     270
+    ],
+    [
+     445,
+     463
+    ]
+   ],
+   "plan_mb": 411
+  },
+  {
+   "id": "NX0FKnwaysE",
+   "group": "gen",
+   "channel": "Christoph Oberschneider Photography",
+   "duration": 141,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 461,
+   "sdr_mb": 341,
+   "est_mb": 443,
+   "fps": 50,
+   "title": "The Colors of Madeira Island - @DJI  Mini 3 Pro HLG / HDR",
+   "upload_date": "20220630",
+   "sections": [
+    [
+     22,
+     40
+    ],
+    [
+     50,
+     68
+    ],
+    [
+     93,
+     111
+    ]
+   ],
+   "plan_mb": 338
+  },
+  {
+   "id": "m90szhaP7qQ",
+   "group": "gen",
+   "channel": "David Silberhorn",
+   "duration": 2762,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 9930,
+   "sdr_mb": 4821,
+   "est_mb": 417,
+   "fps": 60,
+   "title": "Nuremberg Christmas Market | 8K HLG HDR 60fps Walking Tour | Bavaria, Germany",
+   "upload_date": "20231225",
+   "sections": [
+    [
+     546,
+     564
+    ],
+    [
+     1099,
+     1117
+    ],
+    [
+     1927,
+     1945
+    ]
+   ],
+   "plan_mb": 317
+  },
+  {
+   "id": "OWwUtxQ7AYA",
+   "group": "gen",
+   "channel": "Matrix Night Drives",
+   "duration": 342,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 1011,
+   "sdr_mb": 478,
+   "est_mb": 340,
+   "fps": 30,
+   "title": "Rainy Drive on I-5 To Downtown Seattle (4K HDR HLG)",
+   "upload_date": "20250424",
+   "sections": [
+    [
+     62,
+     80
+    ],
+    [
+     131,
+     149
+    ],
+    [
+     233,
+     251
+    ]
+   ],
+   "plan_mb": 259
+  },
+  {
+   "id": "O9zq1n6jUdM",
+   "group": "gen",
+   "channel": "Nick Moore HDR",
+   "duration": 186,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 545,
+   "sdr_mb": 291,
+   "est_mb": 351,
+   "fps": 30,
+   "title": "Mount Bonnell 4K HLG HDR | Sony RX100VII",
+   "upload_date": "20220709",
+   "sections": [
+    [
+     31,
+     49
+    ],
+    [
+     68,
+     86
+    ],
+    [
+     124,
+     142
+    ]
+   ],
+   "plan_mb": 267
+  },
+  {
+   "id": "JIVnAaAtMdE",
+   "group": "gen",
+   "channel": "Paolo Bucci",
+   "duration": 501,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 1455,
+   "sdr_mb": 913,
+   "est_mb": 369,
+   "fps": 30,
+   "title": "Sirmione in 4K UHD- HLG HDR",
+   "upload_date": "20220426",
+   "sections": [
+    [
+     94,
+     112
+    ],
+    [
+     194,
+     212
+    ],
+    [
+     345,
+     363
+    ]
+   ],
+   "plan_mb": 281
+  },
+  {
+   "id": "oXlwNOQjZG8",
+   "group": "gen",
+   "channel": "Riidwan Rahat",
+   "duration": 247,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 709,
+   "sdr_mb": 602,
+   "est_mb": 414,
+   "fps": 30,
+   "title": "4K HLG HDR 2000nit NIGHT CITY",
+   "upload_date": "20240909",
+   "sections": [
+    [
+     43,
+     61
+    ],
+    [
+     93,
+     111
+    ],
+    [
+     167,
+     185
+    ]
+   ],
+   "plan_mb": 315
+  },
+  {
+   "id": "lWxTs_OjvKw",
+   "group": "gen",
+   "channel": "ScottAir Films",
+   "duration": 227,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 617,
+   "sdr_mb": 373,
+   "est_mb": 340,
+   "fps": 24,
+   "title": "South East England | DJI Mini 3 Pro  Cinematic 4K | HLG | HDR",
+   "upload_date": "20230317",
+   "sections": [
+    [
+     39,
+     57
+    ],
+    [
+     85,
+     103
+    ],
+    [
+     153,
+     171
+    ]
+   ],
+   "plan_mb": 259
+  },
+  {
+   "id": "8PIek8n5hbA",
+   "group": "gen",
+   "channel": "Takenoko-Drive | 4K ASMR Japan",
+   "duration": 1405,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 5037,
+   "sdr_mb": 2848,
+   "est_mb": 438,
+   "fps": 60,
+   "title": "4K HDR / 10-bit HLG | Kobe Sannomiya Drive Japan | Immersive Night Drive for Sleep | Slow TV ASMR",
+   "upload_date": "20260704",
+   "sections": [
+    [
+     275,
+     293
+    ],
+    [
+     556,
+     574
+    ],
+    [
+     977,
+     995
+    ]
+   ],
+   "plan_mb": 333
+  },
+  {
+   "id": "IWm-DI0Ra-o",
+   "group": "gen",
+   "channel": "BV Concerts",
+   "duration": 443,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 1601,
+   "sdr_mb": 1466,
+   "est_mb": 540,
+   "fps": 60,
+   "title": "Shakira – Bzrp Music Sessions, Vol. 53 (LMYNL Tour Live in Brooklyn, NYC, 7-21-26) (4K HDR HQ AUDIO)",
+   "upload_date": "20260722",
+   "sections": [
+    [
+     83,
+     101
+    ],
+    [
+     171,
+     189
+    ],
+    [
+     304,
+     322
+    ]
+   ],
+   "plan_mb": 411
+  },
+  {
+   "id": "SleIDuY1FB8",
+   "group": "gen",
+   "channel": "Георгий Яковлев",
+   "duration": 124,
+   "hdr_fmt": "337",
+   "sdr_fmt": "315",
+   "hdr_mb": 416,
+   "sdr_mb": 381,
+   "est_mb": 501,
+   "fps": 50,
+   "title": "4K football ultra hd (2160p50 hlg hdr)",
+   "upload_date": "20190113",
+   "sections": [
+    [
+     19,
+     37
+    ],
+    [
+     44,
+     62
+    ],
+    [
+     81,
+     99
+    ]
+   ],
+   "plan_mb": 382
+  },
+  {
+   "id": "UYtSCrTzpPc",
+   "group": "gen",
+   "channel": "FRANKS VLOGS",
+   "duration": 624,
+   "hdr_fmt": "337",
+   "sdr_fmt": "313",
+   "hdr_mb": 1801,
+   "sdr_mb": 1248,
+   "est_mb": 381,
+   "fps": 30,
+   "title": "HDR Dolby Vision 4K iPhone 12 Pro Max Outdoor Vlog Iphone 12 Pro HDR Test Footage Vlog#154",
+   "upload_date": "20210106",
+   "sections": [
+    [
+     119,
+     137
+    ],
+    [
+     244,
+     262
+    ],
+    [
+     431,
+     449
+    ]
+   ],
+   "plan_mb": 290
+  }
+ ]
+}

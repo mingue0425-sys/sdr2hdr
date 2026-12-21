@@ -1,0 +1,6 @@
+{
+  "candidateFile": "/Volumes/game/sdr2hdr/results/youtube-4k-v2/candidate.json",
+  "note": "The Test split of the manifest in this directory has been read for this candidate. preset-study refuses to read it again. (Seal written on 2026-11-14 from the existing report; the run predates the seal.)",
+  "openedAt": "2026-11-13T16:48:54Z",
+  "outputDirectory": "/Volumes/game/sdr2hdr/results/youtube-4k-v2"
+}

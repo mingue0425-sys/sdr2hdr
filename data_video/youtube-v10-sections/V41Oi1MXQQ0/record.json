@@ -1,0 +1,135 @@
+{
+ "video": "V41Oi1MXQQ0",
+ "channel": "Mintt",
+ "title": "[4K HDR] Havana - RORA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KUALA LUMPUR - 20261114 (FANCAM)",
+ "uploadDate": "20261114",
+ "durationSeconds": 139.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=V41Oi1MXQQ0",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 27.8,
+   "sectionStartSeconds": 21.8,
+   "hdrKeyframes": [
+    17.067,
+    17.2,
+    17.717,
+    19.167,
+    19.2,
+    19.667,
+    22.1,
+    23.583,
+    24.067,
+    25.65,
+    27.85,
+    28.1,
+    34.067
+   ],
+   "sdrKeyframes": [
+    17.067,
+    22.1,
+    24.0,
+    28.1,
+    32.0,
+    34.067
+   ],
+   "hdrStartSeconds": 22.1,
+   "sdrStartSeconds": 22.1,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "V41Oi1MXQQ0_hdr_w20_10s.mp4",
+    "sdr": "V41Oi1MXQQ0_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 55.6,
+   "sectionStartSeconds": 49.6,
+   "hdrKeyframes": [
+    46.067,
+    52.067,
+    58.067,
+    64.067
+   ],
+   "sdrKeyframes": [
+    46.067,
+    50.067,
+    52.067,
+    58.067,
+    64.067
+   ],
+   "hdrStartSeconds": 52.067,
+   "sdrStartSeconds": 52.067,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "V41Oi1MXQQ0_hdr_w40_10s.mp4",
+    "sdr": "V41Oi1MXQQ0_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 97.3,
+   "sectionStartSeconds": 91.3,
+   "hdrKeyframes": [
+    88.067,
+    89.534,
+    90.317,
+    93.917,
+    94.067,
+    94.484,
+    94.5,
+    95.034,
+    95.517,
+    95.584,
+    95.85,
+    96.117,
+    96.384,
+    96.45,
+    96.934,
+    96.984,
+    97.167,
+    97.25,
+    97.6,
+    97.634,
+    97.834,
+    98.95,
+    99.534,
+    100.067,
+    100.634,
+    101.2,
+    102.284,
+    102.85,
+    103.384,
+    103.95,
+    104.534,
+    105.067,
+    105.634,
+    106.067,
+    106.2,
+    106.734,
+    107.284,
+    107.85,
+    108.384,
+    108.95
+   ],
+   "sdrKeyframes": [
+    88.067,
+    94.067,
+    100.067,
+    102.067,
+    106.067
+   ],
+   "hdrStartSeconds": 94.067,
+   "sdrStartSeconds": 94.067,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "V41Oi1MXQQ0_hdr_w70_10s.mp4",
+    "sdr": "V41Oi1MXQQ0_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

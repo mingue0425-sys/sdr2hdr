@@ -317,6 +317,14 @@ final class V2EvaluationEngine {
     /// reset its causal state before the first frame of the new configuration.
     private var evaluatorConfigurationKeys: [String: String] = [:]
     private var preparedEvaluationPlan: PreparedEvaluationPlan?
+
+    /// Drops the per-pair evaluators, and with them the frame buffers their
+    /// processors still reference. The next evaluation of a pair creates a
+    /// fresh evaluator (temporal history starts empty, as after a reset).
+    func releaseEvaluators() {
+        evaluators.removeAll()
+        evaluatorConfigurationKeys.removeAll()
+    }
     /// Shape-only scoring; nil keeps the historical absolute objective.
     private var levelNormalization: V2LevelNormalization?
     private var familyByPairID: [String: String] = [:]
@@ -383,6 +391,48 @@ final class V2EvaluationEngine {
         split: DatasetSplit,
         confidenceThreshold: Double
     ) throws -> V2DatasetEvaluation {
+        let result = try evaluate(
+            preparedPairs: preparedPairs, parameters: parameters, label: label, split: split,
+            confidenceThreshold: confidenceThreshold, absolute: levelNormalization == nil,
+            shapeFamilies: levelNormalization == nil ? nil : familyByPairID
+        )
+        guard let evaluation = result.absolute ?? result.shape else {
+            throw CalibrationError.incompleteEvaluation("no scoring mode produced an evaluation")
+        }
+        return evaluation
+    }
+
+    /// Absolute scoring and shape-only scoring (one level gain per content
+    /// family in `familyByPairID`) from a single render of each pair. The
+    /// result equals an absolute engine and a shape-configured engine run
+    /// separately, at half the GPU work and with one set of evaluators.
+    func evaluateAbsoluteAndShape(
+        preparedPairs: [PreparedPair],
+        parameters: CalibrationParameters,
+        label: String,
+        split: DatasetSplit,
+        confidenceThreshold: Double,
+        familyByPairID: [String: String]
+    ) throws -> (absolute: V2DatasetEvaluation, shape: V2DatasetEvaluation) {
+        let result = try evaluate(
+            preparedPairs: preparedPairs, parameters: parameters, label: label, split: split,
+            confidenceThreshold: confidenceThreshold, absolute: true, shapeFamilies: familyByPairID
+        )
+        guard let absolute = result.absolute, let shape = result.shape else {
+            throw CalibrationError.incompleteEvaluation("absolute and shape scoring did not both complete")
+        }
+        return (absolute, shape)
+    }
+
+    private func evaluate(
+        preparedPairs: [PreparedPair],
+        parameters: CalibrationParameters,
+        label: String,
+        split: DatasetSplit,
+        confidenceThreshold: Double,
+        absolute: Bool,
+        shapeFamilies: [String: String]?
+    ) throws -> (absolute: V2DatasetEvaluation?, shape: V2DatasetEvaluation?) {
         if let preparedEvaluationPlan {
             try V6PreparedEvaluationEntry.validatePairOrder(
                 preparedPairs: preparedPairs,
@@ -391,9 +441,10 @@ final class V2EvaluationEngine {
         }
         // Each pair has its own evaluator, so rendering order across pairs
         // does not change any result. Absolute scoring renders and scores one
-        // pair at a time; shape-only scoring renders one family, fits its
-        // gain, scores it, and frees its frames before the next family. Peak
-        // memory is therefore one pair or one family, not the whole split.
+        // pair at a time; shape-only scoring (alone or with absolute scoring)
+        // renders one family, fits its gain, scores it, and frees its frames
+        // before the next family. Peak memory is therefore one pair or one
+        // family, not the whole split.
         struct RenderedPair {
             let prepared: PreparedPair
             let accepted: [PreparedMatch]
@@ -534,16 +585,13 @@ final class V2EvaluationEngine {
             )
         }
 
-        var videoByID: [String: V2VideoEvaluation] = [:]
-        if levelNormalization == nil {
-            for prepared in preparedPairs {
-                videoByID[prepared.record.id] = try score(render(prepared), gain: nil)
-            }
-        } else {
+        var absoluteByID: [String: V2VideoEvaluation] = [:]
+        var shapeByID: [String: V2VideoEvaluation] = [:]
+        if let shapeFamilies {
             var groupOrder: [String] = []
             var groups: [String: [PreparedPair]] = [:]
             for prepared in preparedPairs {
-                let key = familyByPairID[prepared.record.id] ?? "pair:" + prepared.record.id
+                let key = shapeFamilies[prepared.record.id] ?? "pair:" + prepared.record.id
                 if groups[key] == nil { groupOrder.append(key) }
                 groups[key, default: []].append(prepared)
             }
@@ -551,27 +599,35 @@ final class V2EvaluationEngine {
                 let members = try (groups[key] ?? []).map(render)
                 let gain = V2LevelNormalization.fitGain(members.flatMap(\.frameData))
                 for member in members {
-                    videoByID[member.prepared.record.id] = try score(member, gain: gain)
+                    if absolute { absoluteByID[member.prepared.record.id] = try score(member, gain: nil) }
+                    shapeByID[member.prepared.record.id] = try score(member, gain: gain)
                 }
             }
+        } else if absolute {
+            for prepared in preparedPairs {
+                absoluteByID[prepared.record.id] = try score(render(prepared), gain: nil)
+            }
         }
-        let videos = preparedPairs.compactMap { videoByID[$0.record.id] }
-        let requestedIDs = Set(preparedPairs.map(\.record.id))
-        let evaluatedIDs = Set(videos.map(\.pairID))
-        guard !videos.isEmpty, requestedIDs == evaluatedIDs else {
-            let missing = requestedIDs.subtracting(evaluatedIDs).sorted().joined(separator: ",")
-            let extra = evaluatedIDs.subtracting(requestedIDs).sorted().joined(separator: ",")
-            throw CalibrationError.incompleteEvaluation("requested/evaluated pair IDs differ; missing=[\(missing)] extra=[\(extra)]")
+        func dataset(_ videoByID: [String: V2VideoEvaluation]) throws -> V2DatasetEvaluation {
+            let videos = preparedPairs.compactMap { videoByID[$0.record.id] }
+            let requestedIDs = Set(preparedPairs.map(\.record.id))
+            let evaluatedIDs = Set(videos.map(\.pairID))
+            guard !videos.isEmpty, requestedIDs == evaluatedIDs else {
+                let missing = requestedIDs.subtracting(evaluatedIDs).sorted().joined(separator: ",")
+                let extra = evaluatedIDs.subtracting(requestedIDs).sorted().joined(separator: ",")
+                throw CalibrationError.incompleteEvaluation("requested/evaluated pair IDs differ; missing=[\(missing)] extra=[\(extra)]")
+            }
+            return V2DatasetEvaluation(
+                label: label,
+                split: split,
+                videoCount: videos.count,
+                frameCount: videos.map(\.frameCount).reduce(0, +),
+                sceneCount: videos.map(\.sceneCount).reduce(0, +),
+                metrics: V2MetricsEvaluator.aggregate(videos.map(\.metrics)),
+                videos: videos
+            )
         }
-        return V2DatasetEvaluation(
-            label: label,
-            split: split,
-            videoCount: videos.count,
-            frameCount: videos.map(\.frameCount).reduce(0, +),
-            sceneCount: videos.map(\.sceneCount).reduce(0, +),
-            metrics: V2MetricsEvaluator.aggregate(videos.map(\.metrics)),
-            videos: videos
-        )
+        return (absolute ? try dataset(absoluteByID) : nil, shapeFamilies == nil ? nil : try dataset(shapeByID))
     }
 
     private static func configurationKey(_ parameters: CalibrationParameters) throws -> String {
@@ -791,7 +847,7 @@ public final class CalibrationV2Runner {
 
     public func run() async throws -> V2FinalReport {
         let manifest = try PairManifest.load(from: manifestURL)
-        try SplitManager.validate(manifest)
+        try SplitManager.validate(manifest, manifestURL: manifestURL)
         let split = DatasetV2Discovery.splitDocument(manifest: manifest, seed: configuration.splitSeed)
         let tuneRecords = manifest.pairs.filter { $0.split == .tune }
         let validationRecords = manifest.pairs.filter { $0.split == .validation }

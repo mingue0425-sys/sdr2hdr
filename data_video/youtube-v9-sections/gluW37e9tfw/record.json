@@ -1,0 +1,90 @@
+{
+ "video": "gluW37e9tfw",
+ "channel": "Music By Novella",
+ "title": "[4K60]LE SSERAFIM-So Cynical (Badum) @ Singapore (250816)",
+ "uploadDate": "20250818",
+ "durationSeconds": 190.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=gluW37e9tfw",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 38.0,
+   "sectionStartSeconds": 32.0,
+   "hdrKeyframes": [
+    30.8,
+    35.933,
+    41.067,
+    46.2
+   ],
+   "sdrKeyframes": [
+    30.8,
+    35.933,
+    41.067,
+    46.2
+   ],
+   "hdrStartSeconds": 35.933,
+   "sdrStartSeconds": 35.933,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "gluW37e9tfw_hdr_w20_10s.mp4",
+    "sdr": "gluW37e9tfw_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 76.0,
+   "sectionStartSeconds": 70.0,
+   "hdrKeyframes": [
+    66.733,
+    71.867,
+    77.0,
+    82.133,
+    87.267
+   ],
+   "sdrKeyframes": [
+    66.733,
+    71.867,
+    77.0,
+    82.133,
+    87.267
+   ],
+   "hdrStartSeconds": 71.867,
+   "sdrStartSeconds": 71.867,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "gluW37e9tfw_hdr_w40_10s.mp4",
+    "sdr": "gluW37e9tfw_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 133.0,
+   "sectionStartSeconds": 127.0,
+   "hdrKeyframes": [
+    123.2,
+    128.333,
+    133.467,
+    138.6,
+    143.733
+   ],
+   "sdrKeyframes": [
+    123.2,
+    128.333,
+    133.467,
+    138.6,
+    143.733
+   ],
+   "hdrStartSeconds": 128.333,
+   "sdrStartSeconds": 128.333,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "gluW37e9tfw_hdr_w70_10s.mp4",
+    "sdr": "gluW37e9tfw_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

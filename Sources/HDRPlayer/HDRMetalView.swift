@@ -10,6 +10,9 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
     public let renderer: HDRPresentationRenderer
 
     public weak var playbackController: PlaybackController?
+    /// Set while a blind comparison runs: X, 1, 2 and 0 go here, and B, 6
+    /// and 7 (which would show a named preset) arrive as `.disabled`.
+    public var onBlindABKey: ((BlindABKeyAction) -> Void)?
     public private(set) var displayCapabilities = DisplayCapabilities.fallback
 
     private var displayLink: CAMetalDisplayLink?
@@ -184,9 +187,21 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         playbackController?.metrics.recordDisplayLinkRestart()
     }
 
+    /// The preset toggles compare converted pictures, so they first end the
+    /// SDR-original view.
+    private func leaveSDROriginal() {
+        NSApp.sendAction(#selector(HDRPlayerApplication.leaveSDROriginal(_:)), to: nil, from: self)
+    }
+
     public override func keyDown(with event: NSEvent) {
         guard let playbackController else {
             super.keyDown(with: event)
+            return
+        }
+        if let onBlindABKey, !event.modifierFlags.contains(.command),
+           let action = BlindABKeyAction(keyCode: event.keyCode) {
+            // A held key records one verdict, not one per repeat.
+            if !event.isARepeat { onBlindABKey(action) }
             return
         }
         switch event.keyCode {
@@ -205,11 +220,28 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         case 53: // Escape
             if window?.styleMask.contains(.fullScreen) == true { window?.toggleFullScreen(nil) }
         case 11: // B
+            leaveSDROriginal()
             _ = playbackController.toggleABPreset()
         case 22: // 6
+            leaveSDROriginal()
             _ = playbackController.toggleV6Preset()
         case 26: // 7
+            leaveSDROriginal()
             _ = playbackController.toggleV62Preset()
+        case 46: // M: mute (the 재생 menu usually takes these keys first)
+            NSApp.sendAction(#selector(HDRPlayerApplication.toggleMute(_:)), to: nil, from: self)
+        case 30: // ]: faster
+            NSApp.sendAction(#selector(HDRPlayerApplication.faster(_:)), to: nil, from: self)
+        case 33: // [: slower
+            NSApp.sendAction(#selector(HDRPlayerApplication.slower(_:)), to: nil, from: self)
+        case 42: // \: normal speed
+            NSApp.sendAction(#selector(HDRPlayerApplication.normalSpeed(_:)), to: nil, from: self)
+        case 47: // .: next frame
+            NSApp.sendAction(#selector(HDRPlayerApplication.nextFrame(_:)), to: nil, from: self)
+        case 43: // ,: previous frame
+            NSApp.sendAction(#selector(HDRPlayerApplication.previousFrame(_:)), to: nil, from: self)
+        case 31: // O: SDR original on/off (handled by the app delegate)
+            NSApp.sendAction(#selector(HDRPlayerApplication.toggleSDROriginal(_:)), to: nil, from: self)
         case 16: // Y: YouTube HDR decode on/off (handled by the app delegate)
             NSApp.sendAction(#selector(HDRPlayerApplication.toggleYouTubeDecode(_:)), to: nil, from: self)
         case 2: // D

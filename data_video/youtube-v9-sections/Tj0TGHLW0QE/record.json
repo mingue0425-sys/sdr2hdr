@@ -1,0 +1,147 @@
+{
+ "video": "Tj0TGHLW0QE",
+ "channel": "KBS Kpop",
+ "title": "[뮤뱅 원테이크 4K HDR] 아일릿 (ILLIT) '체포하겠어' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261030",
+ "uploadDate": "20261030",
+ "durationSeconds": 209.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=Tj0TGHLW0QE",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 41.8,
+   "sectionStartSeconds": 35.8,
+   "hdrKeyframes": [
+    33.6,
+    38.839,
+    45.812,
+    52.168,
+    52.386,
+    53.52
+   ],
+   "sdrKeyframes": [
+    33.6,
+    38.839,
+    45.812,
+    52.168,
+    52.386,
+    52.57,
+    53.52
+   ],
+   "hdrStartSeconds": 38.839,
+   "sdrStartSeconds": 38.839,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "Tj0TGHLW0QE_hdr_w20_10s.mp4",
+    "sdr": "Tj0TGHLW0QE_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 83.6,
+   "sectionStartSeconds": 77.6,
+   "hdrKeyframes": [
+    77.444,
+    83.517,
+    83.583,
+    83.65,
+    83.717,
+    83.784,
+    83.85,
+    83.917,
+    83.984,
+    84.051,
+    84.117,
+    84.217,
+    84.451,
+    84.517,
+    84.551,
+    84.818,
+    85.118,
+    85.518,
+    87.854,
+    88.905,
+    89.239,
+    89.406,
+    89.439,
+    89.572,
+    89.606,
+    89.839,
+    90.891
+   ],
+   "sdrKeyframes": [
+    77.444,
+    83.517,
+    83.583,
+    83.65,
+    83.717,
+    83.784,
+    83.85,
+    83.917,
+    83.984,
+    84.051,
+    84.117,
+    84.217,
+    84.451,
+    84.517,
+    84.551,
+    84.818,
+    85.118,
+    85.518,
+    87.854,
+    88.905,
+    89.239,
+    89.406,
+    89.439,
+    89.606,
+    89.839,
+    90.891
+   ],
+   "hdrStartSeconds": 83.583,
+   "sdrStartSeconds": 83.583,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "Tj0TGHLW0QE_hdr_w40_10s.mp4",
+    "sdr": "Tj0TGHLW0QE_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 146.3,
+   "sectionStartSeconds": 140.3,
+   "hdrKeyframes": [
+    137.904,
+    141.207,
+    141.508,
+    142.375,
+    142.709,
+    143.076,
+    143.193,
+    143.31,
+    150.317,
+    154.421,
+    158.058
+   ],
+   "sdrKeyframes": [
+    137.904,
+    143.076,
+    143.193,
+    143.31,
+    143.36,
+    150.317,
+    154.421,
+    158.058
+   ],
+   "hdrStartSeconds": 143.31,
+   "sdrStartSeconds": 143.31,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "Tj0TGHLW0QE_hdr_w70_10s.mp4",
+    "sdr": "Tj0TGHLW0QE_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

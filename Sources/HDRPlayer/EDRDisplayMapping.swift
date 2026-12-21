@@ -45,12 +45,18 @@ public enum EDRDisplayMapper {
     public static func mapLuminance(
         _ luminance: Float,
         masteringHeadroom: Float,
-        displayHeadroom: Float
+        displayHeadroom: Float,
+        perceptualImpact: Float = 0,
+        shoulder: HDRShoulder = .standard
     ) -> Float {
         guard luminance.isFinite else { return 0 }
         let y = max(luminance, 0)
         let mastering = max(masteringHeadroom.isFinite ? masteringHeadroom : 1, 1)
         let display = min(max(displayHeadroom.isFinite ? displayHeadroom : 1, 1), mastering)
+        if shoulder == .bt2390, display > 1 {
+            guard display < mastering - 0.000_001 else { return min(y, mastering) }
+            return bt2390Luminance(y, mastering: mastering, display: display)
+        }
         guard y > 1 else { return y }
         guard display > 1 else { return 1 }
         let bounded = min(y, mastering)
@@ -59,8 +65,79 @@ public enum EDRDisplayMapper {
         let destinationRange = display - 1
         let x = bounded - 1
         let curvature = 1 / destinationRange - 1 / sourceRange
-        return min(1 + x / max(1 + curvature * x, 0.000_001), display)
+        let rational = 1 + x / max(1 + curvature * x, 0.000_001)
+        let impact = perceptualImpact.isFinite ? min(max(perceptualImpact, 0), 1) : 0
+        guard impact > 0 else {
+            return min(rational, display)
+        }
+        // Padé-bounded log knee: k <= 2*(S-R)/(R*S) guarantees slope < 1 at
+        // reference white so mapped luminance never exceeds input luminance,
+        // while preserving much wider separation across upper highlights on
+        // constrained 1.5x-2.0x EDR displays.
+        let k = min(Float(0.85), 2 * (sourceRange - destinationRange) / max(destinationRange * sourceRange, 0.000_001))
+        let normalizedLog: Float
+        if k * sourceRange < 0.000_1 {
+            normalizedLog = x / sourceRange
+        } else {
+            normalizedLog = log2(1 + k * x) / max(log2(1 + k * sourceRange), 0.000_001)
+        }
+        let logMapped = 1 + destinationRange * normalizedLog
+        let blended = rational + (logMapped - rational) * impact
+        return min(blended, display)
     }
+
+    /// SDR white in nits for the BT.2390 shoulder (PresetStudy.scoringPaperWhiteNits).
+    public static let bt2390WhiteNits: Float = 203.30556
+
+    /// The BT.2390 EETF on luminance, as `dataset/analysis/v10_onscreen.py`
+    /// `eetf()` (the curve behind `diagnosticBT2390BothSides` in
+    /// `v10-onscreen-v1.json`): source 0...mastering, target 0...display, both
+    /// relative to SDR white, black 0, in the PQ domain. The knee
+    /// KS = 1.5 maxLum - 0.5 is not clamped, so on a low headroom (about 1.5x
+    /// against a 5-7x peak) it falls below SDR white and dims the top of the
+    /// SDR range too. Must equal `bt2390Luminance` in Presentation.metal.
+    public static func bt2390Luminance(_ y: Float, mastering: Float, display: Float) -> Float {
+        let bounded = min(y, mastering)
+        let sourceMax = pq(mastering * bt2390WhiteNits)
+        let e1 = pq(bounded * bt2390WhiteNits) / sourceMax
+        let maxLum = pq(display * bt2390WhiteNits) / sourceMax
+        let ks = 1.5 * maxLum - 0.5
+        guard e1 >= ks else { return bounded }
+        let t = (e1 - ks) / max(1 - ks, 0.000_001)
+        let t2 = t * t
+        let t3 = t2 * t
+        let e2 = (2 * t3 - 3 * t2 + 1) * ks + (t3 - 2 * t2 + t) * (1 - ks) + (-2 * t3 + 3 * t2) * maxLum
+        return min(pqInverse(e2 * sourceMax) / bt2390WhiteNits, display)
+    }
+
+    /// The BT.2390 knee in SDR-white units: the shoulder leaves luminance below it unchanged.
+    public static func bt2390Knee(mastering: Float, display: Float) -> Float {
+        let sourceMax = pq(mastering * bt2390WhiteNits)
+        let ks = 1.5 * pq(display * bt2390WhiteNits) / sourceMax - 0.5
+        return pqInverse(ks * sourceMax) / bt2390WhiteNits
+    }
+
+    static func pq(_ nits: Float) -> Float {
+        let y = powf(min(max(nits / 10_000, 0), 1), 0.159_301_757_812_5)
+        return powf((0.835_937_5 + 18.851_562_5 * y) / (1 + 18.687_5 * y), 78.843_75)
+    }
+
+    static func pqInverse(_ e: Float) -> Float {
+        let p = powf(min(max(e, 0), 1), 1 / 78.843_75)
+        return 10_000 * powf(max(p - 0.835_937_5, 0) / (18.851_562_5 - 18.687_5 * p), 1 / 0.159_301_757_812_5)
+    }
+}
+
+/// The presentation shoulder above SDR white (`--shoulder`). Presentation
+/// only: the converted picture and every calibration score are unchanged.
+public enum HDRShoulder: String, CaseIterable, Sendable {
+    /// The rational shoulder, blended toward a log knee by the HDR impact level.
+    case standard
+    /// The BT.2390 EETF on luminance (`EDRDisplayMapper.bt2390Luminance`);
+    /// the HDR impact level then only changes the chroma back-off.
+    case bt2390
+
+    var shaderMode: UInt32 { self == .bt2390 ? 1 : 0 }
 }
 
 /// Time-based smoothing for changes in NSScreen current EDR. Content temporal

@@ -1,0 +1,82 @@
+{
+  "benchmark": "HDRBenchmark --preset calibrated-v9-youtube --sdr-transfer youtube-hlg-v2 --width 3840 --height 2160 --frames 120 [--youtube-trim-table NAME]; GPU p50 ms, median of two runs, alternating v9/709/scale/offsets; HEAD bcde754 (Task 12a colour step)",
+  "runs": {
+    "calibrated-v9-youtube": [
+      3.473,
+      3.495
+    ],
+    "lut-v2-709": [
+      3.426,
+      3.513
+    ],
+    "lut-v2-scale": [
+      4.601,
+      4.594
+    ],
+    "lut-v2-offsets": [
+      4.892,
+      4.911
+    ]
+  },
+  "median": {
+    "calibrated-v9-youtube": 3.484,
+    "lut-v2-709": 3.4695,
+    "lut-v2-scale": 4.5975,
+    "lut-v2-offsets": 4.9015
+  },
+  "deltaOverV9": {
+    "lut-v2-709": -0.0145,
+    "lut-v2-scale": 1.1135,
+    "lut-v2-offsets": 1.4175
+  },
+  "verdict": {
+    "lut-v2-709": "target",
+    "lut-v2-scale": "accepted",
+    "lut-v2-offsets": "accepted"
+  },
+  "carried": {
+    "lut-v2-709": true,
+    "lut-v2-scale": true,
+    "lut-v2-offsets": true
+  },
+  "absolute": {
+    "lut-v2-709": {
+      "p50": 3.4695,
+      "within4.48": true,
+      "within4.98": true
+    },
+    "lut-v2-scale": {
+      "p50": 4.5975,
+      "within4.48": false,
+      "within4.98": true
+    },
+    "lut-v2-offsets": {
+      "p50": 4.9015,
+      "within4.48": false,
+      "within4.98": true
+    }
+  },
+  "v9Recorded": {
+    "recordedP50": 3.48,
+    "measuredMedianP50": 3.484,
+    "difference": 0.004
+  },
+  "swapUsedMB": {
+    "start": 1202.38,
+    "end": 1202.38
+  },
+  "beforeTask12a": {
+    "log": "cost-before-12a.log",
+    "median": {
+      "calibrated-v9-youtube": 3.4875,
+      "lut-v2-709": 3.4435,
+      "lut-v2-scale": 5.143,
+      "lut-v2-offsets": 5.3105
+    },
+    "deltaOverV9": {
+      "lut-v2-709": -0.044,
+      "lut-v2-scale": 1.6555,
+      "lut-v2-offsets": 1.823
+    }
+  }
+}

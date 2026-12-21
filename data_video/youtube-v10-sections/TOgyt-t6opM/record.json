@@ -1,0 +1,161 @@
+{
+ "video": "TOgyt-t6opM",
+ "channel": "Mintt",
+ "title": "[4K HDR] Worth It - CHIQUITA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KL - 20261114 (FANCAM)",
+ "uploadDate": "20261114",
+ "durationSeconds": 127.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=TOgyt-t6opM",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 25.4,
+   "sectionStartSeconds": 19.4,
+   "hdrKeyframes": [
+    17.167,
+    22.867,
+    28.567,
+    28.867,
+    34.267,
+    36.15,
+    36.234,
+    36.617,
+    36.734,
+    36.817,
+    36.934,
+    37.017,
+    37.317
+   ],
+   "sdrKeyframes": [
+    17.167,
+    22.867,
+    24.0,
+    28.567,
+    32.0,
+    34.267
+   ],
+   "hdrStartSeconds": 22.867,
+   "sdrStartSeconds": 22.867,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TOgyt-t6opM_hdr_w20_10s.mp4",
+    "sdr": "TOgyt-t6opM_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 50.8,
+   "sectionStartSeconds": 44.8,
+   "hdrKeyframes": [
+    39.967,
+    40.217,
+    40.4,
+    40.517,
+    41.017,
+    41.95,
+    42.55,
+    42.717,
+    43.617,
+    43.684,
+    43.8,
+    44.017,
+    44.367,
+    44.534,
+    44.584,
+    44.917,
+    44.967,
+    45.534,
+    45.667,
+    46.8,
+    47.734,
+    47.917,
+    48.117,
+    48.917,
+    50.167,
+    50.217,
+    50.384,
+    50.417,
+    51.367,
+    52.7,
+    52.784,
+    52.884,
+    54.917,
+    54.967,
+    55.0,
+    55.617,
+    57.067,
+    57.167,
+    59.684,
+    62.767
+   ],
+   "sdrKeyframes": [
+    39.967,
+    42.267,
+    45.667,
+    50.267,
+    51.367,
+    57.067,
+    58.267,
+    62.767
+   ],
+   "hdrStartSeconds": 45.667,
+   "sdrStartSeconds": 45.667,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TOgyt-t6opM_hdr_w40_10s.mp4",
+    "sdr": "TOgyt-t6opM_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 88.9,
+   "sectionStartSeconds": 82.9,
+   "hdrKeyframes": [
+    79.867,
+    80.434,
+    80.484,
+    80.834,
+    81.017,
+    82.867,
+    83.75,
+    83.984,
+    84.384,
+    84.417,
+    84.95,
+    85.017,
+    85.567,
+    86.7,
+    87.3,
+    87.65,
+    89.034,
+    89.967,
+    91.267,
+    91.934,
+    93.684,
+    94.284,
+    96.034,
+    96.634,
+    96.967
+   ],
+   "sdrKeyframes": [
+    79.867,
+    84.467,
+    85.567,
+    91.267,
+    92.467,
+    96.967,
+    100.467
+   ],
+   "hdrStartSeconds": 85.567,
+   "sdrStartSeconds": 85.567,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TOgyt-t6opM_hdr_w70_10s.mp4",
+    "sdr": "TOgyt-t6opM_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

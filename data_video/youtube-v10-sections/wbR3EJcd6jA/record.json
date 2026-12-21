@@ -1,0 +1,91 @@
+{
+ "video": "wbR3EJcd6jA",
+ "channel": "SF_Soap",
+ "title": "[직캠] 240528 배재대학교 축제 - 하이키 H1-KEY (SEOUL) [4K 60P HDR]",
+ "uploadDate": "20240529",
+ "durationSeconds": 205.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=wbR3EJcd6jA",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 41.0,
+   "sectionStartSeconds": 35.0,
+   "hdrKeyframes": [
+    30.43,
+    35.502,
+    40.574,
+    41.024,
+    45.646,
+    50.717
+   ],
+   "sdrKeyframes": [
+    30.43,
+    35.502,
+    40.574,
+    45.646,
+    50.717
+   ],
+   "hdrStartSeconds": 40.574,
+   "sdrStartSeconds": 40.574,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "wbR3EJcd6jA_hdr_w20_10s.mp4",
+    "sdr": "wbR3EJcd6jA_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 82.0,
+   "sectionStartSeconds": 76.0,
+   "hdrKeyframes": [
+    71.004,
+    76.076,
+    81.148,
+    86.219,
+    91.291
+   ],
+   "sdrKeyframes": [
+    71.004,
+    76.076,
+    81.148,
+    86.219,
+    91.291
+   ],
+   "hdrStartSeconds": 81.148,
+   "sdrStartSeconds": 81.148,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "wbR3EJcd6jA_hdr_w40_10s.mp4",
+    "sdr": "wbR3EJcd6jA_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 143.5,
+   "sectionStartSeconds": 137.5,
+   "hdrKeyframes": [
+    136.937,
+    142.009,
+    147.08,
+    152.152
+   ],
+   "sdrKeyframes": [
+    136.937,
+    142.009,
+    147.08,
+    152.152
+   ],
+   "hdrStartSeconds": 142.009,
+   "sdrStartSeconds": 142.009,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "wbR3EJcd6jA_hdr_w70_10s.mp4",
+    "sdr": "wbR3EJcd6jA_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

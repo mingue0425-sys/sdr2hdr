@@ -176,8 +176,17 @@ public struct PlaybackSeekRedrawCoordinator: Sendable {
         )
     }
 
-    /// Invalidates any pending seek when AVPlayerItemVideoOutput flushes or a
-    /// stream is otherwise discontinuous.
+    /// AVPlayerItemVideoOutput flushed its sequence. Every seek flushes the
+    /// output before its completion handler runs, so a flush while a seek is
+    /// pending belongs to that seek and must not cancel its redraw and its
+    /// resume (that made an arrow-key seek during playback stop playback).
+    /// Any other flush is a discontinuity and invalidates as before.
+    public mutating func outputFlushed() {
+        guard pendingGeneration == nil else { return }
+        invalidate()
+    }
+
+    /// Invalidates any pending seek when the stream is otherwise discontinuous.
     public mutating func invalidate() {
         _ = gate.begin()
         pendingGeneration = nil

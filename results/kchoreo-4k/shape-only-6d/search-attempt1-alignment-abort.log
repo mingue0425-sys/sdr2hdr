@@ -1,0 +1,34 @@
+[HDRCalibrate preset-study] prepare Tune 21 + Validation 27; Test is not read
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w40
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w70
+[HDRCalibrate V2] decode/align k4k_9AUdaAiXoXA_w20
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w20
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w40
+[HDRCalibrate V2] decode/align k4k_fPWoqFuf6OI_w70
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w20
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w40
+[HDRCalibrate V2] decode/align k4k_OeDWcncRfwc_w70
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w20
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w40
+[HDRCalibrate V2] decode/align k4k_jIv-ebTYGrU_w70
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w20
+[HDRCalibrate V2] decode/align k4k_rjQX-XKilF8_w40
+HDRCalibrate error: alignment failed: k4k_jIv-ebTYGrU_w70: aligner=PAIR_NEEDS_ALIGNMENT, policy=REJECT, median confidence 0.8406960975973734, p10 0.7008225319083285
+      141.66 real       678.42 user        20.60 sys
+           513949696  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             3660735  page reclaims
+               23015  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+              105919  voluntary context switches
+             1311871  involuntary context switches
+         58070762223  instructions retired
+         34139239755  cycles elapsed
+           746718456  peak memory footprint

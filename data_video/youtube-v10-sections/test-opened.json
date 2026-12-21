@@ -1,0 +1,15 @@
+{
+  "candidates" : [
+    {
+      "file" : "\/Volumes\/game\/sdr2hdr\/results\/youtube-lut-v2\/selected.json",
+      "sha256" : "e0dce50b1f68ff95ae5a515b8b6a69303aa55319b70ce656ab59ee89470fe317"
+    },
+    {
+      "file" : "\/Volumes\/game\/sdr2hdr\/results\/youtube-lut-v2\/rival-709.json",
+      "sha256" : "2b001510ff7527bd78bf3df9e543919da9d25042cfc3fa7ea3788361e7ebcddd"
+    }
+  ],
+  "note" : "The Test split of the manifest in this directory has been read for these candidates. preset-study refuses to read it again; only --resume-sealed, with the owner's explicit approval, continues this run once.",
+  "openedAt" : "2026-11-18T05:34:25Z",
+  "outputDirectory" : "\/Volumes\/game\/sdr2hdr\/results\/youtube-lut-v2"
+}

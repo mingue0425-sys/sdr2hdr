@@ -1,0 +1,1345 @@
+{
+ "date": "2026-11-16",
+ "purpose": "v10 one-shot Test candidates (K-pop stage). Metadata only; nothing downloaded.",
+ "method": "Finds candidate uploads for the v10 one-shot Test from YouTube metadata only. Downloads no media.\n\nSteps (each a subcommand; results are cached under .build/tmp/v10-candidates/, so a re-run sends no repeat request):\n- search: flat listings (`ytsearchN:` queries and channel /videos pages) -> id, title, channel, duration.\n- pool: drops every upload the project has used or listed (see `excluded`), and anything under 90 s.\n- probe ID ...: `yt-dlp -J --skip-download` per upload, one at a time, PAUSE seconds apart. Stops at the first\n  bot check. Only the format table is kept (no stream URLs).\n- assemble SELECTION.json: writes dataset/acquisition/youtube-v10/candidates.json.\n\nyt-dlp runs with --ignore-config --no-cache-dir, no cookies, no login, the default user agent; TMPDIR, DENO_DIR and\nXDG_CACHE_HOME point into .build/tmp/v10-candidates/.\n\nRecognition (v9's rule, dataset/acquisition/youtube-v9/fetch_sections.py):\n- HDR: format 337 (VP9 profile 2, 2160p). yt-dlp labels every HDR format \"HDR10\"; the transfer is read from the\n  full codec strings YouTube gives for the same upload's other HDR formats (vp09.02.*.*.*.*.TT / av01.*....TT):\n  18 = HLG (arib-std-b67), 16 = PQ. A candidate needs 18 and no 16.\n- SDR: YouTube's own VP9 SDR rendition of the same upload, 315 (2160p60), else 313 (2160p).\n- Size: three 18 s sections of each rendition, 54 s x (HDR + SDR average bitrate).\n\nExclusion: build_manifest.py's own logic (SEALED, earlier_videos()) over its manifests plus the v9 Test manifest;\nthen every id in the earlier plans and lists, the study folder names, the raw download folders (youtube-4k-v3's\nFOLDERS list, tested by an os.path.isdir per candidate id here, the same test v2's _copies starts with; the folders\nare never listed and nothing in them is opened), and a literal search of the repository's text files.\n\nThe chosen 18 and the spares, with notes, are in selection.json next to this script.",
+ "queries": [
+  "ytsearch40:4K HDR fancam kpop",
+  "ytsearch40:4K60 HDR fancam",
+  "ytsearch40:직캠 4K HDR",
+  "ytsearch40:4K 60P HDR 직캠",
+  "ytsearch40:HLG 직캠",
+  "ytsearch40:kpop concert fancam 4K HDR world tour",
+  "ytsearch40:VIP fancam 4K60 HDR",
+  "ytsearch30:뮤뱅 원테이크 4K HDR",
+  "ytsearch30:K-Choreo 8K HDR",
+  "ytsearch30:4K HDR festival kpop stage fancam 2026"
+ ],
+ "channelListings": [
+  "@ZoeGetaway",
+  "channel/UCdYF4GdX0q1j6er-A6Nbobw",
+  "channel/UChUo3_dRfvJp7FsoLnMkICQ"
+ ],
+ "exclusionSources": {
+  "build_manifest.py logic": [
+   "SEALED",
+   "data_video/youtube-4k-v2/manifest.json",
+   "data_video/youtube-4k-v3/manifest.json",
+   "data_video/kchoreo-4k/manifest.json",
+   "data_video/youtube-v9-sections/manifest.json"
+  ],
+  "plans": [
+   "dataset/acquisition/youtube-v9/plan.json",
+   "dataset/acquisition/open-content-v2/youtube-hlg-plan-v1.json"
+  ],
+  "studyFolderNames": [
+   "data_video/kchoreo-v2",
+   "data_video/youtube-hlg",
+   "data_video/kchoreo-4k",
+   "data_video/youtube-4k-v2",
+   "data_video/youtube-4k-v3",
+   "data_video/youtube-v9-sections"
+  ],
+  "rawFolders (per-id lookup, not listed)": [
+   "data_video/4K",
+   "data_video/HDR_SDR_pairs_4K_2",
+   "data_video/HDR_SDR_pairs_4K_3",
+   "data_video/HDR_SDR_pairs_4K_4",
+   "data_video/HDR_SDR_pairs_4K_5",
+   "data_video/HDR_SDR_pairs_4K_6",
+   "data_video/HDR_SDR_pairs_4K_7",
+   "data_video/HDR_SDR_pairs_4K_8",
+   "data_video/HDR_SDR_pairs_4K_9"
+  ],
+  "textSearch": {
+   "repositoryGlobs": [
+    "*.json",
+    "*.md",
+    "*.py",
+    "*.sh",
+    "*.swift",
+    "*.txt",
+    "*.csv",
+    "*.yaml",
+    "*.yml",
+    "*.tsv"
+   ],
+   "dataVideoJSON": [
+    "data_video/*.json",
+    "data_video/open-content/*.json",
+    "data_video/open-content-v2/*.json",
+    "data_video/real_media/*.json",
+    "data_video/visual-regression/*.json",
+    "data_video/kchoreo-4k/*.json",
+    "data_video/youtube-4k-v2/*.json",
+    "data_video/youtube-4k-v3/*.json",
+    "data_video/youtube-v9-sections/*.json"
+   ]
+  }
+ },
+ "excludedIdCount": 140,
+ "sizeRule": "3 sections x 18 s x (HDR + SDR average bitrate), both renditions",
+ "estimatedMB": {
+  "recommended": 5928.1,
+  "spares": 3898.9,
+  "all": 9827.0
+ },
+ "channels": {
+  "KBS Kpop": {
+   "recommended": 4,
+   "spares": 3,
+   "status": "in v3 Tune"
+  },
+  "kimbilly": {
+   "recommended": 2,
+   "spares": 0,
+   "status": "new to the project"
+  },
+  "N R": {
+   "recommended": 1,
+   "spares": 4,
+   "status": "new to the project"
+  },
+  "Mintt": {
+   "recommended": 4,
+   "spares": 1,
+   "status": "new to the project"
+  },
+  "midzy2126": {
+   "recommended": 1,
+   "spares": 0,
+   "status": "new to the project"
+  },
+  "Blackpink in the front row": {
+   "recommended": 2,
+   "spares": 0,
+   "status": "in the project, not in Tune"
+  },
+  "SF_Soap": {
+   "recommended": 1,
+   "spares": 0,
+   "status": "new to the project"
+  },
+  "Woodpecker": {
+   "recommended": 1,
+   "spares": 0,
+   "status": "new to the project"
+  },
+  "RedPenTA": {
+   "recommended": 1,
+   "spares": 0,
+   "status": "new to the project"
+  },
+  "MoneyAnd": {
+   "recommended": 1,
+   "spares": 0,
+   "status": "in the project, not in Tune"
+  },
+  "ITZYMIDZY": {
+   "recommended": 0,
+   "spares": 1,
+   "status": "in the project, not in Tune"
+  },
+  "GREATDESTINATION": {
+   "recommended": 0,
+   "spares": 1,
+   "status": "in the project, not in Tune"
+  },
+  "Tatsuhiko Miyagawa": {
+   "recommended": 0,
+   "spares": 1,
+   "status": "new to the project"
+  },
+  "hletrd": {
+   "recommended": 0,
+   "spares": 1,
+   "status": "in the project, not in Tune"
+  }
+ },
+ "mix": "Recommended 18: 4 broadcaster uploads (KBS Kpop: 2 K-Choreo, 2 Music Bank one-takes) and 14 fancams, against v9's 2/16. Two fancams that share group, date and uploader with a spent Test upload (JnNVrXAIVSw, 4qOVAZYVJNM) were moved to spares. Replacements were sought on the SF_Soap and Woodpecker channels (4 probes, none HLG with 337), so the aespa one-take and a BABYMONSTER KL solo were promoted. 9 of the 18 come from IVE (3), BABYMONSTER (4, three of them from one KL concert) and JENNIE (2, one show): 12 distinct groups and 14 distinct events. Spares: 3 KBS, 9 fancams. Zoe Getaway (the other Tune channel) gave no usable upload: its newer events (SMA 2026, ENHYPEN Paris 250903, BTS Paris 260717) have no 337 HLG format, and its HLG uploads are all from concerts already in Tune.",
+ "unsure": [
+  "JnNVrXAIVSw: TWICE THIS IS FOR tour Charlotte 03/31/2026 is the same concert as v3 Test 8PPWgz6NE2A ('CRY FOR ME'), so different song, same date and audience position. Not a re-upload, but the same light rig.",
+  "4qOVAZYVJNM: BLACKPINK MetLife Day 2 (2023) is the same concert as v3 Test qCT6jd4VOrc and d5ulLm1dv-Q, by the same uploader; different song.",
+  "0lvMdlqOKy8 (spare): TXT at Weverse Con Day 2 250601 is the same group, date and stage as v9 Test 9jWQrAZI-qE (TXT 'Love Language', same uploader); different song. Use only if needed.",
+  "pw-4je6tgDc: 'like JENNIE' was also in v9 Test N4HVOo6m9N4, but at Coachella W2. This is the LA Ruby Experience show of 250307, a different performance.",
+  "stq9Rnfrdag / bdJbJBopu_U / klrqOlvJMJ8 / FtB55uqyfw0: the same songs (NMIXX 'Blue Valentine', IVE 'I AM', 'ATTITUDE', 'BANG BANG') appear in Tune/Validation as KBS music-show stages. These are different performances (festival, tour); same song only.",
+  "Portrait uploads (2160x3840): 5US59-0Gsrg, e5PiSaiBy1Q, jYVxUErHXIY, Mywjo3grYKk. All are kept as spares; whether the pair pipeline accepts portrait frames was not checked.",
+  "3840x2026 (cinema aspect) K-Choreo spares: zSy93RRkOEs, cGwJx9nkrwI, TTtXig_jpHM.",
+  "Mywjo3grYKk is 18 min long (XG JURIA fancam set); the 20/40/70% windows may fall on talk or transitions.",
+  "MJK3HlVkmU8 is a fansign mini-performance in a small hall and -HvzaCiclZs is a rehearsal; both are borderline as \"stage\" content (lighting differs from a show).",
+  "HLG is read from metadata: every candidate's VP9.2 sibling format 642 carries transfer code 18 (HLG), and none shows 16 (PQ). Format 337 itself is labelled only vp9.2 and \"HDR10\" by yt-dlp; the fetch should confirm arib-std-b67 from the stream header, as v3 did."
+ ],
+ "candidates": [
+  {
+   "id": "2bBCbhwxUVU",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=2bBCbhwxUVU",
+   "title": "[K-Choreo 8K HDR] 소녀시대 직캠 'FOREVER 1' (Girls' Generation Choreography) l @MusicBank 220819",
+   "channel": "KBS Kpop",
+   "uploadDate": "20220819",
+   "durationSeconds": 229,
+   "kind": "broadcaster choreography (K-Choreo)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28252
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 25449
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0",
+    "702 av01.0.17M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    45.8,
+    91.6,
+    160.3
+   ],
+   "estimatedSectionsMB": 362.5,
+   "notes": "Girls' Generation 'FOREVER 1', Music Bank 220819; studio stage. No earlier SNSD upload."
+  },
+  {
+   "id": "DXBdraW0IT4",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=DXBdraW0IT4",
+   "title": "[K-Choreo 8K HDR] 트와이스 직캠 'Alcohol-Free' (TWICE Choreography) l @MusicBank 210611",
+   "channel": "KBS Kpop",
+   "uploadDate": "20210611",
+   "durationSeconds": 228,
+   "kind": "broadcaster choreography (K-Choreo)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28757
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 25515
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0",
+    "702 av01.0.17M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    45.6,
+    91.2,
+    159.6
+   ],
+   "estimatedSectionsMB": 366.3,
+   "notes": "TWICE 'Alcohol-Free', Music Bank 210611; studio stage, oldest K-Choreo HDR. No earlier upload of this song."
+  },
+  {
+   "id": "_VIBw_kdAls",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=_VIBw_kdAls",
+   "title": "[뮤뱅 원테이크 4K HDR] 보이넥스트도어 (BOYNEXTDOOR) 'ANIMAL' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261016",
+   "channel": "KBS Kpop",
+   "uploadDate": "20261016",
+   "durationSeconds": 164,
+   "kind": "broadcaster one-take (Music Bank)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 22369
+   },
+   "sdr": {
+    "formatId": "313",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 12321
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.12M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    32.8,
+    65.6,
+    114.8
+   ],
+   "estimatedSectionsMB": 234.2,
+   "notes": "BOYNEXTDOOR 'ANIMAL' 261016; boy group, 30 fps one-take, SDR 313. New group to the project."
+  },
+  {
+   "id": "RIDOa6abW0c",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=RIDOa6abW0c",
+   "title": "[뮤뱅 원테이크 4K HDR] 에스파 (aespa) 'Rich Man' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 250905",
+   "channel": "KBS Kpop",
+   "uploadDate": "20250905",
+   "durationSeconds": 237,
+   "kind": "broadcaster one-take (Music Bank)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 22906
+   },
+   "sdr": {
+    "formatId": "313",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 12252
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.12M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    47.4,
+    94.8,
+    165.9
+   ],
+   "estimatedSectionsMB": 237.3,
+   "notes": "aespa 'Rich Man' 250905; 30 fps, SDR 313. Song not used before."
+  },
+  {
+   "id": "stq9Rnfrdag",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=stq9Rnfrdag",
+   "title": "[4K HDR] NMIXX(엔믹스), Blue Valentine - 261018 NOL FESTIVAL: K-POP STAGE Day 2",
+   "channel": "kimbilly",
+   "uploadDate": "20261018",
+   "durationSeconds": 202,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28710
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 19355
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    40.4,
+    80.8,
+    141.4
+   ],
+   "estimatedSectionsMB": 324.4,
+   "notes": "NMIXX 'Blue Valentine', NOL FESTIVAL K-POP STAGE Day 2 261018; festival stage. Same song as Tune fPWoqFuf6OI (KBS 251017), different performance."
+  },
+  {
+   "id": "bdJbJBopu_U",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=bdJbJBopu_U",
+   "title": "[4K HDR] IVE(아이브), I AM - 261018 NOL FESTIVAL: K-POP STAGE Day 2",
+   "channel": "kimbilly",
+   "uploadDate": "20261018",
+   "durationSeconds": 193,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28768
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 18333
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    38.6,
+    77.2,
+    135.1
+   ],
+   "estimatedSectionsMB": 317.9,
+   "notes": "IVE 'I AM', NOL FESTIVAL Day 2 261018; festival stage. Same song as Validation K-Choreo BVf-pipXhN8 and the Oakland fancam pizkYMJhaWA, different performance."
+  },
+  {
+   "id": "klrqOlvJMJ8",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=klrqOlvJMJ8",
+   "title": "[4K 60fps HDR] IVE (아이브) 'Attitude' Live Performance | IVE World Tour in Hong Kong 2026",
+   "channel": "N R",
+   "uploadDate": "20261020",
+   "durationSeconds": 277,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28684
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 22266
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    55.4,
+    110.8,
+    193.9
+   ],
+   "estimatedSectionsMB": 343.9,
+   "notes": "IVE 'ATTITUDE', IVE World Tour Hong Kong 2026; arena. Same song as KBS K-Choreo ShWikZ_Kbnk, different performance."
+  },
+  {
+   "id": "FtB55uqyfw0",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=FtB55uqyfw0",
+   "title": "[4K HDR] IVE (아이브) | BANG BANG - IVE SHOW WHAT I AM IN KUALA LUMPUR - 20260404 (FANCAM)",
+   "channel": "Mintt",
+   "uploadDate": "20260404",
+   "durationSeconds": 205,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28698
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 35613
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    41.0,
+    82.0,
+    143.5
+   ],
+   "estimatedSectionsMB": 434.1,
+   "notes": "IVE 'BANG BANG', SHOW WHAT I AM Kuala Lumpur 20260404; arena. Same song as Validation BQPWd1npLic (KBS), different performance."
+  },
+  {
+   "id": "jpBDnGDWkOM",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=jpBDnGDWkOM",
+   "title": "[4K HDR] Temple - ASA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KUALA LUMPUR - 20261114 (FANCAM)",
+   "channel": "Mintt",
+   "uploadDate": "20261114",
+   "durationSeconds": 135,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28670
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 17687
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    27.0,
+    54.0,
+    94.5
+   ],
+   "estimatedSectionsMB": 312.9,
+   "notes": "BABYMONSTER ASA solo 'Temple', CHOOM tour Kuala Lumpur 20261114; arena. New group."
+  },
+  {
+   "id": "V41Oi1MXQQ0",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=V41Oi1MXQQ0",
+   "title": "[4K HDR] Havana - RORA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KUALA LUMPUR - 20261114 (FANCAM)",
+   "channel": "Mintt",
+   "uploadDate": "20261114",
+   "durationSeconds": 139,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28704
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 13845
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    27.8,
+    55.6,
+    97.3
+   ],
+   "estimatedSectionsMB": 287.2,
+   "notes": "BABYMONSTER RORA solo 'Havana', same KL concert as jpBDnGDWkOM (20261114); a different song and member."
+  },
+  {
+   "id": "T2cImhUqke0",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=T2cImhUqke0",
+   "title": "BABYMONSTER | DRIP + BATTER UP | ATLANTA | 250905 | 4K HDR",
+   "channel": "midzy2126",
+   "uploadDate": "20250907",
+   "durationSeconds": 425,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 29024
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 26487
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    85.0,
+    170.0,
+    297.5
+   ],
+   "estimatedSectionsMB": 374.7,
+   "notes": "BABYMONSTER 'DRIP + BATTER UP', Atlanta 250905; arena, different tour from the KL uploads."
+  },
+  {
+   "id": "QlwjuQ41qVQ",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=QlwjuQ41qVQ",
+   "title": "[4K HDR] 🥵🥵🥵 JENNIE - Filter - The Ruby Experience - LA 250307",
+   "channel": "Blackpink in the front row",
+   "uploadDate": "20250309",
+   "durationSeconds": 265,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28964
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 26231
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    53.0,
+    106.0,
+    185.5
+   ],
+   "estimatedSectionsMB": 372.6,
+   "notes": "JENNIE 'Filter', The Ruby Experience LA 250307; club-size show."
+  },
+  {
+   "id": "pw-4je6tgDc",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=pw-4je6tgDc",
+   "title": "[4K HDR] 😎 JENNIE - like JENNIE + with the IE (way up) - The Ruby Experience - LA 250307",
+   "channel": "Blackpink in the front row",
+   "uploadDate": "20250309",
+   "durationSeconds": 381,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28947
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 26432
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    76.2,
+    152.4,
+    266.7
+   ],
+   "estimatedSectionsMB": 373.8,
+   "notes": "JENNIE 'like JENNIE + with the IE (way up)', same LA show 250307. 'like JENNIE' was in v9 Test, but at Coachella."
+  },
+  {
+   "id": "wbR3EJcd6jA",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=wbR3EJcd6jA",
+   "title": "[직캠] 240528 배재대학교 축제 - 하이키 H1-KEY (SEOUL) [4K 60P HDR]",
+   "channel": "SF_Soap",
+   "uploadDate": "20240529",
+   "durationSeconds": 205,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28806
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 24828
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00"
+   ],
+   "windowTargetsSeconds": [
+    41.0,
+    82.0,
+    143.5
+   ],
+   "estimatedSectionsMB": 362.0,
+   "notes": "H1-KEY 'SEOUL', Paichai University festival 240528; outdoor campus stage."
+  },
+  {
+   "id": "-HvzaCiclZs",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=-HvzaCiclZs",
+   "title": "250126 러블리즈(Lovelyz) 'Candy Jelly Love' rehearsal 4K60fps HDR(HLG) 직캠 Fancam",
+   "channel": "Woodpecker",
+   "uploadDate": "20250314",
+   "durationSeconds": 225,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28747
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 22509
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00"
+   ],
+   "windowTargetsSeconds": [
+    45.0,
+    90.0,
+    157.5
+   ],
+   "estimatedSectionsMB": 346.0,
+   "notes": "Lovelyz 'Candy Jelly Love' rehearsal 250126; HLG camera; rehearsal lighting."
+  },
+  {
+   "id": "MJK3HlVkmU8",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=MJK3HlVkmU8",
+   "title": "PURPLE KISS(퍼플키스) 동서울아트홀 2024-11-15 19:30 팬사인회 'ON MY BIKE' 직캠(Fancam) HDR(HLG)",
+   "channel": "RedPenTA",
+   "uploadDate": "20241116",
+   "durationSeconds": 190,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 23251
+   },
+   "sdr": {
+    "formatId": "313",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 30,
+    "bitrateKbps": 10709
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.12M.10.0.110.09.18.09.0",
+    "702 av01.0.16M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    38.0,
+    76.0,
+    133.0
+   ],
+   "estimatedSectionsMB": 229.2,
+   "notes": "PURPLE KISS 'ON MY BIKE' at a fansign, Dong Seoul Art Hall 2024-11-15; small hall, 30 fps, SDR 313."
+  },
+  {
+   "id": "GBnqGgoVysI",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=GBnqGgoVysI",
+   "title": "ENHYPEN (엔하이픈) - Sacrifice (Eat Me Up) 4K LIVE FANCAM | 'FATE' World Tour - Chicago 22.10.2023",
+   "channel": "MoneyAnd",
+   "uploadDate": "20231201",
+   "durationSeconds": 233,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28942
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 22469
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    46.6,
+    93.2,
+    163.1
+   ],
+   "estimatedSectionsMB": 347.0,
+   "notes": "ENHYPEN 'Sacrifice (Eat Me Up)', FATE tour Chicago 22.10.2023; arena. MoneyAnd's v9 uploads were TWICE Chicago 2023, a different concert."
+  },
+  {
+   "id": "TOgyt-t6opM",
+   "role": "recommended",
+   "url": "https://www.youtube.com/watch?v=TOgyt-t6opM",
+   "title": "[4K HDR] Worth It - CHIQUITA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KL - 20261114 (FANCAM)",
+   "channel": "Mintt",
+   "uploadDate": "20261114",
+   "durationSeconds": 127,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28671
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 16081
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    25.4,
+    50.8,
+    88.9
+   ],
+   "estimatedSectionsMB": 302.1,
+   "notes": "BABYMONSTER CHIQUITA solo 'Worth It', KL 20261114; 127 s."
+  },
+  {
+   "id": "JnNVrXAIVSw",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=JnNVrXAIVSw",
+   "title": "4K60 HDR TWICE “Gone” VIP PIT2 Fancam | THIS IS FOR World Tour in Charlotte, NC (03/31/2026)",
+   "channel": "ITZYMIDZY",
+   "uploadDate": "20260510",
+   "durationSeconds": 154,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28695
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 16623
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    30.8,
+    61.6,
+    107.8
+   ],
+   "estimatedSectionsMB": 305.9,
+   "notes": "TWICE 'Gone', THIS IS FOR tour Charlotte 03/31/2026. Same concert as v3 Test 8PPWgz6NE2A, different song (see unsure). Moved to spares: same concert as a spent Test upload."
+  },
+  {
+   "id": "4qOVAZYVJNM",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=4qOVAZYVJNM",
+   "title": "4K HDR Blackpink BOOMBAYAH VIP Fancam Pit 1stRow MetLife Concert D2#‎BOOMBAYAH #‎BLACKPINK #bornpink",
+   "channel": "GREATDESTINATION",
+   "uploadDate": "20231004",
+   "durationSeconds": 149,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28949
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 21381
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    29.8,
+    59.6,
+    104.3
+   ],
+   "estimatedSectionsMB": 339.7,
+   "notes": "BLACKPINK 'BOOMBAYAH', BORN PINK MetLife Day 2; stadium. Same concert as v3 Test qCT6jd4VOrc and d5ulLm1dv-Q, different song (see unsure). Moved to spares: same concert and uploader as spent Test uploads."
+  },
+  {
+   "id": "zSy93RRkOEs",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=zSy93RRkOEs",
+   "title": "[K-Choreo 8K HDR] 키키 직캠 'BTG' (KiiiKiii Choreography) 🎧공간음향.Ver @MusicBank 250404",
+   "channel": "KBS Kpop",
+   "uploadDate": "20250404",
+   "durationSeconds": 212,
+   "kind": "broadcaster choreography (K-Choreo)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 26334
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 23372
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0",
+    "702 av01.0.17M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    42.4,
+    84.8,
+    148.4
+   ],
+   "estimatedSectionsMB": 335.5,
+   "notes": "KiiiKiii 'BTG' 250404; 3840x2026. v3 Test had KiiiKiii 'Pop Off Pop Off' 260814, a different song."
+  },
+  {
+   "id": "cGwJx9nkrwI",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=cGwJx9nkrwI",
+   "title": "[K-Choreo 8K HDR] 르세라핌 직캠 'UNFORGIVEN' (LE SSERAFIM Choreography) @MusicBank 230505",
+   "channel": "KBS Kpop",
+   "uploadDate": "20230505",
+   "durationSeconds": 196,
+   "kind": "broadcaster choreography (K-Choreo)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 26365
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 23623
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0",
+    "702 av01.0.17M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    39.2,
+    78.4,
+    137.2
+   ],
+   "estimatedSectionsMB": 337.4,
+   "notes": "LE SSERAFIM 'UNFORGIVEN' 230505; 3840x2026. Song not used before."
+  },
+  {
+   "id": "TTtXig_jpHM",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=TTtXig_jpHM",
+   "title": "[K-Choreo 8k HDR] 프로미스나인 'Supersonic' (fromis_9 Choreography) 🎧공간음향.Ver @MusicBank 240816",
+   "channel": "KBS Kpop",
+   "uploadDate": "20240816",
+   "durationSeconds": 203,
+   "kind": "broadcaster choreography (K-Choreo)",
+   "channelStatus": "in v3 Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 26216
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2026",
+    "fps": 60,
+    "bitrateKbps": 23313
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0",
+    "702 av01.0.17M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    40.6,
+    81.2,
+    142.1
+   ],
+   "estimatedSectionsMB": 334.3,
+   "notes": "fromis_9 'Supersonic' 240816; 3840x2026. Song not used before."
+  },
+  {
+   "id": "fvhSbaoANkQ",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=fvhSbaoANkQ",
+   "title": "[4K 60fps HDR] IVE (아이브) 'Baddie' Live Performance | IVE World Tour in Hong Kong 2026",
+   "channel": "N R",
+   "uploadDate": "20260923",
+   "durationSeconds": 126,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28759
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 29801
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    25.2,
+    50.4,
+    88.2
+   ],
+   "estimatedSectionsMB": 395.3,
+   "notes": "IVE 'Baddie', Hong Kong 2026; landscape. Same song as Tune j99uPnmEtXo (Paris 2024), different performance."
+  },
+  {
+   "id": "e5PiSaiBy1Q",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=e5PiSaiBy1Q",
+   "title": "[4K 60fps HDR] IVE (아이브) 'Rebel Heart' Live Performance | IVE World Tour in Hong Kong 2026",
+   "channel": "N R",
+   "uploadDate": "20261028",
+   "durationSeconds": 185,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 28798
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 23114
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    37.0,
+    74.0,
+    129.5
+   ],
+   "estimatedSectionsMB": 350.4,
+   "notes": "IVE 'REBEL HEART', Hong Kong 2026; PORTRAIT 2160x3840."
+  },
+  {
+   "id": "jYVxUErHXIY",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=jYVxUErHXIY",
+   "title": "[4K 60fps HDR] IVE (아이브) 'Bang Bang' Live Cover Stage | IVE World Tour in Hong Kong 2026",
+   "channel": "N R",
+   "uploadDate": "20261108",
+   "durationSeconds": 201,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 28791
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 19765
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.13M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    40.2,
+    80.4,
+    140.7
+   ],
+   "estimatedSectionsMB": 327.8,
+   "notes": "IVE 'BANG BANG' live cover stage, Hong Kong 2026; PORTRAIT 2160x3840."
+  },
+  {
+   "id": "5US59-0Gsrg",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=5US59-0Gsrg",
+   "title": "[4K 60fps HDR] IVE (아이브) 'Off The Record' Live Performance | IVE World Tour in Hong Kong 2026",
+   "channel": "N R",
+   "uploadDate": "20261014",
+   "durationSeconds": 218,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 28749
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "2160x3840",
+    "fps": 60,
+    "bitrateKbps": 23835
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00"
+   ],
+   "windowTargetsSeconds": [
+    43.6,
+    87.2,
+    152.6
+   ],
+   "estimatedSectionsMB": 354.9,
+   "notes": "IVE 'Off The Record', Hong Kong 2026; PORTRAIT 2160x3840. Song not used before."
+  },
+  {
+   "id": "KNs_9RzTk5A",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=KNs_9RzTk5A",
+   "title": "[4K HDR] Ratata - RUKA SOLO | BABYMONSTER WORLD TOUR [CHOOM] IN KUALA LUMPUR - 20261114 (FANCAM)",
+   "channel": "Mintt",
+   "uploadDate": "20261114",
+   "durationSeconds": 113,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 28709
+   },
+   "sdr": {
+    "formatId": "315",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 60,
+    "bitrateKbps": 15225
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00"
+   ],
+   "windowTargetsSeconds": [
+    22.6,
+    45.2,
+    79.1
+   ],
+   "estimatedSectionsMB": 296.6,
+   "notes": "BABYMONSTER RUKA solo 'Ratata', KL 20261114; 113 s."
+  },
+  {
+   "id": "Mywjo3grYKk",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=Mywjo3grYKk",
+   "title": "XG JURIA Fancam (4K HDR) The First Howl at Seattle 2025/04/17",
+   "channel": "Tatsuhiko Miyagawa",
+   "uploadDate": "20250419",
+   "durationSeconds": 1080,
+   "kind": "fancam",
+   "channelStatus": "new to the project",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "2160x3840",
+    "fps": 30,
+    "bitrateKbps": 23616
+   },
+   "sdr": {
+    "formatId": "313",
+    "codec": "vp9",
+    "resolution": "2160x3840",
+    "fps": 30,
+    "bitrateKbps": 16258
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00"
+   ],
+   "windowTargetsSeconds": [
+    216.0,
+    432.0,
+    756.0
+   ],
+   "estimatedSectionsMB": 269.2,
+   "notes": "XG JURIA fancam, The First Howl Seattle 2025/04/17; PORTRAIT, 30 fps, 18 min."
+  },
+  {
+   "id": "0lvMdlqOKy8",
+   "role": "spares",
+   "url": "https://www.youtube.com/watch?v=0lvMdlqOKy8",
+   "title": "250601 TXT - Quarter Life 직캠 @ Weverse Con Day 2 [8K HDR]",
+   "channel": "hletrd",
+   "uploadDate": "20250604",
+   "durationSeconds": 253,
+   "kind": "fancam",
+   "channelStatus": "in the project, not in Tune",
+   "hdr": {
+    "formatId": "337",
+    "codec": "vp9.2",
+    "resolution": "3840x2160",
+    "fps": 24,
+    "bitrateKbps": 22292
+   },
+   "sdr": {
+    "formatId": "313",
+    "codec": "vp9",
+    "resolution": "3840x2160",
+    "fps": 24,
+    "bitrateKbps": 15024
+   },
+   "hdrTransferCodes": [
+    "18"
+   ],
+   "hlgEvidence": [
+    "642 vp09.02.51.10.01.09.18.09.00",
+    "701 av01.0.12M.10.0.110.09.18.09.0",
+    "702 av01.0.16M.10.0.110.09.18.09.0"
+   ],
+   "windowTargetsSeconds": [
+    50.6,
+    101.2,
+    177.1
+   ],
+   "estimatedSectionsMB": 251.9,
+   "notes": "TXT 'Quarter Life', Weverse Con Day 2 250601; 24 fps, SDR 313. Same group, date and stage as v9 Test 9jWQrAZI-qE (see unsure). Last resort."
+  }
+ ]
+}

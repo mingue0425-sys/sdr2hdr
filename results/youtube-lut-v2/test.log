@@ -1,0 +1,88 @@
+[HDRCalibrate preset-study] prepare Test 51 (one-time)
+[HDRCalibrate V2] decode/align v10_-HvzaCiclZs_w20
+[HDRCalibrate V2] decode/align v10_-HvzaCiclZs_w40
+[HDRCalibrate V2] decode/align v10_-HvzaCiclZs_w70
+[HDRCalibrate V2] decode/align v10_2bBCbhwxUVU_w20
+[HDRCalibrate V2] decode/align v10_2bBCbhwxUVU_w40
+[HDRCalibrate V2] decode/align v10_2bBCbhwxUVU_w70
+[HDRCalibrate V2] decode/align v10_FtB55uqyfw0_w20
+[HDRCalibrate V2] decode/align v10_FtB55uqyfw0_w40
+[HDRCalibrate V2] decode/align v10_FtB55uqyfw0_w70
+[HDRCalibrate V2] decode/align v10_GBnqGgoVysI_w20
+[HDRCalibrate V2] decode/align v10_GBnqGgoVysI_w40
+[HDRCalibrate V2] decode/align v10_GBnqGgoVysI_w70
+[HDRCalibrate V2] decode/align v10_MJK3HlVkmU8_w20
+[HDRCalibrate V2] decode/align v10_MJK3HlVkmU8_w40
+[HDRCalibrate V2] decode/align v10_MJK3HlVkmU8_w70
+[HDRCalibrate V2] decode/align v10_QlwjuQ41qVQ_w20
+[HDRCalibrate V2] decode/align v10_QlwjuQ41qVQ_w40
+[HDRCalibrate V2] decode/align v10_QlwjuQ41qVQ_w70
+[HDRCalibrate V2] decode/align v10_RIDOa6abW0c_w20
+[HDRCalibrate V2] decode/align v10_RIDOa6abW0c_w70
+[HDRCalibrate V2] decode/align v10_RIDOa6abW0c_w40
+[HDRCalibrate V2] decode/align v10_T2cImhUqke0_w20
+[HDRCalibrate V2] decode/align v10_T2cImhUqke0_w40
+[HDRCalibrate V2] decode/align v10_T2cImhUqke0_w70
+[HDRCalibrate V2] decode/align v10_TOgyt-t6opM_w20
+[HDRCalibrate V2] decode/align v10_TOgyt-t6opM_w40
+[HDRCalibrate V2] decode/align v10_TOgyt-t6opM_w70
+[HDRCalibrate V2] decode/align v10_V41Oi1MXQQ0_w20
+[HDRCalibrate V2] decode/align v10_V41Oi1MXQQ0_w40
+[HDRCalibrate V2] decode/align v10_V41Oi1MXQQ0_w70
+[HDRCalibrate V2] decode/align v10__VIBw_kdAls_w20
+[HDRCalibrate V2] decode/align v10__VIBw_kdAls_w40
+[HDRCalibrate V2] decode/align v10__VIBw_kdAls_w70
+[HDRCalibrate V2] decode/align v10_bdJbJBopu_U_w20
+[HDRCalibrate V2] decode/align v10_bdJbJBopu_U_w40
+[HDRCalibrate V2] decode/align v10_bdJbJBopu_U_w70
+[HDRCalibrate V2] decode/align v10_jpBDnGDWkOM_w20
+[HDRCalibrate V2] decode/align v10_jpBDnGDWkOM_w40
+[HDRCalibrate V2] decode/align v10_jpBDnGDWkOM_w70
+[HDRCalibrate V2] decode/align v10_klrqOlvJMJ8_w20
+[HDRCalibrate V2] decode/align v10_klrqOlvJMJ8_w40
+[HDRCalibrate V2] decode/align v10_klrqOlvJMJ8_w70
+[HDRCalibrate V2] decode/align v10_pw-4je6tgDc_w20
+[HDRCalibrate V2] decode/align v10_pw-4je6tgDc_w70
+[HDRCalibrate V2] decode/align v10_pw-4je6tgDc_w40
+ffmpeg proxy read of pw-4je6tgDc_hdr_w20_10s.mp4 stopped after 8 frames: frameReadFailed("could not allocate offline pixel buffer")
+ffmpeg proxy read of pw-4je6tgDc_hdr_w40_10s.mp4 stopped after 12 frames: frameReadFailed("could not allocate offline pixel buffer")
+[HDRCalibrate V2] decode/align v10_pw-4je6tgDc_w20
+[HDRCalibrate V2] decode/align v10_pw-4je6tgDc_w40
+ffmpeg proxy read of pw-4je6tgDc_hdr_w40_10s.mp4 stopped after 14 frames: frameReadFailed("could not allocate offline pixel buffer")
+[HDRCalibrate preset-study] excluded v10_pw-4je6tgDc_w40: frameReadFailed("could not allocate offline pixel buffer")
+[HDRCalibrate V2] decode/align v10_stq9Rnfrdag_w20
+[HDRCalibrate V2] decode/align v10_stq9Rnfrdag_w40
+[HDRCalibrate V2] decode/align v10_stq9Rnfrdag_w70
+[HDRCalibrate V2] decode/align v10_wbR3EJcd6jA_w20
+[HDRCalibrate V2] decode/align v10_wbR3EJcd6jA_w40
+[HDRCalibrate V2] decode/align v10_wbR3EJcd6jA_w70
+[HDRCalibrate preset-study] Test excludes v10_pw-4je6tgDc_w40: frame read failed after retries (frameReadFailed("could not allocate offline pixel buffer"))
+[HDRCalibrate preset-study] Test admitted: 50 windows of 17 uploads; 1 excluded (1 frame read, 0 alignment)
+[HDRCalibrate preset-study] v6-youtube: Test absolute 0.09498 shape 0.09711
+[HDRCalibrate preset-study] decode-at-reference-white: Test absolute 0.11863 shape 0.09773
+[HDRCalibrate preset-study] v5-plain: Test absolute 0.25065 shape 0.27934
+[HDRCalibrate preset-study] v2-plain: Test absolute 0.31649 shape 0.32205
+[HDRCalibrate preset-study] v6-youtube-player: Test absolute 0.13535 shape 0.13355
+[HDRCalibrate preset-study] v6-youtube-skin-only: Test absolute 0.13465 shape 0.13353
+[HDRCalibrate preset-study] v5-youtube: Test absolute 0.67456 shape 0.16836
+[HDRCalibrate preset-study] v9-youtube: Test absolute 0.06937 shape 0.06971
+[HDRCalibrate preset-study] v6-youtube-area: Test absolute 0.09578 shape 0.09717
+[HDRCalibrate preset-study] v9-youtube-area: Test absolute 0.06937 shape 0.06971
+[HDRCalibrate preset-study] candidate-youtube: Test absolute 0.06686 shape 0.06691
+[HDRCalibrate preset-study] candidate-youtube-player: Test absolute 0.10680 shape 0.10612
+[HDRCalibrate preset-study] candidate-youtube-skin-only: Test absolute 0.10680 shape 0.10612
+[HDRCalibrate preset-study] candidate-youtube-player-skin-weak: Test absolute 0.08014 shape 0.07948
+[HDRCalibrate preset-study] candidate-youtube-area: Test absolute 0.06686 shape 0.06691
+[HDRCalibrate preset-study] rival709-youtube: Test absolute 0.06874 shape 0.06877
+[HDRCalibrate preset-study] rival709-youtube-player: Test absolute 0.10895 shape 0.10824
+[HDRCalibrate preset-study] rival709-youtube-skin-only: Test absolute 0.10895 shape 0.10824
+[HDRCalibrate preset-study] rival709-youtube-player-skin-weak: Test absolute 0.08207 shape 0.08140
+[HDRCalibrate preset-study] rival709-youtube-area: Test absolute 0.06874 shape 0.06877
+[HDRCalibrate preset-study] candidate verdict CANDIDATE_BEATS_V9: absolute 0.06686 vs v6-youtube 0.09498 / v9-youtube 0.06937; shape 0.06691 vs 0.09711 / 0.06971
+[HDRCalibrate preset-study] candidate K-Choreo: 9 windows, absolute improves on 100% (median ratio 0.563), shape improves on 100% (median ratio 0.530)
+[HDRCalibrate preset-study] candidate YouTube HLG fancam: 41 windows, absolute improves on 95% (median ratio 0.651), shape improves on 93% (median ratio 0.625)
+[HDRCalibrate preset-study] candidate all: 50 windows, absolute improves on 96% (median ratio 0.620), shape improves on 94% (median ratio 0.601)
+[HDRCalibrate preset-study] rival709 verdict CANDIDATE_BEATS_V9: absolute 0.06874 vs v6-youtube 0.09498 / v9-youtube 0.06937; shape 0.06877 vs 0.09711 / 0.06971
+[HDRCalibrate preset-study] rival709 K-Choreo: 9 windows, absolute improves on 100% (median ratio 0.560), shape improves on 100% (median ratio 0.528)
+[HDRCalibrate preset-study] rival709 YouTube HLG fancam: 41 windows, absolute improves on 95% (median ratio 0.686), shape improves on 93% (median ratio 0.640)
+[HDRCalibrate preset-study] rival709 all: 50 windows, absolute improves on 96% (median ratio 0.662), shape improves on 94% (median ratio 0.634)
