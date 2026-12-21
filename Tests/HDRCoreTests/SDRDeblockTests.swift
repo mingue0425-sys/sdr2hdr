@@ -26,8 +26,7 @@ final class SDRDeblockTests: XCTestCase {
         var truth = [Double](repeating: 0, count: width * height)
         for y in 0..<height {
             let top = y / 32 * 32
-            let ramp: [Double] = (top..<(top + 32)).map { 100 + 4 * Double($0) / Double(height) }
-            let mean: Double = ramp.reduce(0, +) / 32
+            let mean = (top..<(top + 32)).map { 100 + 4 * Double($0) / Double(height) }.reduce(0, +) / 32
             for x in 0..<width {
                 codes[y * width + x] = UInt8(mean.rounded(.toNearestOrEven))
                 truth[y * width + x] = 100 + 4 * Double(y) / Double(height)

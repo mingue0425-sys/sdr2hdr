@@ -51,15 +51,13 @@ extension PresetStudy {
     /// `search.progress.jsonl`'s header: the manifest, the dark gate file, the table and colour forms, the anchor and
     /// beat presets, the v2 table record, the search settings and the preparation. `--resume` is not in it.
     static func searchProgressHeader(manifestSHA256: String, darkGateSHA256: String?, options: Options) -> PresetStudyProgress.Header {
-        // In the selection's challenger order (every colour-step form `--colour-forms` takes is one), so the order
-        // typed does not matter; any other form follows as given.
-        let orderedForms: [HDRYouTubeTrimTable] = challengerOrder.filter { options.colourForms.contains($0) }
-        let otherForms: [HDRYouTubeTrimTable] = options.colourForms.filter { !challengerOrder.contains($0) }
-        let colourForms: String = (orderedForms + otherForms).map(\.studyName).joined(separator: ",")
-        let settings: [String: String] = [
+        let fingerprint = preparationFingerprint().merging([
             "darkGateSHA256": darkGateSHA256 ?? "none",
             "trimTable": options.trimTable.studyName,
-            "colourForms": colourForms,
+            // In the selection's challenger order (every colour-step form `--colour-forms` takes is one), so the order
+            // typed does not matter; any other form follows as given.
+            "colourForms": (challengerOrder.filter(options.colourForms.contains) +
+                options.colourForms.filter { !challengerOrder.contains($0) }).map(\.studyName).joined(separator: ","),
             "anchor": options.anchor,
             "beat": options.beat ?? "none",
             "youtubeTrimLUTV2RecordSHA256": HDRColorMath.youtubeTrimLUTV2RecordSHA256,
@@ -68,8 +66,7 @@ extension PresetStudy {
             "globalCount": String(options.globalCount),
             "localCount": String(options.localCount),
             "localRounds": String(options.localRounds),
-        ]
-        let fingerprint = preparationFingerprint().merging(settings) { _, new in new }
+        ]) { _, new in new }
         return PresetStudyProgress.Header(phase: "search", manifestSHA256: manifestSHA256, fingerprint: fingerprint)
     }
 
