@@ -1,0 +1,103 @@
+{
+ "video": "klrqOlvJMJ8",
+ "channel": "N R",
+ "title": "[4K 60fps HDR] IVE (아이브) 'Attitude' Live Performance | IVE World Tour in Hong Kong 2026",
+ "uploadDate": "20261020",
+ "durationSeconds": 277.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=klrqOlvJMJ8",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 55.4,
+   "sectionStartSeconds": 49.4,
+   "hdrKeyframes": [
+    48.068,
+    48.67,
+    50.895,
+    54.089,
+    60.111,
+    66.098
+   ],
+   "sdrKeyframes": [
+    48.069,
+    54.023,
+    54.09,
+    60.111,
+    66.099
+   ],
+   "hdrStartSeconds": 54.089,
+   "sdrStartSeconds": 54.09,
+   "sdrMinusHDRStartSeconds": 0.001,
+   "files": {
+    "hdr": "klrqOlvJMJ8_hdr_w20_10s.mp4",
+    "sdr": "klrqOlvJMJ8_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 110.8,
+   "sectionStartSeconds": 104.8,
+   "hdrKeyframes": [
+    102.191,
+    105.62,
+    105.753,
+    107.275,
+    107.393,
+    108.212,
+    114.234,
+    114.752,
+    116.693,
+    116.826,
+    116.86,
+    117.763,
+    120.255
+   ],
+   "sdrKeyframes": [
+    102.191,
+    106.138,
+    108.212,
+    114.133,
+    114.233,
+    120.255
+   ],
+   "hdrStartSeconds": 108.212,
+   "sdrStartSeconds": 108.212,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "klrqOlvJMJ8_hdr_w40_10s.mp4",
+    "sdr": "klrqOlvJMJ8_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 193.9,
+   "sectionStartSeconds": 187.9,
+   "hdrKeyframes": [
+    183.51,
+    188.561,
+    194.582,
+    199.064,
+    200.603
+   ],
+   "sdrKeyframes": [
+    183.51,
+    188.561,
+    191.505,
+    194.582,
+    199.499,
+    200.603
+   ],
+   "hdrStartSeconds": 188.561,
+   "sdrStartSeconds": 188.561,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "klrqOlvJMJ8_hdr_w70_10s.mp4",
+    "sdr": "klrqOlvJMJ8_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

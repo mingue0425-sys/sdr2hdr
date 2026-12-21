@@ -1,0 +1,88 @@
+{
+ "video": "G4Op0Mzv57s",
+ "channel": "Alb2.718rt",
+ "title": "NMIXX - Love Me Like This | 2024 K-WONDER IN TAOYUAN | 4K HDR",
+ "uploadDate": "20241021",
+ "durationSeconds": 181.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=G4Op0Mzv57s",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 36.2,
+   "sectionStartSeconds": 30.2,
+   "hdrKeyframes": [
+    28.028,
+    33.634,
+    39.239,
+    44.845
+   ],
+   "sdrKeyframes": [
+    28.028,
+    33.634,
+    39.239,
+    44.845
+   ],
+   "hdrStartSeconds": 33.634,
+   "sdrStartSeconds": 33.634,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "G4Op0Mzv57s_hdr_w20_10s.mp4",
+    "sdr": "G4Op0Mzv57s_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 72.4,
+   "sectionStartSeconds": 66.4,
+   "hdrKeyframes": [
+    61.662,
+    67.267,
+    72.873,
+    78.478,
+    84.084
+   ],
+   "sdrKeyframes": [
+    61.662,
+    67.267,
+    72.873,
+    78.478,
+    84.084
+   ],
+   "hdrStartSeconds": 67.267,
+   "sdrStartSeconds": 67.267,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "G4Op0Mzv57s_hdr_w40_10s.mp4",
+    "sdr": "G4Op0Mzv57s_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 126.7,
+   "sectionStartSeconds": 120.7,
+   "hdrKeyframes": [
+    117.684,
+    123.29,
+    128.895,
+    134.501
+   ],
+   "sdrKeyframes": [
+    117.684,
+    123.29,
+    128.895,
+    134.501
+   ],
+   "hdrStartSeconds": 123.29,
+   "sdrStartSeconds": 123.29,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "G4Op0Mzv57s_hdr_w70_10s.mp4",
+    "sdr": "G4Op0Mzv57s_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

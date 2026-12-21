@@ -1,0 +1,91 @@
+{
+ "video": "-HvzaCiclZs",
+ "channel": "Woodpecker",
+ "title": "250126 러블리즈(Lovelyz) 'Candy Jelly Love' rehearsal 4K60fps HDR(HLG) 직캠 Fancam",
+ "uploadDate": "20250314",
+ "durationSeconds": 225.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=-HvzaCiclZs",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 45.0,
+   "sectionStartSeconds": 39.0,
+   "hdrKeyframes": [
+    35.233,
+    40.267,
+    45.3,
+    50.333,
+    55.367
+   ],
+   "sdrKeyframes": [
+    35.233,
+    40.267,
+    45.3,
+    50.333,
+    55.367
+   ],
+   "hdrStartSeconds": 40.267,
+   "sdrStartSeconds": 40.267,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "-HvzaCiclZs_hdr_w20_10s.mp4",
+    "sdr": "-HvzaCiclZs_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 90.0,
+   "sectionStartSeconds": 84.0,
+   "hdrKeyframes": [
+    80.533,
+    85.567,
+    89.784,
+    90.6,
+    95.633,
+    100.667
+   ],
+   "sdrKeyframes": [
+    80.533,
+    85.567,
+    90.6,
+    95.633,
+    100.667
+   ],
+   "hdrStartSeconds": 85.567,
+   "sdrStartSeconds": 85.567,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "-HvzaCiclZs_hdr_w40_10s.mp4",
+    "sdr": "-HvzaCiclZs_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 157.5,
+   "sectionStartSeconds": 151.5,
+   "hdrKeyframes": [
+    151.0,
+    156.033,
+    161.067,
+    166.1
+   ],
+   "sdrKeyframes": [
+    151.0,
+    156.033,
+    161.067,
+    166.1
+   ],
+   "hdrStartSeconds": 156.033,
+   "sdrStartSeconds": 156.033,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "-HvzaCiclZs_hdr_w70_10s.mp4",
+    "sdr": "-HvzaCiclZs_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

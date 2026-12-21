@@ -1,0 +1,98 @@
+{
+ "video": "_VIBw_kdAls",
+ "channel": "KBS Kpop",
+ "title": "[뮤뱅 원테이크 4K HDR] 보이넥스트도어 (BOYNEXTDOOR) 'ANIMAL' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261016",
+ "uploadDate": "20261016",
+ "durationSeconds": 164.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=_VIBw_kdAls",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 32.8,
+   "sectionStartSeconds": 26.8,
+   "hdrKeyframes": [
+    24.858,
+    29.83,
+    34.801,
+    39.773,
+    44.745
+   ],
+   "sdrKeyframes": [
+    24.858,
+    29.83,
+    32.032,
+    34.801,
+    39.773,
+    42.809,
+    44.744
+   ],
+   "hdrStartSeconds": 29.83,
+   "sdrStartSeconds": 29.83,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "_VIBw_kdAls_hdr_w20_10s.mp4",
+    "sdr": "_VIBw_kdAls_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 65.6,
+   "sectionStartSeconds": 59.6,
+   "hdrKeyframes": [
+    54.688,
+    59.66,
+    64.631,
+    69.603,
+    74.575
+   ],
+   "sdrKeyframes": [
+    54.688,
+    58.825,
+    59.659,
+    64.631,
+    66.833,
+    69.603,
+    74.575
+   ],
+   "hdrStartSeconds": 64.631,
+   "sdrStartSeconds": 64.631,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "_VIBw_kdAls_hdr_w40_10s.mp4",
+    "sdr": "_VIBw_kdAls_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 114.8,
+   "sectionStartSeconds": 108.8,
+   "hdrKeyframes": [
+    104.404,
+    109.376,
+    114.348,
+    119.319,
+    124.291
+   ],
+   "sdrKeyframes": [
+    104.404,
+    109.376,
+    112.412,
+    114.347,
+    119.319,
+    120.42,
+    124.291
+   ],
+   "hdrStartSeconds": 109.376,
+   "sdrStartSeconds": 109.376,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "_VIBw_kdAls_hdr_w70_10s.mp4",
+    "sdr": "_VIBw_kdAls_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

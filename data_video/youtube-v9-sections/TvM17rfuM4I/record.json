@@ -1,0 +1,87 @@
+{
+ "video": "TvM17rfuM4I",
+ "channel": "hletrd",
+ "title": "250620 TWS - 마지막 축제 + 점 대신 쉼표를 그려 직캠 @ 24/7:WITH:US Day 1 [4K HDR]",
+ "uploadDate": "20250621",
+ "durationSeconds": 376.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=TvM17rfuM4I",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 75.2,
+   "sectionStartSeconds": 69.2,
+   "hdrKeyframes": [
+    64.167,
+    70.0,
+    75.833,
+    81.667
+   ],
+   "sdrKeyframes": [
+    64.167,
+    70.0,
+    75.833,
+    81.667
+   ],
+   "hdrStartSeconds": 70.0,
+   "sdrStartSeconds": 70.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TvM17rfuM4I_hdr_w20_10s.mp4",
+    "sdr": "TvM17rfuM4I_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 150.4,
+   "sectionStartSeconds": 144.4,
+   "hdrKeyframes": [
+    140.0,
+    145.833,
+    149.833,
+    151.667,
+    157.5
+   ],
+   "sdrKeyframes": [
+    140.0,
+    145.833,
+    151.667,
+    157.5
+   ],
+   "hdrStartSeconds": 145.833,
+   "sdrStartSeconds": 145.833,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TvM17rfuM4I_hdr_w40_10s.mp4",
+    "sdr": "TvM17rfuM4I_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 263.2,
+   "sectionStartSeconds": 257.2,
+   "hdrKeyframes": [
+    256.667,
+    262.5,
+    268.333,
+    274.167
+   ],
+   "sdrKeyframes": [
+    256.667,
+    262.5,
+    268.333,
+    274.167
+   ],
+   "hdrStartSeconds": 262.5,
+   "sdrStartSeconds": 262.5,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "TvM17rfuM4I_hdr_w70_10s.mp4",
+    "sdr": "TvM17rfuM4I_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

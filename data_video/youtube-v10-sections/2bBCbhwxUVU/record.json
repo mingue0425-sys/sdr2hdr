@@ -1,0 +1,90 @@
+{
+ "video": "2bBCbhwxUVU",
+ "channel": "KBS Kpop",
+ "title": "[K-Choreo 8K HDR] 소녀시대 직캠 'FOREVER 1' (Girls' Generation Choreography) l @MusicBank 220819",
+ "uploadDate": "20220819",
+ "durationSeconds": 229.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=2bBCbhwxUVU",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 45.8,
+   "sectionStartSeconds": 39.8,
+   "hdrKeyframes": [
+    35.233,
+    40.267,
+    45.3,
+    50.333,
+    55.367
+   ],
+   "sdrKeyframes": [
+    35.233,
+    40.267,
+    45.3,
+    50.333,
+    55.367
+   ],
+   "hdrStartSeconds": 45.3,
+   "sdrStartSeconds": 45.3,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "2bBCbhwxUVU_hdr_w20_10s.mp4",
+    "sdr": "2bBCbhwxUVU_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 91.6,
+   "sectionStartSeconds": 85.6,
+   "hdrKeyframes": [
+    85.567,
+    90.6,
+    95.633,
+    100.667
+   ],
+   "sdrKeyframes": [
+    85.567,
+    90.6,
+    95.633,
+    100.667
+   ],
+   "hdrStartSeconds": 90.6,
+   "sdrStartSeconds": 90.6,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "2bBCbhwxUVU_hdr_w40_10s.mp4",
+    "sdr": "2bBCbhwxUVU_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 160.3,
+   "sectionStartSeconds": 154.3,
+   "hdrKeyframes": [
+    151.0,
+    156.033,
+    161.067,
+    166.1,
+    171.133
+   ],
+   "sdrKeyframes": [
+    151.0,
+    156.033,
+    161.067,
+    166.1,
+    171.133
+   ],
+   "hdrStartSeconds": 156.033,
+   "sdrStartSeconds": 156.033,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "2bBCbhwxUVU_hdr_w70_10s.mp4",
+    "sdr": "2bBCbhwxUVU_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

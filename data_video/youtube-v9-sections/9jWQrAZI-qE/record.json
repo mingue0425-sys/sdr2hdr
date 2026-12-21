@@ -1,0 +1,97 @@
+{
+ "video": "9jWQrAZI-qE",
+ "channel": "hletrd",
+ "title": "250601 TXT - Love Language 직캠 @ Weverse Con Day 2 [8K HDR]",
+ "uploadDate": "20250604",
+ "durationSeconds": 196.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=9jWQrAZI-qE",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 39.2,
+   "sectionStartSeconds": 33.2,
+   "hdrKeyframes": [
+    29.238,
+    35.077,
+    40.916,
+    42.793,
+    43.252,
+    46.755,
+    48.34,
+    48.632,
+    49.8
+   ],
+   "sdrKeyframes": [
+    29.238,
+    35.077,
+    40.916,
+    46.755
+   ],
+   "hdrStartSeconds": 35.077,
+   "sdrStartSeconds": 35.077,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "9jWQrAZI-qE_hdr_w20_10s.mp4",
+    "sdr": "9jWQrAZI-qE_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 78.4,
+   "sectionStartSeconds": 72.4,
+   "hdrKeyframes": [
+    70.112,
+    75.951,
+    76.66,
+    81.79,
+    83.709,
+    87.629
+   ],
+   "sdrKeyframes": [
+    70.112,
+    75.951,
+    81.79,
+    87.629
+   ],
+   "hdrStartSeconds": 75.951,
+   "sdrStartSeconds": 75.951,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "9jWQrAZI-qE_hdr_w40_10s.mp4",
+    "sdr": "9jWQrAZI-qE_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 137.2,
+   "sectionStartSeconds": 131.2,
+   "hdrKeyframes": [
+    128.503,
+    134.343,
+    140.182,
+    140.432,
+    146.021,
+    146.647,
+    147.064,
+    147.564
+   ],
+   "sdrKeyframes": [
+    128.503,
+    134.343,
+    140.182,
+    146.021
+   ],
+   "hdrStartSeconds": 134.343,
+   "sdrStartSeconds": 134.343,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "9jWQrAZI-qE_hdr_w70_10s.mp4",
+    "sdr": "9jWQrAZI-qE_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

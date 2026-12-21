@@ -1,0 +1,95 @@
+{
+ "video": "GBnqGgoVysI",
+ "channel": "MoneyAnd",
+ "title": "ENHYPEN (엔하이픈) - Sacrifice (Eat Me Up) 4K LIVE FANCAM | 'FATE' World Tour - Chicago 22.10.2023",
+ "uploadDate": "20231201",
+ "durationSeconds": 233.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=GBnqGgoVysI",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 46.6,
+   "sectionStartSeconds": 40.6,
+   "hdrKeyframes": [
+    40.0,
+    45.0,
+    47.233,
+    48.467,
+    50.0,
+    50.1,
+    50.333,
+    52.767,
+    55.0
+   ],
+   "sdrKeyframes": [
+    40.0,
+    45.0,
+    50.0,
+    55.0
+   ],
+   "hdrStartSeconds": 45.0,
+   "sdrStartSeconds": 45.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "GBnqGgoVysI_hdr_w20_10s.mp4",
+    "sdr": "GBnqGgoVysI_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 93.2,
+   "sectionStartSeconds": 87.2,
+   "hdrKeyframes": [
+    85.0,
+    90.0,
+    95.0,
+    100.0,
+    105.0
+   ],
+   "sdrKeyframes": [
+    85.0,
+    90.0,
+    95.0,
+    100.0,
+    105.0
+   ],
+   "hdrStartSeconds": 90.0,
+   "sdrStartSeconds": 90.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "GBnqGgoVysI_hdr_w40_10s.mp4",
+    "sdr": "GBnqGgoVysI_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 163.1,
+   "sectionStartSeconds": 157.1,
+   "hdrKeyframes": [
+    155.0,
+    160.0,
+    165.0,
+    170.0,
+    175.0
+   ],
+   "sdrKeyframes": [
+    155.0,
+    160.0,
+    165.0,
+    170.0,
+    175.0
+   ],
+   "hdrStartSeconds": 160.0,
+   "sdrStartSeconds": 160.0,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "GBnqGgoVysI_hdr_w70_10s.mp4",
+    "sdr": "GBnqGgoVysI_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

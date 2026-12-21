@@ -1,0 +1,105 @@
+{
+ "video": "jpBDnGDWkOM",
+ "channel": "Mintt",
+ "title": "[4K HDR] Temple - ASA SOLO | BABYMONSTER WORLD TOUR [춤CHOOM] IN KUALA LUMPUR - 20261114 (FANCAM)",
+ "uploadDate": "20261114",
+ "durationSeconds": 135.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=jpBDnGDWkOM",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 27.0,
+   "sectionStartSeconds": 21.0,
+   "hdrKeyframes": [
+    17.133,
+    22.833,
+    28.567,
+    30.717,
+    34.267
+   ],
+   "sdrKeyframes": [
+    17.133,
+    22.833,
+    24.0,
+    28.567,
+    32.0,
+    34.267
+   ],
+   "hdrStartSeconds": 22.833,
+   "sdrStartSeconds": 22.833,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "jpBDnGDWkOM_hdr_w20_10s.mp4",
+    "sdr": "jpBDnGDWkOM_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 54.0,
+   "sectionStartSeconds": 48.0,
+   "hdrKeyframes": [
+    45.667,
+    51.367,
+    52.6,
+    57.067,
+    57.417,
+    57.6,
+    62.733,
+    65.016
+   ],
+   "sdrKeyframes": [
+    45.667,
+    50.267,
+    51.367,
+    57.067,
+    58.267,
+    62.734
+   ],
+   "hdrStartSeconds": 51.367,
+   "sdrStartSeconds": 51.367,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "jpBDnGDWkOM_hdr_w40_10s.mp4",
+    "sdr": "jpBDnGDWkOM_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 94.5,
+   "sectionStartSeconds": 88.5,
+   "hdrKeyframes": [
+    85.567,
+    91.267,
+    96.967,
+    97.634,
+    97.7,
+    97.884,
+    98.0,
+    98.05,
+    98.117,
+    98.167,
+    98.584,
+    102.667
+   ],
+   "sdrKeyframes": [
+    85.567,
+    91.267,
+    92.467,
+    96.967,
+    100.467,
+    102.667
+   ],
+   "hdrStartSeconds": 91.267,
+   "sdrStartSeconds": 91.267,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "jpBDnGDWkOM_hdr_w70_10s.mp4",
+    "sdr": "jpBDnGDWkOM_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

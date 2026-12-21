@@ -1,0 +1,90 @@
+{
+ "video": "dVqB_yifeBg",
+ "channel": "xxoczukxx",
+ "title": "[4k FANCAM] 230502 PIXY (픽시) - Trick or Treat - PIXY KARMA IS A B Tour in Boston",
+ "uploadDate": "20230503",
+ "durationSeconds": 213.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=dVqB_yifeBg",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 42.6,
+   "sectionStartSeconds": 36.6,
+   "hdrKeyframes": [
+    35.467,
+    40.533,
+    45.6,
+    50.667
+   ],
+   "sdrKeyframes": [
+    35.467,
+    40.533,
+    45.6,
+    50.667
+   ],
+   "hdrStartSeconds": 40.533,
+   "sdrStartSeconds": 40.533,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "dVqB_yifeBg_hdr_w20_10s.mp4",
+    "sdr": "dVqB_yifeBg_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 85.2,
+   "sectionStartSeconds": 79.2,
+   "hdrKeyframes": [
+    76.0,
+    76.767,
+    81.067,
+    86.133,
+    91.2,
+    91.317,
+    96.267
+   ],
+   "sdrKeyframes": [
+    76.0,
+    81.067,
+    86.133,
+    91.2,
+    96.267
+   ],
+   "hdrStartSeconds": 81.067,
+   "sdrStartSeconds": 81.067,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "dVqB_yifeBg_hdr_w40_10s.mp4",
+    "sdr": "dVqB_yifeBg_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 149.1,
+   "sectionStartSeconds": 143.1,
+   "hdrKeyframes": [
+    141.867,
+    146.933,
+    152.0,
+    157.067
+   ],
+   "sdrKeyframes": [
+    141.867,
+    146.933,
+    152.0,
+    157.067
+   ],
+   "hdrStartSeconds": 146.933,
+   "sdrStartSeconds": 146.933,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "dVqB_yifeBg_hdr_w70_10s.mp4",
+    "sdr": "dVqB_yifeBg_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

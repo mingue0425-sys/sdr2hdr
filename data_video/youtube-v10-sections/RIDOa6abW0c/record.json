@@ -1,0 +1,101 @@
+{
+ "video": "RIDOa6abW0c",
+ "channel": "KBS Kpop",
+ "title": "[뮤뱅 원테이크 4K HDR] 에스파 (aespa) 'Rich Man' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 250905",
+ "uploadDate": "20250905",
+ "durationSeconds": 237.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "313"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=RIDOa6abW0c",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 47.4,
+   "sectionStartSeconds": 41.4,
+   "hdrKeyframes": [
+    37.371,
+    38.806,
+    42.709,
+    48.048,
+    53.387,
+    58.725
+   ],
+   "sdrKeyframes": [
+    37.371,
+    40.04,
+    42.709,
+    48.048,
+    53.387,
+    56.056,
+    58.725
+   ],
+   "hdrStartSeconds": 42.709,
+   "sdrStartSeconds": 42.709,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "RIDOa6abW0c_hdr_w20_10s.mp4",
+    "sdr": "RIDOa6abW0c_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 94.8,
+   "sectionStartSeconds": 88.8,
+   "hdrKeyframes": [
+    85.419,
+    90.757,
+    96.096,
+    101.435,
+    106.773
+   ],
+   "sdrKeyframes": [
+    85.419,
+    88.088,
+    90.757,
+    96.096,
+    101.435,
+    104.104,
+    106.773
+   ],
+   "hdrStartSeconds": 90.757,
+   "sdrStartSeconds": 90.757,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "RIDOa6abW0c_hdr_w40_10s.mp4",
+    "sdr": "RIDOa6abW0c_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 165.9,
+   "sectionStartSeconds": 159.9,
+   "hdrKeyframes": [
+    154.821,
+    160.16,
+    162.462,
+    162.763,
+    163.03,
+    165.499,
+    170.837,
+    176.176
+   ],
+   "sdrKeyframes": [
+    154.821,
+    160.16,
+    165.499,
+    168.168,
+    170.837,
+    176.176
+   ],
+   "hdrStartSeconds": 165.499,
+   "sdrStartSeconds": 165.499,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "RIDOa6abW0c_hdr_w70_10s.mp4",
+    "sdr": "RIDOa6abW0c_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

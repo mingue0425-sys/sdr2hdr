@@ -1,0 +1,93 @@
+{
+ "video": "SESxme6qeyg",
+ "channel": "길길이",
+ "title": "[4K 60P HDR] 20261024 아일릿 - It’s Me",
+ "uploadDate": "20261024",
+ "durationSeconds": 141.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=SESxme6qeyg",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 28.2,
+   "sectionStartSeconds": 22.2,
+   "hdrKeyframes": [
+    17.951,
+    23.924,
+    29.897,
+    35.869
+   ],
+   "sdrKeyframes": [
+    17.951,
+    23.924,
+    24.024,
+    29.897,
+    32.032,
+    35.869
+   ],
+   "hdrStartSeconds": 23.924,
+   "sdrStartSeconds": 23.924,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "SESxme6qeyg_hdr_w20_10s.mp4",
+    "sdr": "SESxme6qeyg_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 56.4,
+   "sectionStartSeconds": 50.4,
+   "hdrKeyframes": [
+    47.848,
+    53.82,
+    59.793,
+    65.799
+   ],
+   "sdrKeyframes": [
+    47.848,
+    51.885,
+    53.82,
+    59.793,
+    59.893,
+    65.799,
+    67.901
+   ],
+   "hdrStartSeconds": 53.82,
+   "sdrStartSeconds": 53.82,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "SESxme6qeyg_hdr_w40_10s.mp4",
+    "sdr": "SESxme6qeyg_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 98.7,
+   "sectionStartSeconds": 92.7,
+   "hdrKeyframes": [
+    89.723,
+    95.696,
+    101.702,
+    107.608
+   ],
+   "sdrKeyframes": [
+    89.723,
+    95.696,
+    95.796,
+    101.702,
+    103.804,
+    107.608
+   ],
+   "hdrStartSeconds": 95.696,
+   "sdrStartSeconds": 95.696,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "SESxme6qeyg_hdr_w70_10s.mp4",
+    "sdr": "SESxme6qeyg_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

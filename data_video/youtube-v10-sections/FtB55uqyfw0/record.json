@@ -1,0 +1,104 @@
+{
+ "video": "FtB55uqyfw0",
+ "channel": "Mintt",
+ "title": "[4K HDR] IVE (아이브) | BANG BANG - IVE SHOW WHAT I AM IN KUALA LUMPUR - 20260404 (FANCAM)",
+ "uploadDate": "20260404",
+ "durationSeconds": 205.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=FtB55uqyfw0",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 41.0,
+   "sectionStartSeconds": 35.0,
+   "hdrKeyframes": [
+    34.234,
+    39.94,
+    41.041,
+    41.125,
+    41.158,
+    45.646,
+    50.985,
+    51.318
+   ],
+   "sdrKeyframes": [
+    34.234,
+    39.94,
+    42.242,
+    45.645,
+    50.25,
+    51.318
+   ],
+   "hdrStartSeconds": 39.94,
+   "sdrStartSeconds": 39.94,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "FtB55uqyfw0_hdr_w20_10s.mp4",
+    "sdr": "FtB55uqyfw0_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 82.0,
+   "sectionStartSeconds": 76.0,
+   "hdrKeyframes": [
+    74.174,
+    76.076,
+    77.961,
+    79.88,
+    80.581,
+    81.365,
+    82.349,
+    85.586,
+    91.258
+   ],
+   "sdrKeyframes": [
+    74.174,
+    76.476,
+    79.879,
+    84.484,
+    85.585,
+    91.257,
+    92.492
+   ],
+   "hdrStartSeconds": 79.88,
+   "sdrStartSeconds": 79.879,
+   "sdrMinusHDRStartSeconds": -0.001,
+   "files": {
+    "hdr": "FtB55uqyfw0_hdr_w40_10s.mp4",
+    "sdr": "FtB55uqyfw0_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 143.5,
+   "sectionStartSeconds": 137.5,
+   "hdrKeyframes": [
+    136.97,
+    142.676,
+    148.382,
+    151.001,
+    151.735,
+    154.087
+   ],
+   "sdrKeyframes": [
+    136.97,
+    142.676,
+    144.978,
+    148.381,
+    152.986,
+    154.087
+   ],
+   "hdrStartSeconds": 142.676,
+   "sdrStartSeconds": 142.676,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "FtB55uqyfw0_hdr_w70_10s.mp4",
+    "sdr": "FtB55uqyfw0_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

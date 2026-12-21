@@ -1,0 +1,1300 @@
+{
+ "files": [
+  {
+   "video": "2yChdcmnMjI",
+   "pair": "y4k_2yChdcmnMjI_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/2yChdcmnMjI/2yChdcmnMjI_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 30.4,
+   "deletedBytes": 36530399,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     30.4,
+     36543861
+    ],
+    [
+     28.516,
+     43190801
+    ],
+    [
+     27.316,
+     47425656
+    ],
+    [
+     27.25,
+     47677016
+    ],
+    [
+     26.716,
+     49640689
+    ],
+    [
+     25.333,
+     54905252
+    ],
+    [
+     21.417,
+     68625326
+    ],
+    [
+     21.384,
+     68799048
+    ],
+    [
+     21.317,
+     69100475
+    ],
+    [
+     21.284,
+     69291728
+    ],
+    [
+     20.45,
+     72453683
+    ]
+   ],
+   "bytes": 36543861,
+   "sizeDifference": 0.0003685150003425914
+  },
+  {
+   "video": "2yChdcmnMjI",
+   "pair": "y4k_2yChdcmnMjI_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/2yChdcmnMjI/2yChdcmnMjI_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 30.4,
+   "deletedBytes": 26482811,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     30.4,
+     26486591
+    ],
+    [
+     25.333,
+     41328046
+    ]
+   ],
+   "bytes": 26486591,
+   "sizeDifference": 0.00014273409269129322
+  },
+  {
+   "video": "2yChdcmnMjI",
+   "pair": "y4k_2yChdcmnMjI_w70",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/2yChdcmnMjI/2yChdcmnMjI_hdr_w70_10s.mp4",
+   "format": "337",
+   "startSeconds": 116.533,
+   "deletedBytes": 36058332,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     116.533,
+     36059532
+    ],
+    [
+     115.75,
+     38838983
+    ],
+    [
+     115.717,
+     39037555
+    ],
+    [
+     115.05,
+     41493303
+    ],
+    [
+     111.55,
+     53800602
+    ],
+    [
+     111.517,
+     53945327
+    ],
+    [
+     111.467,
+     54302164
+    ]
+   ],
+   "bytes": 36059532,
+   "sizeDifference": 3.327940959665023e-05
+  },
+  {
+   "video": "2yChdcmnMjI",
+   "pair": "y4k_2yChdcmnMjI_w70",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/2yChdcmnMjI/2yChdcmnMjI_sdr_w70_10s.mp4",
+   "format": "315",
+   "startSeconds": 116.533,
+   "deletedBytes": 25150156,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     116.533,
+     25155449
+    ],
+    [
+     111.467,
+     37736626
+    ]
+   ],
+   "bytes": 25155449,
+   "sizeDifference": 0.000210455951048574
+  },
+  {
+   "video": "NGexPyAJgMA",
+   "pair": "y4k_NGexPyAJgMA_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 40.533,
+   "deletedBytes": 36339571,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     40.533,
+     36340081
+    ],
+    [
+     40.25,
+     37414433
+    ],
+    [
+     39.867,
+     38872930
+    ],
+    [
+     39.834,
+     39070604
+    ],
+    [
+     39.534,
+     40062913
+    ],
+    [
+     39.184,
+     41171209
+    ],
+    [
+     39.134,
+     41408432
+    ],
+    [
+     38.817,
+     42320350
+    ],
+    [
+     38.767,
+     42575321
+    ],
+    [
+     38.45,
+     43615166
+    ],
+    [
+     37.7,
+     46334536
+    ],
+    [
+     35.934,
+     52614006
+    ],
+    [
+     35.867,
+     52880204
+    ],
+    [
+     35.834,
+     52986113
+    ],
+    [
+     35.8,
+     53105239
+    ],
+    [
+     35.767,
+     53230836
+    ],
+    [
+     35.7,
+     53497450
+    ],
+    [
+     35.667,
+     53644855
+    ],
+    [
+     35.534,
+     54174956
+    ],
+    [
+     35.467,
+     54550417
+    ],
+    [
+     35.267,
+     55214374
+    ],
+    [
+     34.967,
+     56044063
+    ],
+    [
+     34.933,
+     56153730
+    ],
+    [
+     34.9,
+     56240688
+    ],
+    [
+     34.867,
+     56368603
+    ],
+    [
+     34.667,
+     56983409
+    ],
+    [
+     34.633,
+     57093676
+    ],
+    [
+     34.6,
+     57232227
+    ],
+    [
+     34.567,
+     57358988
+    ],
+    [
+     34.533,
+     57502375
+    ],
+    [
+     34.5,
+     57599063
+    ],
+    [
+     34.467,
+     57725607
+    ],
+    [
+     34.433,
+     57874426
+    ],
+    [
+     34.4,
+     58023748
+    ],
+    [
+     34.367,
+     58188264
+    ],
+    [
+     34.333,
+     58339269
+    ],
+    [
+     34.3,
+     58496095
+    ],
+    [
+     34.267,
+     58673743
+    ],
+    [
+     34.233,
+     58850890
+    ],
+    [
+     34.2,
+     59053779
+    ],
+    [
+     34.167,
+     59185990
+    ],
+    [
+     34.133,
+     59275883
+    ],
+    [
+     34.1,
+     59408202
+    ],
+    [
+     34.067,
+     59533382
+    ],
+    [
+     33.967,
+     59871126
+    ],
+    [
+     33.867,
+     60222889
+    ],
+    [
+     33.833,
+     60334862
+    ],
+    [
+     33.8,
+     60472200
+    ],
+    [
+     33.767,
+     60553815
+    ],
+    [
+     33.7,
+     60668686
+    ],
+    [
+     33.667,
+     60805988
+    ],
+    [
+     33.567,
+     61111994
+    ],
+    [
+     33.533,
+     61244749
+    ],
+    [
+     33.5,
+     61373986
+    ],
+    [
+     33.467,
+     61501353
+    ],
+    [
+     33.433,
+     61623350
+    ],
+    [
+     33.4,
+     61735784
+    ],
+    [
+     33.367,
+     61814254
+    ],
+    [
+     33.333,
+     61917595
+    ],
+    [
+     33.3,
+     62015605
+    ],
+    [
+     33.267,
+     62118340
+    ],
+    [
+     33.233,
+     62234557
+    ],
+    [
+     33.2,
+     62365517
+    ],
+    [
+     33.167,
+     62498456
+    ],
+    [
+     33.133,
+     62628269
+    ],
+    [
+     33.1,
+     62738948
+    ],
+    [
+     33.067,
+     62844079
+    ],
+    [
+     33.033,
+     62946700
+    ],
+    [
+     33.0,
+     63066640
+    ],
+    [
+     32.967,
+     63185551
+    ],
+    [
+     32.933,
+     63350805
+    ],
+    [
+     32.9,
+     63450357
+    ],
+    [
+     32.867,
+     63583181
+    ],
+    [
+     32.833,
+     63719760
+    ],
+    [
+     32.8,
+     63859617
+    ],
+    [
+     32.767,
+     63997937
+    ],
+    [
+     32.733,
+     64134314
+    ],
+    [
+     32.7,
+     64264078
+    ],
+    [
+     32.667,
+     64374421
+    ],
+    [
+     32.633,
+     64477188
+    ],
+    [
+     32.533,
+     64803070
+    ],
+    [
+     32.5,
+     64924981
+    ],
+    [
+     32.467,
+     65046917
+    ],
+    [
+     32.433,
+     65160030
+    ],
+    [
+     32.4,
+     65280816
+    ],
+    [
+     32.367,
+     65410703
+    ],
+    [
+     32.333,
+     65540815
+    ],
+    [
+     32.3,
+     65672660
+    ],
+    [
+     32.233,
+     65884175
+    ],
+    [
+     32.2,
+     66031428
+    ],
+    [
+     32.067,
+     66529460
+    ],
+    [
+     32.033,
+     66696492
+    ],
+    [
+     31.933,
+     67004109
+    ],
+    [
+     31.733,
+     67705412
+    ],
+    [
+     31.7,
+     67863778
+    ],
+    [
+     31.6,
+     68196616
+    ],
+    [
+     31.2,
+     69652519
+    ],
+    [
+     31.033,
+     70271045
+    ],
+    [
+     31.0,
+     70442130
+    ],
+    [
+     30.833,
+     70984123
+    ]
+   ],
+   "bytes": 36340081,
+   "sizeDifference": 1.403428785661779e-05
+  },
+  {
+   "video": "NGexPyAJgMA",
+   "pair": "y4k_NGexPyAJgMA_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 40.533,
+   "deletedBytes": 29947051,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     40.533,
+     29948036
+    ],
+    [
+     35.467,
+     44952194
+    ]
+   ],
+   "bytes": 29948036,
+   "sizeDifference": 3.289138553241853e-05
+  },
+  {
+   "video": "NGexPyAJgMA",
+   "pair": "y4k_NGexPyAJgMA_w70",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_hdr_w70_10s.mp4",
+   "format": "337",
+   "startSeconds": 146.933,
+   "deletedBytes": 36226917,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     146.933,
+     36267003
+    ],
+    [
+     146.75,
+     36917661
+    ],
+    [
+     146.717,
+     37043257
+    ],
+    [
+     146.584,
+     37479983
+    ],
+    [
+     146.55,
+     37660483
+    ],
+    [
+     146.517,
+     37824771
+    ],
+    [
+     146.484,
+     37960192
+    ],
+    [
+     146.417,
+     38166156
+    ],
+    [
+     146.384,
+     38291633
+    ],
+    [
+     146.35,
+     38413770
+    ],
+    [
+     146.217,
+     38756289
+    ],
+    [
+     146.184,
+     38905035
+    ],
+    [
+     146.15,
+     39093789
+    ],
+    [
+     146.117,
+     39271603
+    ],
+    [
+     146.084,
+     39429248
+    ],
+    [
+     146.05,
+     39580889
+    ],
+    [
+     146.017,
+     39726997
+    ],
+    [
+     145.917,
+     40024155
+    ],
+    [
+     145.884,
+     40184801
+    ],
+    [
+     145.85,
+     40361363
+    ],
+    [
+     145.817,
+     40531685
+    ],
+    [
+     145.784,
+     40698868
+    ],
+    [
+     142.917,
+     50077888
+    ],
+    [
+     142.884,
+     50264210
+    ],
+    [
+     142.817,
+     50557337
+    ],
+    [
+     142.784,
+     50751126
+    ],
+    [
+     142.75,
+     50930891
+    ],
+    [
+     142.717,
+     51099004
+    ],
+    [
+     142.584,
+     51538659
+    ],
+    [
+     142.55,
+     51738076
+    ],
+    [
+     142.417,
+     52232713
+    ],
+    [
+     142.35,
+     52551413
+    ],
+    [
+     142.25,
+     52901469
+    ],
+    [
+     142.184,
+     53175073
+    ],
+    [
+     142.084,
+     53581825
+    ],
+    [
+     141.984,
+     53936106
+    ],
+    [
+     141.867,
+     54499676
+    ],
+    [
+     141.683,
+     55109676
+    ],
+    [
+     141.65,
+     55255674
+    ],
+    [
+     141.45,
+     55901556
+    ],
+    [
+     141.35,
+     56201368
+    ],
+    [
+     141.283,
+     56461910
+    ],
+    [
+     141.15,
+     56872226
+    ],
+    [
+     141.117,
+     57041576
+    ],
+    [
+     141.083,
+     57214767
+    ],
+    [
+     140.983,
+     57562162
+    ],
+    [
+     140.95,
+     57712429
+    ],
+    [
+     140.817,
+     58047048
+    ],
+    [
+     140.783,
+     58197624
+    ],
+    [
+     140.75,
+     58363589
+    ],
+    [
+     140.717,
+     58493219
+    ],
+    [
+     140.617,
+     58857647
+    ],
+    [
+     140.583,
+     58988078
+    ],
+    [
+     140.45,
+     59351047
+    ],
+    [
+     140.417,
+     59507206
+    ],
+    [
+     140.383,
+     59648742
+    ],
+    [
+     140.35,
+     59809501
+    ],
+    [
+     140.317,
+     59969375
+    ],
+    [
+     140.283,
+     60159244
+    ],
+    [
+     140.25,
+     60304213
+    ],
+    [
+     140.15,
+     60630235
+    ],
+    [
+     140.117,
+     60736113
+    ],
+    [
+     140.017,
+     61146726
+    ],
+    [
+     138.883,
+     64640046
+    ],
+    [
+     138.583,
+     65454490
+    ]
+   ],
+   "bytes": 36267003,
+   "sizeDifference": 0.0011065252944378347
+  },
+  {
+   "video": "NGexPyAJgMA",
+   "pair": "y4k_NGexPyAJgMA_w70",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/NGexPyAJgMA/NGexPyAJgMA_sdr_w70_10s.mp4",
+   "format": "315",
+   "startSeconds": 146.933,
+   "deletedBytes": 25778342,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     146.933,
+     25779060
+    ],
+    [
+     141.867,
+     40000481
+    ]
+   ],
+   "bytes": 25779060,
+   "sizeDifference": 2.7852838634850915e-05
+  },
+  {
+   "video": "oKLGob5kZDY",
+   "pair": "y4k_oKLGob5kZDY_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/oKLGob5kZDY/oKLGob5kZDY_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 25.859,
+   "deletedBytes": 38201350,
+   "bytes": 38201350,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 25.025,
+   "preRollSeconds": 0.834,
+   "repaired": true
+  },
+  {
+   "video": "oKLGob5kZDY",
+   "pair": "y4k_oKLGob5kZDY_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/oKLGob5kZDY/oKLGob5kZDY_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 25.859,
+   "deletedBytes": 33917888,
+   "bytes": 33917888,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 25.192,
+   "preRollSeconds": 0.667,
+   "repaired": true
+  },
+  {
+   "video": "oKLGob5kZDY",
+   "pair": "y4k_oKLGob5kZDY_w40",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v2/oKLGob5kZDY/oKLGob5kZDY_hdr_w40_10s.mp4",
+   "format": "337",
+   "startSeconds": 83.917,
+   "deletedBytes": 48254090,
+   "bytes": 48254090,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 80.08,
+   "preRollSeconds": 3.837,
+   "repaired": true
+  },
+  {
+   "video": "oKLGob5kZDY",
+   "pair": "y4k_oKLGob5kZDY_w40",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v2/oKLGob5kZDY/oKLGob5kZDY_sdr_w40_10s.mp4",
+   "format": "315",
+   "startSeconds": 83.917,
+   "deletedBytes": 41967553,
+   "bytes": 41967553,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 80.614,
+   "preRollSeconds": 3.303,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 42.192,
+   "deletedBytes": 41304673,
+   "bytes": 41304673,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 40.307,
+   "preRollSeconds": 1.885,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 42.192,
+   "deletedBytes": 37562004,
+   "bytes": 37562004,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 40.307,
+   "preRollSeconds": 1.885,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w40",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_hdr_w40_10s.mp4",
+   "format": "337",
+   "startSeconds": 72.556,
+   "deletedBytes": 41082534,
+   "bytes": 41082534,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 70.771,
+   "preRollSeconds": 1.785,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w40",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_sdr_w40_10s.mp4",
+   "format": "315",
+   "startSeconds": 72.556,
+   "deletedBytes": 37829836,
+   "bytes": 37829836,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 70.537,
+   "preRollSeconds": 2.019,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w70",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_hdr_w70_10s.mp4",
+   "format": "337",
+   "startSeconds": 147.898,
+   "deletedBytes": 56161026,
+   "bytes": 56161026,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 141.708,
+   "preRollSeconds": 6.19,
+   "repaired": true
+  },
+  {
+   "video": "rjQX-XKilF8",
+   "pair": "k4k_rjQX-XKilF8_w70",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/kchoreo-4k/rjQX-XKilF8/rjQX-XKilF8_sdr_w70_10s.mp4",
+   "format": "315",
+   "startSeconds": 147.898,
+   "deletedBytes": 36898912,
+   "bytes": 36898912,
+   "sizeDifference": 0.0,
+   "firstKeyframeSeconds": 146.113,
+   "preRollSeconds": 1.785,
+   "repaired": true
+  },
+  {
+   "video": "5nlao6CYwNg",
+   "pair": "y4k_5nlao6CYwNg_w20",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/5nlao6CYwNg/5nlao6CYwNg_hdr_w20_10s.mp4",
+   "format": "337",
+   "startSeconds": 40.533,
+   "deletedBytes": 36497142,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     40.533,
+     36527814
+    ],
+    [
+     35.467,
+     55027973
+    ]
+   ],
+   "bytes": 36527814,
+   "sizeDifference": 0.0008403945711694357
+  },
+  {
+   "video": "5nlao6CYwNg",
+   "pair": "y4k_5nlao6CYwNg_w20",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/5nlao6CYwNg/5nlao6CYwNg_sdr_w20_10s.mp4",
+   "format": "315",
+   "startSeconds": 40.533,
+   "deletedBytes": 26018288,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     40.533,
+     26019154
+    ],
+    [
+     35.467,
+     40760471
+    ]
+   ],
+   "bytes": 26019154,
+   "sizeDifference": 3.328428065674421e-05
+  },
+  {
+   "video": "QIVkHVAEoXA",
+   "pair": "y4k_QIVkHVAEoXA_w40",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/QIVkHVAEoXA/QIVkHVAEoXA_hdr_w40_10s.mp4",
+   "format": "337",
+   "startSeconds": 76.0,
+   "deletedBytes": 36266405,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     76.0,
+     36291253
+    ],
+    [
+     73.283,
+     45190721
+    ],
+    [
+     73.233,
+     45404020
+    ],
+    [
+     73.133,
+     45673302
+    ],
+    [
+     73.1,
+     45848727
+    ],
+    [
+     72.816,
+     46793945
+    ],
+    [
+     72.566,
+     47688497
+    ],
+    [
+     72.516,
+     47790152
+    ],
+    [
+     72.066,
+     49887076
+    ],
+    [
+     71.933,
+     50277772
+    ],
+    [
+     71.733,
+     51059927
+    ],
+    [
+     70.933,
+     54476600
+    ],
+    [
+     70.567,
+     55947202
+    ],
+    [
+     67.117,
+     67030880
+    ],
+    [
+     66.017,
+     72132425
+    ]
+   ],
+   "bytes": 36291253,
+   "sizeDifference": 0.0006851520022456045
+  },
+  {
+   "video": "QIVkHVAEoXA",
+   "pair": "y4k_QIVkHVAEoXA_w40",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/QIVkHVAEoXA/QIVkHVAEoXA_sdr_w40_10s.mp4",
+   "format": "315",
+   "startSeconds": 76.0,
+   "deletedBytes": 26590352,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     76.0,
+     26590597
+    ],
+    [
+     70.933,
+     39824581
+    ]
+   ],
+   "bytes": 26590597,
+   "sizeDifference": 9.213868248152563e-06
+  },
+  {
+   "video": "QIVkHVAEoXA",
+   "pair": "y4k_QIVkHVAEoXA_w70",
+   "split": "tune",
+   "role": "hdr",
+   "path": "data_video/youtube-4k-v3/QIVkHVAEoXA/QIVkHVAEoXA_hdr_w70_10s.mp4",
+   "format": "337",
+   "startSeconds": 131.733,
+   "deletedBytes": 36491369,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     131.733,
+     36518592
+    ],
+    [
+     131.567,
+     37318687
+    ],
+    [
+     131.384,
+     38297137
+    ],
+    [
+     131.317,
+     38609791
+    ],
+    [
+     131.167,
+     39328590
+    ],
+    [
+     130.967,
+     40248121
+    ],
+    [
+     130.9,
+     40559779
+    ],
+    [
+     130.767,
+     41064469
+    ],
+    [
+     130.634,
+     41674674
+    ],
+    [
+     130.6,
+     41839779
+    ],
+    [
+     130.567,
+     42077773
+    ],
+    [
+     130.467,
+     42601918
+    ],
+    [
+     130.284,
+     43225478
+    ],
+    [
+     129.934,
+     44403780
+    ],
+    [
+     129.6,
+     45577675
+    ],
+    [
+     129.234,
+     46811197
+    ],
+    [
+     128.884,
+     47854168
+    ],
+    [
+     128.15,
+     50091598
+    ],
+    [
+     127.434,
+     52214914
+    ],
+    [
+     126.667,
+     54776055
+    ]
+   ],
+   "bytes": 36518592,
+   "sizeDifference": 0.0007460120227333756
+  },
+  {
+   "video": "QIVkHVAEoXA",
+   "pair": "y4k_QIVkHVAEoXA_w70",
+   "split": "tune",
+   "role": "sdr",
+   "path": "data_video/youtube-4k-v3/QIVkHVAEoXA/QIVkHVAEoXA_sdr_w70_10s.mp4",
+   "format": "315",
+   "startSeconds": 131.733,
+   "deletedBytes": 26995261,
+   "repair": "no exact size match",
+   "tried": [
+    [
+     131.733,
+     27020608
+    ],
+    [
+     126.667,
+     41417296
+    ]
+   ],
+   "bytes": 27020608,
+   "sizeDifference": 0.000938942579588321
+  }
+ ]
+}

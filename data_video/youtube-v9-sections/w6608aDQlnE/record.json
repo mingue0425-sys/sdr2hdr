@@ -1,0 +1,148 @@
+{
+ "video": "w6608aDQlnE",
+ "channel": "Chaniel",
+ "title": "230616 BLACKPINK LISA in Sydney - MONEY [4K] @ BORN PINK Sydney Concert DAY 1 Fancam",
+ "uploadDate": "20230624",
+ "durationSeconds": 192.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=w6608aDQlnE",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 38.4,
+   "sectionStartSeconds": 32.4,
+   "hdrKeyframes": [
+    30.055,
+    30.573,
+    31.324,
+    34.396,
+    34.513,
+    34.547,
+    34.597,
+    34.797,
+    34.947,
+    35.065,
+    37.77,
+    37.887,
+    38.02,
+    38.221,
+    38.405,
+    40.074,
+    41.41,
+    41.527,
+    41.727,
+    41.911,
+    45.083,
+    45.116,
+    48.089,
+    48.222,
+    48.239,
+    48.289,
+    48.589,
+    50.092
+   ],
+   "sdrKeyframes": [
+    30.055,
+    35.065,
+    40.074,
+    45.083,
+    50.092
+   ],
+   "hdrStartSeconds": 35.065,
+   "sdrStartSeconds": 35.065,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "w6608aDQlnE_hdr_w20_10s.mp4",
+    "sdr": "w6608aDQlnE_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 76.8,
+   "sectionStartSeconds": 70.8,
+   "hdrKeyframes": [
+    70.129,
+    71.097,
+    71.482,
+    72.233,
+    72.734,
+    73.418,
+    75.139,
+    75.54,
+    75.707,
+    78.979,
+    79.13,
+    80.148,
+    82.385,
+    82.536,
+    85.157,
+    86.276,
+    86.543,
+    86.576
+   ],
+   "sdrKeyframes": [
+    70.129,
+    75.139,
+    80.148,
+    85.157
+   ],
+   "hdrStartSeconds": 75.139,
+   "sdrStartSeconds": 75.139,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "w6608aDQlnE_hdr_w40_10s.mp4",
+    "sdr": "w6608aDQlnE_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 134.4,
+   "sectionStartSeconds": 128.4,
+   "hdrKeyframes": [
+    125.231,
+    128.721,
+    128.788,
+    130.24,
+    132.361,
+    132.761,
+    135.25,
+    139.174,
+    139.591,
+    140.259,
+    140.81,
+    140.827,
+    142.58,
+    144.266,
+    144.467,
+    144.5,
+    144.617,
+    144.667,
+    144.734,
+    144.801,
+    145.068,
+    145.101,
+    145.268,
+    145.535,
+    145.652,
+    145.702
+   ],
+   "sdrKeyframes": [
+    125.231,
+    130.24,
+    135.25,
+    140.259,
+    145.268
+   ],
+   "hdrStartSeconds": 130.24,
+   "sdrStartSeconds": 130.24,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "w6608aDQlnE_hdr_w70_10s.mp4",
+    "sdr": "w6608aDQlnE_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}

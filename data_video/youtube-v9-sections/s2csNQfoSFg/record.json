@@ -1,0 +1,112 @@
+{
+ "video": "s2csNQfoSFg",
+ "channel": "KBS Kpop",
+ "title": "[뮤뱅 원테이크 4K HDR] 지수 (JISOO) 'ADDICTED' 4K Bonus Ver. @뮤직뱅크 (Music Bank) 261113",
+ "uploadDate": "20261113",
+ "durationSeconds": 214.0,
+ "formats": {
+  "hdr": "337",
+  "sdr": "315"
+ },
+ "sourceURL": "https://www.youtube.com/watch?v=s2csNQfoSFg",
+ "windows": [
+  {
+   "tag": "w20",
+   "targetSeconds": 42.8,
+   "sectionStartSeconds": 36.8,
+   "hdrKeyframes": [
+    35.402,
+    41.008,
+    47.748,
+    53.787,
+    54.788
+   ],
+   "sdrKeyframes": [
+    35.402,
+    41.008,
+    47.748,
+    53.787
+   ],
+   "hdrStartSeconds": 41.008,
+   "sdrStartSeconds": 41.008,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "s2csNQfoSFg_hdr_w20_10s.mp4",
+    "sdr": "s2csNQfoSFg_sdr_w20_10s.mp4"
+   }
+  },
+  {
+   "tag": "w40",
+   "targetSeconds": 85.6,
+   "sectionStartSeconds": 79.6,
+   "hdrKeyframes": [
+    78.312,
+    83.951,
+    84.785,
+    84.918,
+    85.652,
+    88.622,
+    89.523,
+    91.325,
+    91.425,
+    96.13,
+    96.53
+   ],
+   "sdrKeyframes": [
+    78.312,
+    83.951,
+    84.918,
+    85.652,
+    87.554,
+    89.523,
+    96.53
+   ],
+   "hdrStartSeconds": 84.918,
+   "sdrStartSeconds": 84.918,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "s2csNQfoSFg_hdr_w40_10s.mp4",
+    "sdr": "s2csNQfoSFg_sdr_w40_10s.mp4"
+   }
+  },
+  {
+   "tag": "w70",
+   "targetSeconds": 149.8,
+   "sectionStartSeconds": 143.8,
+   "hdrKeyframes": [
+    142.943,
+    144.711,
+    146.913,
+    147.514,
+    151.251,
+    151.418,
+    152.219,
+    156.023,
+    156.123,
+    157.024,
+    158.025,
+    158.926,
+    159.827,
+    160.761,
+    161.695
+   ],
+   "sdrKeyframes": [
+    142.943,
+    146.913,
+    151.418,
+    157.024,
+    158.025,
+    158.926,
+    159.827,
+    160.761
+   ],
+   "hdrStartSeconds": 146.913,
+   "sdrStartSeconds": 146.913,
+   "sdrMinusHDRStartSeconds": 0.0,
+   "files": {
+    "hdr": "s2csNQfoSFg_hdr_w70_10s.mp4",
+    "sdr": "s2csNQfoSFg_sdr_w70_10s.mp4"
+   }
+  }
+ ]
+}
