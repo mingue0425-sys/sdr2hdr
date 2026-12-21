@@ -132,6 +132,8 @@ public struct PlayerMetricsSnapshot: Codable, Sendable {
     public let processedHDRFrames: Int
     public let presentedFrames: Int
     public let reusedFrames: Int
+    /// Display callbacks that kept the drawable already on screen (`PresentationState`).
+    public let skippedRedraws: Int
     public let lateDroppedFrames: Int
     public let sourceUnavailableFrames: Int
     public let sourceUnavailableBreakdown: PlayerSourceUnavailableBreakdown
@@ -149,7 +151,7 @@ public struct PlayerMetricsSnapshot: Codable, Sendable {
     public let performanceByMode: [PlayerModePerformanceSnapshot]
 
     public var debugLine: String {
-        "FPS callbacks=\(displayCallbacks), processed=\(processedHDRFrames), presented=\(presentedFrames), reused=\(reusedFrames), lateDrop=\(lateDroppedFrames), sourceUnavailable=\(sourceUnavailableFrames), drawableMiss=\(drawableMisses), poolBusy=\(inFlightSaturation), linkRestarts=\(displayLinkRestarts), GPU render p50/p95=\(format(gpuRenderP50))/\(format(gpuRenderP95)) ms, CPU submit p50/p95=\(format(cpuSubmissionP50))/\(format(cpuSubmissionP95)) ms, play→pixel=\(formatMilliseconds(startup.playToFirstPixelBuffer)) ms, play→present=\(formatMilliseconds(startup.playToFirstPresentedFrame)) ms"
+        "FPS callbacks=\(displayCallbacks), processed=\(processedHDRFrames), presented=\(presentedFrames), reused=\(reusedFrames), skippedRedraw=\(skippedRedraws), lateDrop=\(lateDroppedFrames), sourceUnavailable=\(sourceUnavailableFrames), drawableMiss=\(drawableMisses), poolBusy=\(inFlightSaturation), linkRestarts=\(displayLinkRestarts), GPU render p50/p95=\(format(gpuRenderP50))/\(format(gpuRenderP95)) ms, CPU submit p50/p95=\(format(cpuSubmissionP50))/\(format(cpuSubmissionP95)) ms, play→pixel=\(formatMilliseconds(startup.playToFirstPixelBuffer)) ms, play→present=\(formatMilliseconds(startup.playToFirstPresentedFrame)) ms"
     }
 
     private func format(_ value: Double?) -> String {
@@ -170,6 +172,7 @@ public final class PlayerMetrics: @unchecked Sendable {
     private var processedHDRFrames = 0
     private var presentedFrames = 0
     private var reusedFrames = 0
+    private var skippedRedraws = 0
     private var lateDroppedFrames = 0
     private var sourceUnavailableFrames = 0
     private var sourceUnavailableCounts: [PlayerSourceUnavailableReason: Int] = [:]
@@ -236,6 +239,7 @@ public final class PlayerMetrics: @unchecked Sendable {
     public func recordProcessedFrame() { increment { processedHDRFrames += 1 } }
     public func recordPresentedFrame() { increment { presentedFrames += 1 } }
     public func recordReusedFrame() { increment { reusedFrames += 1 } }
+    public func recordSkippedRedraw() { increment { skippedRedraws += 1 } }
     public func recordLateDrop() { increment { lateDroppedFrames += 1 } }
     public func recordSourceUnavailable() { recordSourceUnavailable(reason: .other) }
     public func recordSourceUnavailable(reason: PlayerSourceUnavailableReason) {
@@ -278,6 +282,7 @@ public final class PlayerMetrics: @unchecked Sendable {
             processedHDRFrames: processedHDRFrames,
             presentedFrames: presentedFrames,
             reusedFrames: reusedFrames,
+            skippedRedraws: skippedRedraws,
             lateDroppedFrames: lateDroppedFrames,
             sourceUnavailableFrames: sourceUnavailableFrames,
             sourceUnavailableBreakdown: PlayerSourceUnavailableBreakdown(

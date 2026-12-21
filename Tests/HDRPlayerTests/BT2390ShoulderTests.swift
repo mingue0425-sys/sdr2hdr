@@ -7,7 +7,12 @@ import XCTest
 /// as an opt-in presentation shoulder, and `--blind-ab-shoulder` to compare it.
 final class BT2390ShoulderTests: XCTestCase {
     private func bt2390(_ y: Float, _ mastering: Float, _ display: Float) -> Float {
-        EDRDisplayMapper.mapLuminance(y, masteringHeadroom: mastering, displayHeadroom: display, shoulder: .bt2390)
+        EDRDisplayMapper.bt2390Luminance(y, mastering: mastering, display: display)
+    }
+
+    private func shown(_ y: Float, _ mastering: Float, _ display: Float, _ shoulder: HDRShoulder) -> Float {
+        EDRDisplayMapper.mapLuminance(y, masteringHeadroom: mastering, displayHeadroom: display,
+                                      perceptualImpact: HDRImpact.vivid.strength, shoulder: shoulder)
     }
 
     /// Values from `eetf()` in v10_onscreen.py (float64), so the port is the measured curve.
@@ -74,8 +79,30 @@ final class BT2390ShoulderTests: XCTestCase {
             XCTAssertEqual(
                 EDRDisplayMapper.mapLuminance(y, masteringHeadroom: 5.382, displayHeadroom: 2, perceptualImpact: 0.65, shoulder: .standard),
                 EDRDisplayMapper.mapLuminance(y, masteringHeadroom: 5.382, displayHeadroom: 2, perceptualImpact: 0.65))
-            XCTAssertEqual(bt2390(y, 5.382, 8), min(y, 5.382))
+            XCTAssertEqual(shown(y, 5.382, 8, .bt2390), min(y, 5.382))
         }
+    }
+
+    /// The shoulder on screen never dims the SDR range or falls below the
+    /// standard one, and stays monotonic and inside the display.
+    func testBT2390ModeNeverDimsBelowStandard() {
+        for mastering: Float in [4.569, 5.382, 6.933975] {
+            for display: Float in [1, 1.05, 1.1, 1.3, 1.5, 1.7, 1.8, 2, 3.5] {
+                var previous: Float = -1
+                for step in 0...700 {
+                    let y = Float(step) / 100
+                    let mapped = shown(y, mastering, display, .bt2390)
+                    if y <= 1 { XCTAssertEqual(mapped, y) }
+                    XCTAssertGreaterThanOrEqual(mapped, shown(y, mastering, display, .standard))
+                    XCTAssertGreaterThanOrEqual(mapped, previous - 1e-4)
+                    XCTAssertLessThanOrEqual(mapped, min(y, display) + 1e-4)
+                    previous = mapped
+                }
+            }
+        }
+        // Where the headroom allows it, the highlights are the BT.2390 ones.
+        XCTAssertEqual(shown(2, 5.382, 2, .bt2390), bt2390(2, 5.382, 2))
+        XCTAssertGreaterThan(shown(2, 5.382, 2, .bt2390), shown(2, 5.382, 2, .standard) + 0.2)
     }
 
     func testGPUMatchesTheScalarMapper() throws {
@@ -95,13 +122,13 @@ final class BT2390ShoulderTests: XCTestCase {
         // Neutral pixels: luminance = value, so the chroma step does nothing.
         var input = values.flatMap { [Float16($0), Float16($0), Float16($0), Float16(1)] }
         source.replace(region: MTLRegionMake2D(0, 0, width, 1), mipmapLevel: 0, withBytes: &input, bytesPerRow: width * 8)
-        for shoulder in HDRShoulder.allCases {
+        for display: Float in [1.3, 2.0] { for shoulder in HDRShoulder.allCases {
             let cmd = try XCTUnwrap(queue.makeCommandBuffer())
             renderer.encodeOffscreen(
                 texture: source, to: target, commandBuffer: cmd,
                 sourceSize: CGSize(width: width, height: 1), drawableSize: CGSize(width: width, height: 1),
                 orientation: .identity, fallbackToSDR: false,
-                masteringHeadroom: 5.382, displayHeadroom: 2.0,
+                masteringHeadroom: 5.382, displayHeadroom: display,
                 perceptualImpact: HDRImpact.vivid.strength, shoulder: shoulder)
             cmd.commit()
             cmd.waitUntilCompleted()
@@ -109,11 +136,11 @@ final class BT2390ShoulderTests: XCTestCase {
             target.getBytes(&out, bytesPerRow: width * 8, from: MTLRegionMake2D(0, 0, width, 1), mipmapLevel: 0)
             for (i, value) in values.enumerated() {
                 // The source is half float too: map the value the shader saw.
-                let expected = EDRDisplayMapper.mapLuminance(Float(Float16(value)), masteringHeadroom: 5.382, displayHeadroom: 2.0,
+                let expected = EDRDisplayMapper.mapLuminance(Float(Float16(value)), masteringHeadroom: 5.382, displayHeadroom: display,
                                                              perceptualImpact: HDRImpact.vivid.strength, shoulder: shoulder)
-                XCTAssertEqual(Float(out[i * 4 + 1]), expected, accuracy: 2e-3, "\(shoulder) y \(value)")
+                XCTAssertEqual(Float(out[i * 4 + 1]), expected, accuracy: 2e-3, "\(shoulder) D \(display) y \(value)")
             }
-        }
+        } }
     }
 
     func testOptions() throws {

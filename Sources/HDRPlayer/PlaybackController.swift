@@ -297,6 +297,8 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
     private var displayHeadroomSmoother = EDRHeadroomSmoother()
     private var lastPixelBuffer: CVPixelBuffer?
     private var needsFrameReprocessing = false
+    /// What the drawable on screen shows, or nil when the next callback must draw.
+    private var shownPresentation: PresentationState?
     private var diagnosticFrameIndexStorage: UInt64 = 0
     private let diagnosticROILock = NSLock()
     private var diagnosticROIStorage: HDRDiagnosticROI?
@@ -610,6 +612,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
 
     public func updateDisplayCapabilities(_ capabilities: DisplayCapabilities) {
         displayCapabilities = capabilities
+        invalidatePresentation()
         displayHeadroomSmoother.setTarget(capabilities.displayState.usableHeadroom)
         do {
             if controlledABComparisonEnabled {
@@ -979,6 +982,11 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         videoOutput?.setDelegate(nil, queue: nil)
     }
 
+    /// The next display callback draws even when nothing changed.
+    public func invalidatePresentation() {
+        shownPresentation = nil
+    }
+
     @discardableResult
     public func render(
         update: CAMetalDisplayLink.Update,
@@ -1000,6 +1008,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
         var sourceUnavailable = false
         var sourceUnavailableReason: PlayerSourceUnavailableReason?
         var didEncodePresentation = false
+        var attemptedProcessing = false
         let smoothedDisplayHeadroom = displayHeadroomSmoother.step(
             timestamp: ProcessInfo.processInfo.systemUptime
         )
@@ -1090,6 +1099,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                     metrics.markFirstPixelBufferCopied()
                     switch selector.decide(frameTime: acquired.displayTime, targetTime: targetItemTime) {
                     case .process:
+                        attemptedProcessing = true
                         do {
                             let pixelBuffer = acquired.pixelBuffer
                             validateDecodedPrecisionIfNeeded(pixelBuffer)
@@ -1135,6 +1145,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
             }
 
             if processedFrame == nil, needsFrameReprocessing, let pixelBuffer = lastPixelBuffer {
+                attemptedProcessing = true
                 do {
                     let frameIndex = nextDiagnosticFrameIndex()
                     let frames = try processFrame(
@@ -1180,6 +1191,31 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 sourceUnavailable = true
                 if sourceUnavailableReason == nil { sourceUnavailableReason = .noTexture }
             }
+            let fallbackToSDR = !displayCapabilities.isActivelyUsingEDR
+            let masteringHeadroom = activeMasteringHeadroom
+            let presentation = texture.map {
+                PresentationState(
+                    texture: ObjectIdentifier($0),
+                    sourceSize: info.displaySize,
+                    drawableSize: drawableSize,
+                    orientation: info.orientation,
+                    fallbackToSDR: fallbackToSDR,
+                    masteringHeadroom: masteringHeadroom,
+                    displayHeadroom: effectiveDisplayHeadroom,
+                    perceptualImpact: activePerceptualImpact,
+                    shoulder: presentationShoulder,
+                    upscaleMode: renderer.upscaleMode
+                )
+            }
+            // A failed processing attempt may have encoded into this command
+            // buffer, so only a callback that attempted none may drop it.
+            if !attemptedProcessing, !renderer.diagnosticsEnabled,
+               let presentation, presentation.isAlreadyShown(by: shownPresentation) {
+                if sourceUnavailable { metrics.recordSourceUnavailable(reason: sourceUnavailableReason ?? .other) }
+                if reused { metrics.recordReusedFrame() }
+                metrics.recordSkippedRedraw()
+                return true
+            }
             didEncodePresentation = renderer.encode(
                 texture: texture,
                 drawable: update.drawable,
@@ -1187,9 +1223,9 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 sourceSize: info.displaySize,
                 drawableSize: drawableSize,
                 orientation: info.orientation,
-                fallbackToSDR: !displayCapabilities.isActivelyUsingEDR,
+                fallbackToSDR: fallbackToSDR,
                 testPattern: false,
-                masteringHeadroom: activeMasteringHeadroom,
+                masteringHeadroom: masteringHeadroom,
                 displayHeadroom: effectiveDisplayHeadroom,
                 perceptualImpact: activePerceptualImpact,
                 shoulder: presentationShoulder,
@@ -1197,6 +1233,7 @@ public final class PlaybackController: NSObject, @preconcurrency AVPlayerItemOut
                 diagnosticROI: displayROI,
                 reusesPreviousFrame: processedFrame == nil
             )
+            shownPresentation = didEncodePresentation ? presentation : nil
         } else {
             sourceUnavailable = true
             sourceUnavailableReason = .notReady
