@@ -906,7 +906,7 @@ public final class HDRPlayerApplication: NSObject, NSApplicationDelegate, NSMenu
             print("media duration: \(mediaDuration) s")
             print("media time at stop: \(mediaTime) s")
             print("wall playback duration: \(wallDuration) s")
-            print("processed HDR: \(snapshot.processedHDRFrames), presented: \(snapshot.presentedFrames), reused: \(snapshot.reusedFrames), late dropped: \(snapshot.lateDroppedFrames), drawable misses: \(snapshot.drawableMisses)")
+            print("processed HDR: \(snapshot.processedHDRFrames), presented: \(snapshot.presentedFrames), reused: \(snapshot.reusedFrames), redraws skipped: \(snapshot.skippedRedraws), late dropped: \(snapshot.lateDroppedFrames), drawable misses: \(snapshot.drawableMisses)")
             print("display callbacks: \(snapshot.displayCallbacks), source unavailable/duplicate: \(snapshot.sourceUnavailableFrames), pool busy: \(snapshot.inFlightSaturation), display-link restarts: \(snapshot.displayLinkRestarts)")
             print("GPU render p50/p95: \(gpuP50) / \(gpuP95) ms")
             print("CPU submission p50/p95: \(cpuP50) / \(cpuP95) ms")

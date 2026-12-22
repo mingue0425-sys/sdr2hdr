@@ -19,8 +19,8 @@ struct PresentationUniforms {
     /// sharpening adds no halo brighter or darker than the source.
     uint antiRingingClamp;
     float perceptualImpact;
-    /// 0: the rational/log shoulder (mapEDRLuminance). 1: the BT.2390 EETF
-    /// on luminance (HDRShoulder.bt2390, EDRDisplayMapper.bt2390Luminance).
+    /// 0: the rational/log shoulder. 1: the brighter of that and the BT.2390
+    /// EETF on luminance (HDRShoulder.bt2390, mapEDRLuminance).
     uint shoulderMode;
 };
 
@@ -105,15 +105,8 @@ inline float bt2390Luminance(float y, float mastering, float display) {
     return min(presentationPQInverse(e2 * sourceMax) / kWhiteNits, display);
 }
 
-inline float mapEDRLuminance(float luminance, float masteringHeadroom, float displayHeadroom, float perceptualImpact,
-                             uint shoulderMode) {
-    float y = max(luminance, 0.0f);
-    float mastering = max(masteringHeadroom, 1.0f);
-    float display = min(max(displayHeadroom, 1.0f), mastering);
-    if (shoulderMode == 1u && display > 1.0f) {
-        if (display >= mastering - 1e-6f) return min(y, mastering);
-        return bt2390Luminance(y, mastering, display);
-    }
+// The rational shoulder blended toward a log knee; the SDR range is unchanged.
+inline float standardEDRLuminance(float y, float mastering, float display, float perceptualImpact) {
     if (y <= 1.0f) return y;
     if (display <= 1.0f) return 1.0f;
     float bounded = min(y, mastering);
@@ -133,6 +126,18 @@ inline float mapEDRLuminance(float luminance, float masteringHeadroom, float dis
         : (log2(1.0f + k * x) / max(log2(1.0f + k * sourceRange), 1e-6f));
     float logMapped = 1.0f + destinationRange * normalizedLog;
     return min(mix(rational, logMapped, impact), display);
+}
+
+// shoulderMode 1 takes the brighter of the two curves: BT.2390 alone dims SDR
+// white below about 1.8x headroom. Must equal EDRDisplayMapper.mapLuminance.
+inline float mapEDRLuminance(float luminance, float masteringHeadroom, float displayHeadroom, float perceptualImpact,
+                             uint shoulderMode) {
+    float y = max(luminance, 0.0f);
+    float mastering = max(masteringHeadroom, 1.0f);
+    float display = min(max(displayHeadroom, 1.0f), mastering);
+    float standard = standardEDRLuminance(y, mastering, display, perceptualImpact);
+    if (shoulderMode != 1u || y <= 1.0f || display <= 1.0f || display >= mastering - 1e-6f) return standard;
+    return max(standard, bt2390Luminance(y, mastering, display));
 }
 
 inline float3 mapDirectEDR(float3 rgb, float masteringHeadroom, float displayHeadroom, float perceptualImpact,

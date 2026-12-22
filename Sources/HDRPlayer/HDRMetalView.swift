@@ -87,6 +87,7 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
     }
 
     public func startDisplayLink() {
+        playbackController?.invalidatePresentation()
         shouldRunDisplayLink = true
         oneShotRefreshRequested = false
         createDisplayLinkIfNeeded()
@@ -102,6 +103,7 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
     }
 
     public func requestDisplayRefresh() {
+        playbackController?.invalidatePresentation()
         oneShotRefreshRequested = true
         createDisplayLinkIfNeeded()
         displayLink?.add(to: .main, forMode: .common)
@@ -178,6 +180,7 @@ public final class HDRMetalView: NSView, @preconcurrency CAMetalDisplayLinkDeleg
         if refreshed != displayCapabilities { updateScreenCapabilities() }
         let elapsed = ProcessInfo.processInfo.systemUptime - lastDisplayCallbackUptime
         guard elapsed > 1.0 else { return }
+        playbackController?.invalidatePresentation()
         displayLink?.invalidate()
         displayLink = nil
         createDisplayLinkIfNeeded()

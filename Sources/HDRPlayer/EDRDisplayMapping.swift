@@ -53,10 +53,17 @@ public enum EDRDisplayMapper {
         let y = max(luminance, 0)
         let mastering = max(masteringHeadroom.isFinite ? masteringHeadroom : 1, 1)
         let display = min(max(displayHeadroom.isFinite ? displayHeadroom : 1, 1), mastering)
-        if shoulder == .bt2390, display > 1 {
-            guard display < mastering - 0.000_001 else { return min(y, mastering) }
-            return bt2390Luminance(y, mastering: mastering, display: display)
-        }
+        let standard = standardLuminance(y, mastering: mastering, display: display, perceptualImpact: perceptualImpact)
+        guard shoulder == .bt2390, y > 1, display > 1, display < mastering - 0.000_001 else { return standard }
+        // BT.2390 alone dims SDR white below about 1.8x headroom (0.97 at 1.5x
+        // against a 5.4x peak), so the brighter curve wins: the SDR range stays
+        // unchanged and no highlight gets darker than the standard shoulder.
+        return max(standard, bt2390Luminance(y, mastering: mastering, display: display))
+    }
+
+    private static func standardLuminance(
+        _ y: Float, mastering: Float, display: Float, perceptualImpact: Float
+    ) -> Float {
         guard y > 1 else { return y }
         guard display > 1 else { return 1 }
         let bounded = min(y, mastering)
@@ -133,8 +140,9 @@ public enum EDRDisplayMapper {
 public enum HDRShoulder: String, CaseIterable, Sendable {
     /// The rational shoulder, blended toward a log knee by the HDR impact level.
     case standard
-    /// The BT.2390 EETF on luminance (`EDRDisplayMapper.bt2390Luminance`);
-    /// the HDR impact level then only changes the chroma back-off.
+    /// The BT.2390 EETF on luminance (`EDRDisplayMapper.bt2390Luminance`), or
+    /// the standard shoulder where that is brighter (low headroom), so the SDR
+    /// range is never dimmed.
     case bt2390
 
     var shaderMode: UInt32 { self == .bt2390 ? 1 : 0 }

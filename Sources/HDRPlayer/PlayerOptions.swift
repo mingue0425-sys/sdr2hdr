@@ -240,7 +240,7 @@ public struct PlayerOptions: Equatable, Sendable {
           HDRPlayer <video-file> --skin-protection off|weak|on   (default off; on keeps bright toon skin, e.g. MMD, from glowing)
           HDRPlayer <video-file> --area-highlights off|weak|on   (default on: broad bright surfaces stay near SDR white, small lights stand out)
           HDRPlayer <video-file> --hdr-impact standard|vivid|extreme   (default vivid: stronger specular pop, deeper shadows and richer colour)
-          HDRPlayer <video-file> --shoulder standard|bt2390   (curve above SDR white; default standard, bt2390 = BT.2390 EETF, opt-in)
+          HDRPlayer <video-file> --shoulder standard|bt2390   (curve above SDR white; default standard, bt2390 = BT.2390 EETF, never below standard; opt-in)
           HDRPlayer <video-file> --upscale off|1.5x|2x|auto   (MetalFX, default auto: up to the on-screen size)
           HDRPlayer <youtube.webm> [--convert-dir DIR | --no-convert]   (VP9/AV1 inputs are converted once to HEVC)
           HDRPlayer <video-file> --controlled-ab --debug --diagnostic-roi x,y,width,height
